@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   users-db:
     image: postgres:16-alpine
@@ -22,8 +20,8 @@ services:
       context: ./services/users
       target: production
     environment:
-      DATABASE_URL: "******users-db:5432/users_db"
-      DATABASE_URL_SYNC: "******users-db:5432/users_db"
+      DATABASE_URL: "postgresql+asyncpg://users_user:users_pass@users-db:5432/users_db"
+      DATABASE_URL_SYNC: "postgresql+psycopg2://users_user:users_pass@users-db:5432/users_db"
       DEBUG: "false"
       SECRET_KEY: "change-me-in-production"
     ports:
@@ -36,13 +34,13 @@ services:
 
   mock-api:
     image: clue/json-server
-    command: --host 0.0.0.0 --port 3001 /data/db.json --routes /data/routes.json
+    command: --host 0.0.0.0 /data/db.json --routes /data/routes.json
     volumes:
-      - ./mock-api:/data
+      - ./mock-api:/data:z
     ports:
-      - "3001:3001"
+      - "3001:80"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3001/"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -52,14 +50,14 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:80"
+      - "3000:8080"
     depends_on:
       users-service:
         condition: service_started
       mock-api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/"]
       interval: 30s
       timeout: 5s
       retries: 3

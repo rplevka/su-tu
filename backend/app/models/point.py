@@ -22,6 +22,9 @@ class Point(Base):
     category_id: Mapped[str] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"), nullable=False)
     tags: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_run_id: Mapped[str | None] = mapped_column(ForeignKey("ingestion_runs.id", ondelete="SET NULL"), nullable=True)
+    last_seen_run_id: Mapped[str | None] = mapped_column(ForeignKey("ingestion_runs.id", ondelete="SET NULL"), nullable=True)
+    query_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -32,6 +35,8 @@ class Point(Base):
     category = relationship("Category", back_populates="points")
     creator = relationship("User", back_populates="points")
     visits = relationship("Visit", back_populates="point", cascade="all, delete-orphan")
+    created_run = relationship("IngestionRun", foreign_keys=[created_run_id], back_populates="created_points")
+    last_seen_run = relationship("IngestionRun", foreign_keys=[last_seen_run_id], back_populates="last_seen_points")
 
     @property
     def category_slug(self) -> str | None:
