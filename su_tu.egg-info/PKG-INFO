@@ -1,0 +1,13 @@
+Metadata-Version: 2.4
+Name: su-tu
+Version: 0.1.0
+Summary: Outdoor points-of-interest fetcher (OSM)
+Requires-Python: >=3.11
+Requires-Dist: requests>=2.31
+Requires-Dist: SQLAlchemy>=2.0
+Requires-Dist: alembic>=1.13
+Requires-Dist: python-dotenv>=1.0
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: pytest-mock>=3.12; extra == "dev"
+Requires-Dist: responses>=0.25; extra == "dev"
