@@ -6,7 +6,19 @@ from sqlalchemy import select
 from app.models.ingestion_coverage import IngestionCoverage
 from app.models.ingestion_run import IngestionRun
 from app.models.point import Point
-from scripts.import_osm import import_points
+from scripts.import_osm import build_query, import_points
+
+
+def test_build_query_loads_confluence_ql_template(tmp_path):
+    query_text = build_query(40.0, 20.0, 41.0, 21.0, limit=100, category_slug="confluence")
+    assert ".clean_endpoints" in query_text
+    assert "40.0,20.0,41.0,21.0" in query_text
+    assert "out geom 100;" in query_text
+
+    custom_ql = tmp_path / "custom.ql"
+    custom_ql.write_text("node({{bbox}}); out {{limit}};", encoding="utf-8")
+    custom_query_text = build_query(10.0, 10.0, 11.0, 11.0, limit=50, query_file=str(custom_ql))
+    assert custom_query_text == "node(10.0,10.0,11.0,11.0); out 50;"
 
 
 @pytest.mark.asyncio
@@ -70,6 +82,7 @@ async def test_import_osm_with_ingestion_coverage_and_bounded_deprecation(db_ses
         bbox="40.0,20.0,41.0,21.0",
         min_waterway_order=None,
         query_version="v1.0",
+        query_file=None,
         zoom_level=12,
         tile_key="12/2145/1420",
         category_slug="confluence",
@@ -87,6 +100,9 @@ async def test_import_osm_with_ingestion_coverage_and_bounded_deprecation(db_ses
     async with async_session() as session:
         runs = (await session.execute(select(IngestionRun))).scalars().all()
         assert len(runs) == 1
+        assert "query_text" in runs[0].query_params
+        assert ".clean_endpoints" in runs[0].query_params["query_text"]
+
         coverages = (await session.execute(select(IngestionCoverage))).scalars().all()
         assert len(coverages) == 1
         assert coverages[0].tile_key == "12/2145/1420"
@@ -106,6 +122,7 @@ async def test_import_osm_with_ingestion_coverage_and_bounded_deprecation(db_ses
         bbox="50.0,14.0,51.0,15.0",
         min_waterway_order=None,
         query_version="v1.0",
+        query_file=None,
         zoom_level=12,
         tile_key="12/2200/1300",
         category_slug="confluence",
@@ -137,6 +154,7 @@ async def test_import_osm_with_ingestion_coverage_and_bounded_deprecation(db_ses
         bbox="40.0,20.0,41.0,21.0",
         min_waterway_order=3,
         query_version="v2.0",
+        query_file=None,
         zoom_level=12,
         tile_key="12/2145/1420",
         category_slug="confluence",
