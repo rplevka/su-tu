@@ -23,10 +23,12 @@ export interface AuthResponse {
 }
 
 export const authApi = {
-  register: (payload: RegisterPayload) => apiClient.post<{ message: string }>('/auth/register', payload),
+  register: (payload: RegisterPayload) =>
+    apiClient.post<{ message: string }>('/auth/register', payload),
   login: (payload: LoginPayload) => apiClient.post<AuthResponse>('/auth/login', payload),
   acceptInvite: (payload: AcceptInvitePayload) =>
     apiClient.post<AuthResponse>('/auth/accept-invite', payload),
-  refresh: (refreshToken: string) => apiClient.post<{ token: string }>('/auth/refresh', { refreshToken }),
+  refresh: (refreshToken: string) =>
+    apiClient.post<{ token: string }>('/auth/refresh', { refreshToken }),
   me: () => apiClient.get<{ user: { id: string; email: string; displayName: string } }>('/auth/me'),
 }

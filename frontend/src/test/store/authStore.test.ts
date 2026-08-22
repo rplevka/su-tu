@@ -18,11 +18,13 @@ describe('authStore', () => {
 
   it('sets authenticated state on login', () => {
     act(() => {
-      useAuthStore.getState().login(
-        { id: '1', email: 'test@example.com', displayName: 'Test' },
-        'token123',
-        'refresh123'
-      )
+      useAuthStore
+        .getState()
+        .login(
+          { id: '1', email: 'test@example.com', displayName: 'Test' },
+          'token123',
+          'refresh123'
+        )
     })
     const state = useAuthStore.getState()
     expect(state.isAuthenticated).toBe(true)
@@ -32,11 +34,13 @@ describe('authStore', () => {
 
   it('clears state on logout', () => {
     act(() => {
-      useAuthStore.getState().login(
-        { id: '1', email: 'test@example.com', displayName: 'Test' },
-        'token123',
-        'refresh123'
-      )
+      useAuthStore
+        .getState()
+        .login(
+          { id: '1', email: 'test@example.com', displayName: 'Test' },
+          'token123',
+          'refresh123'
+        )
     })
     act(() => {
       useAuthStore.getState().logout()

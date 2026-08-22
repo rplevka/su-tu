@@ -38,9 +38,7 @@ describe('MapPage', () => {
 
   it('renders markers in sidebar when loaded', async () => {
     mockedMarkersApi.list.mockResolvedValueOnce({
-      data: [
-        { id: '1', lat: 40.7128, lng: -74.006, title: 'NYC', description: 'New York City' },
-      ],
+      data: [{ id: '1', lat: 40.7128, lng: -74.006, title: 'NYC', description: 'New York City' }],
     } as never)
 
     render(

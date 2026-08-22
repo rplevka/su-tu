@@ -31,7 +31,9 @@ export function NavBar() {
               Map
             </Link>
           </Button>
-          {user && <span className="text-sm text-muted-foreground">{user.displayName || user.email}</span>}
+          {user && (
+            <span className="text-sm text-muted-foreground">{user.displayName || user.email}</span>
+          )}
           <Button variant="ghost" size="sm" onClick={handleLogout}>
             <LogOut className="mr-2 h-4 w-4" />
             Logout

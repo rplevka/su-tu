@@ -70,7 +70,9 @@ export function MapPage() {
               <Card>
                 <CardHeader className="p-3">
                   <CardTitle className="text-sm">{selectedMarker.title}</CardTitle>
-                  <CardDescription className="text-xs">{selectedMarker.description}</CardDescription>
+                  <CardDescription className="text-xs">
+                    {selectedMarker.description}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="p-3 pt-0">
                   <p className="text-xs text-muted-foreground">

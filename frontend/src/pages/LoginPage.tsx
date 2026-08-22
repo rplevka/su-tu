@@ -125,7 +125,10 @@ export function LoginPage() {
         <CardFooter className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="text-primary underline underline-offset-4 hover:text-primary/80">
+            <Link
+              to="/register"
+              className="text-primary underline underline-offset-4 hover:text-primary/80"
+            >
               Create one
             </Link>
           </p>
