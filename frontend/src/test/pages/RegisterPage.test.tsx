@@ -58,7 +58,9 @@ describe('RegisterPage', () => {
     renderPage()
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'test@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } })
-    fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'password123' } })
+    fireEvent.change(screen.getByLabelText('Confirm Password'), {
+      target: { value: 'password123' },
+    })
     fireEvent.click(screen.getByRole('button', { name: /create account/i }))
     await waitFor(() => {
       expect(mockedAuthApi.register).toHaveBeenCalledWith({

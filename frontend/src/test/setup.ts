@@ -19,8 +19,10 @@ vi.mock('maplibre-gl', () => ({
 vi.mock('react-map-gl/maplibre', () => ({
   default: ({ children }: { children?: React.ReactNode }) =>
     React.createElement('div', { 'data-testid': 'mock-map' }, children),
-  Marker: ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children),
-  Popup: ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children),
+  Marker: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement('div', null, children),
+  Popup: ({ children }: { children?: React.ReactNode }) =>
+    React.createElement('div', null, children),
   NavigationControl: () => null,
 }))
 

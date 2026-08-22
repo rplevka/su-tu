@@ -21,7 +21,9 @@ export function DashboardPage() {
       <NavBar />
       <main className="mx-auto max-w-7xl px-6 py-8">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold">Welcome back, {user?.displayName || user?.email || 'User'}!</h1>
+          <h1 className="text-3xl font-bold">
+            Welcome back, {user?.displayName || user?.email || 'User'}!
+          </h1>
           <p className="mt-1 text-muted-foreground">Here&apos;s an overview of your workspace.</p>
         </div>
 
@@ -29,7 +31,9 @@ export function DashboardPage() {
           {stats.map((stat) => (
             <Card key={stat.label}>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{stat.label}</CardTitle>
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  {stat.label}
+                </CardTitle>
                 <stat.icon className={`h-5 w-5 ${stat.color}`} />
               </CardHeader>
               <CardContent>

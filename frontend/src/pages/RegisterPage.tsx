@@ -33,7 +33,13 @@ const schema = z
 type FormData = z.infer<typeof schema>
 
 const strengthLabels = ['Very Weak', 'Weak', 'Fair', 'Strong', 'Very Strong']
-const strengthColors = ['bg-red-500', 'bg-orange-500', 'bg-yellow-500', 'bg-blue-500', 'bg-green-500']
+const strengthColors = [
+  'bg-red-500',
+  'bg-orange-500',
+  'bg-yellow-500',
+  'bg-blue-500',
+  'bg-green-500',
+]
 
 export function RegisterPage() {
   const navigate = useNavigate()
@@ -125,7 +131,9 @@ export function RegisterPage() {
                       />
                     ))}
                   </div>
-                  <p className="text-xs text-muted-foreground">{strengthLabels[passwordStrength]}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {strengthLabels[passwordStrength]}
+                  </p>
                 </div>
               )}
               {errors.password && (
@@ -157,7 +165,10 @@ export function RegisterPage() {
         <CardFooter>
           <p className="text-sm text-muted-foreground">
             Already have an account?{' '}
-            <Link to="/login" className="text-primary underline underline-offset-4 hover:text-primary/80">
+            <Link
+              to="/login"
+              className="text-primary underline underline-offset-4 hover:text-primary/80"
+            >
               Sign in
             </Link>
           </p>
