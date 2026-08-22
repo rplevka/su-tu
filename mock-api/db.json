@@ -1,0 +1,26 @@
+{
+  "markers": [
+    {
+      "id": "1",
+      "lat": 40.7128,
+      "lng": -74.006,
+      "title": "New York",
+      "description": "The Big Apple"
+    },
+    {
+      "id": "2",
+      "lat": 51.5074,
+      "lng": -0.1278,
+      "title": "London",
+      "description": "Capital of England"
+    },
+    {
+      "id": "3",
+      "lat": 48.8566,
+      "lng": 2.3522,
+      "title": "Paris",
+      "description": "City of Light"
+    }
+  ],
+  "users": []
+}
