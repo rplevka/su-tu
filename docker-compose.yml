@@ -1,40 +1,38 @@
-version: "3.8"
+version: "3.9"
 
 services:
-  db:
-    image: postgis/postgis:15-3.3
+  users-db:
+    image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ${DB_NAME:-geocaching}
-      POSTGRES_USER: ${DB_USER:-geocaching}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-geocaching}
+      POSTGRES_USER: users_user
+      POSTGRES_PASSWORD: users_pass
+      POSTGRES_DB: users_db
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - users_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-geocaching} -d ${DB_NAME:-geocaching}"]
+      test: ["CMD-SHELL", "pg_isready -U users_user -d users_db"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 5
 
-  backend:
-    build: ./backend
+  users-service:
+    build:
+      context: ./services/users
+      target: production
     environment:
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-geocaching}
-      DB_USER: ${DB_USER:-geocaching}
-      DB_PASSWORD: ${DB_PASSWORD:-geocaching}
-      SECRET_KEY: ${SECRET_KEY}
-      UPLOAD_DIR: /app/uploads
+      DATABASE_URL: "******users-db:5432/users_db"
+      DATABASE_URL_SYNC: "******users-db:5432/users_db"
+      DEBUG: "false"
+      SECRET_KEY: "change-me-in-production"
     ports:
-      - "8000:8000"
+      - "8001:8000"
     depends_on:
-      db:
+      users-db:
         condition: service_healthy
-    volumes:
-      - ./uploads:/app/uploads
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
 volumes:
-  pgdata:
+  users_db_data:
