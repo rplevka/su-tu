@@ -1,3 +1,5 @@
+from typing import Any
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,8 +13,16 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./dev.db"
     database_url_sync: str = "sqlite:///./dev.db"
 
-    secret_key: str = "change-me-in-production"
+    secret_key: str = ""
     access_token_expire_minutes: int = 30
+
+    cors_origins: list[str] = ["http://localhost:3000"]
+
+    @model_validator(mode="after")
+    def validate_secret_key(self) -> "Settings":
+        if not self.secret_key:
+            raise ValueError("SECRET_KEY must be set")
+        return self
 
 
 settings = Settings()
