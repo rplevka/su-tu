@@ -1,0 +1,29 @@
+version: "3.9"
+
+services:
+  users-db-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: test_user
+      POSTGRES_PASSWORD: test_pass
+      POSTGRES_DB: test_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test_user -d test_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  users-service-test:
+    build:
+      context: ./services/users
+      target: test
+    environment:
+      DATABASE_URL: "******users-db-test:5432/test_db"
+      DATABASE_URL_SYNC: "******users-db-test:5432/test_db"
+      DEBUG: "true"
+      SECRET_KEY: "test-secret-key"
+    depends_on:
+      users-db-test:
+        condition: service_healthy
+    command: >
+      sh -c "pytest -v --cov=app --cov-report=term-missing"
