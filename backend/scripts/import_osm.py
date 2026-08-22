@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from datetime import datetime, timezone
 
 import requests
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.config import get_settings
 from app.database import Base
 from app.models.category import Category
+from app.models.ingestion_run import IngestionRun
 from app.models.point import Point
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
@@ -19,6 +21,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Import OSM confluence points into the database")
     parser.add_argument("--bbox", required=True, help="Bounding box in min_lat,min_lon,max_lat,max_lon format")
     parser.add_argument("--min-waterway-order", type=int, default=None, help="Minimum waterway order to keep")
+    parser.add_argument("--query-version", default="v1.0", help="Query version identifier (e.g. v1.0, v2.0)")
     parser.add_argument("--category-slug", default="confluence", help="Category slug to assign to imported points")
     parser.add_argument("--db-url", default=None, help="Database URL override")
     parser.add_argument("--limit", type=int, default=100, help="Maximum number of OSM elements to import")
@@ -106,11 +109,28 @@ async def import_points(args: argparse.Namespace) -> None:
     elements = fetch_elements(query)
     print(f"Received {len(elements)} candidate elements")
 
-    imported = 0
-    skipped = 0
-
     async with SessionLocal() as session:
         category = await get_or_create_category(session, args.category_slug)
+
+        run = IngestionRun(
+            source_name="osm_confluence_importer",
+            query_version=args.query_version,
+            query_params={
+                "bbox": args.bbox,
+                "min_waterway_order": args.min_waterway_order,
+                "limit": args.limit,
+                "category_slug": args.category_slug,
+            },
+            total_fetched=len(elements),
+            started_at=datetime.now(timezone.utc),
+        )
+        session.add(run)
+        await session.flush()
+
+        imported = 0
+        updated = 0
+        skipped = 0
+
         for index, element in enumerate(elements, start=1):
             tags = element.get("tags", {})
             if not element_matches_min_order(tags, args.min_waterway_order):
@@ -126,31 +146,71 @@ async def import_points(args: argparse.Namespace) -> None:
             existing = (await session.execute(
                 select(Point).where(Point.source == "osm", Point.osm_id == osm_id)
             )).scalar_one_or_none()
-            if existing:
-                skipped += 1
-                continue
 
             latitude, longitude = coordinates
             name = tags.get("name") or f"Confluence {osm_id}"
-            point = Point(
-                name=name,
-                description=tags.get("description") or "Imported from OpenStreetMap",
-                latitude=latitude,
-                longitude=longitude,
-                source="osm",
-                osm_id=osm_id,
-                category_id=category.id,
-                tags=tags,
+
+            if existing:
+                existing.name = name
+                existing.latitude = latitude
+                existing.longitude = longitude
+                existing.description = tags.get("description") or existing.description
+                existing.last_seen_run_id = run.id
+                existing.query_version = args.query_version
+                existing.tags = tags
+                existing.is_active = True
+                updated += 1
+                print(f"[{index}/{len(elements)}] updated {name} ({latitude}, {longitude})")
+            else:
+                point = Point(
+                    name=name,
+                    description=tags.get("description") or "Imported from OpenStreetMap",
+                    latitude=latitude,
+                    longitude=longitude,
+                    source="osm",
+                    osm_id=osm_id,
+                    category_id=category.id,
+                    tags=tags,
+                    created_run_id=run.id,
+                    last_seen_run_id=run.id,
+                    query_version=args.query_version,
+                    is_active=True,
+                )
+                session.add(point)
+                imported += 1
+                print(f"[{index}/{len(elements)}] imported {name} ({latitude}, {longitude})")
+
+        # Soft-deprecate points in bbox that were not seen in this run
+        deprecated = 0
+        bbox_points = (await session.execute(
+            select(Point).where(
+                Point.source == "osm",
+                Point.category_id == category.id,
+                Point.latitude >= min_lat,
+                Point.latitude <= max_lat,
+                Point.longitude >= min_lon,
+                Point.longitude <= max_lon,
             )
-            session.add(point)
-            imported += 1
-            print(f"[{index}/{len(elements)}] imported {name} ({latitude}, {longitude})")
+        )).scalars().all()
+
+        for point in bbox_points:
+            if point.last_seen_run_id != run.id and point.is_active:
+                point.is_active = False
+                deprecated += 1
+
+        run.imported_count = imported
+        run.updated_count = updated
+        run.deprecated_count = deprecated
+        run.finished_at = datetime.now(timezone.utc)
 
         await session.commit()
 
     await engine.dispose()
 
-    print(f"Import complete: imported={imported}, skipped={skipped}, total={len(elements)}")
+    print(
+        f"Import complete: run_id={run.id}, imported={imported}, updated={updated}, "
+        f"deprecated={deprecated}, skipped={skipped}, total={len(elements)}"
+    )
 
 
 if __name__ == "__main__":
