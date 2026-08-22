@@ -17,7 +17,11 @@ class Settings(BaseSettings):
     db_name: str = Field(default="geocaching", alias="DB_NAME")
     db_user: str = Field(default="geocaching", alias="DB_USER")
     db_password: str = Field(default="geocaching", alias="DB_PASSWORD")
-    secret_key: str = Field(alias="SECRET_KEY", min_length=16)
+    secret_key: str = Field(
+        default="development-secret-key-change-in-production",
+        alias="SECRET_KEY",
+        min_length=16,
+    )
     algorithm: str = Field(default="HS256", alias="ALGORITHM")
     access_token_expire_minutes: int = Field(default=30, alias="ACCESS_TOKEN_EXPIRE_MINUTES")
     upload_dir: Path = Field(default=Path("uploads"), alias="UPLOAD_DIR")
