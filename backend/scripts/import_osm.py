@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.config import get_settings
 from app.database import Base
 from app.models.category import Category
+from app.models.ingestion_coverage import IngestionCoverage
 from app.models.ingestion_run import IngestionRun
 from app.models.point import Point
 
@@ -22,6 +23,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--bbox", required=True, help="Bounding box in min_lat,min_lon,max_lat,max_lon format")
     parser.add_argument("--min-waterway-order", type=int, default=None, help="Minimum waterway order to keep")
     parser.add_argument("--query-version", default="v1.0", help="Query version identifier (e.g. v1.0, v2.0)")
+    parser.add_argument("--zoom-level", type=int, default=None, help="Zoom level for spatial grid indexing")
+    parser.add_argument("--tile-key", default=None, help="Tile key identifier (e.g. 12/2145/1420)")
     parser.add_argument("--category-slug", default="confluence", help="Category slug to assign to imported points")
     parser.add_argument("--db-url", default=None, help="Database URL override")
     parser.add_argument("--limit", type=int, default=100, help="Maximum number of OSM elements to import")
@@ -120,12 +123,28 @@ async def import_points(args: argparse.Namespace) -> None:
                 "min_waterway_order": args.min_waterway_order,
                 "limit": args.limit,
                 "category_slug": args.category_slug,
+                "zoom_level": args.zoom_level,
+                "tile_key": args.tile_key,
             },
             total_fetched=len(elements),
             started_at=datetime.now(timezone.utc),
         )
         session.add(run)
         await session.flush()
+
+        coverage = IngestionCoverage(
+            ingestion_run_id=run.id,
+            source_name="osm_confluence_importer",
+            query_version=args.query_version,
+            min_lat=min_lat,
+            min_lon=min_lon,
+            max_lat=max_lat,
+            max_lon=max_lon,
+            zoom_level=args.zoom_level,
+            tile_key=args.tile_key,
+            scanned_at=datetime.now(timezone.utc),
+        )
+        session.add(coverage)
 
         imported = 0
         updated = 0
@@ -180,7 +199,7 @@ async def import_points(args: argparse.Namespace) -> None:
                 imported += 1
                 print(f"[{index}/{len(elements)}] imported {name} ({latitude}, {longitude})")
 
-        # Soft-deprecate points in bbox that were not seen in this run
+        # Soft-deprecate points strictly inside current bbox that were not seen in this run
         deprecated = 0
         bbox_points = (await session.execute(
             select(Point).where(

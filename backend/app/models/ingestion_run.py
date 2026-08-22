@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -30,5 +30,6 @@ class IngestionRun(Base):
         nullable=True,
     )
 
-    created_points = relationship("Point", foreign_keys="Point.created_run_id", back_populates="created_run")
-    last_seen_points = relationship("Point", foreign_keys="Point.last_seen_run_id", back_populates="last_seen_run")
+    created_points = relationship("Point", foreign_keys="Point.created_run_id", back_populates="created_run", lazy="selectin")
+    last_seen_points = relationship("Point", foreign_keys="Point.last_seen_run_id", back_populates="last_seen_run", lazy="selectin")
+    coverages = relationship("IngestionCoverage", back_populates="ingestion_run", cascade="all, delete-orphan", lazy="selectin")
