@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.coverage
+coverage.xml
+.pytest_cache/
+htmlcov/
+*.egg-info/
+.venv/
+venv/
+
+# Node / Frontend
+node_modules/
+coverage/
+playwright-report/
+test-results/
+
+# Build outputs
+dist/
+build/
+
+# Databases
+*.db
+
+# Environment files
+.env
+.env.local
+.env.production

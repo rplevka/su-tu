@@ -1,20 +1,38 @@
-version: '3.9'
+version: "3.9"
 
 services:
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
+  users-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: users_user
+      POSTGRES_PASSWORD: users_pass
+      POSTGRES_DB: users_db
     ports:
-      - "3000:80"
-    depends_on:
-      mock-api:
-        condition: service_healthy
+      - "5432:5432"
+    volumes:
+      - users_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost/"]
-      interval: 30s
+      test: ["CMD-SHELL", "pg_isready -U users_user -d users_db"]
+      interval: 5s
       timeout: 5s
-      retries: 3
+      retries: 5
+
+  users-service:
+    build:
+      context: ./services/users
+      target: production
+    environment:
+      DATABASE_URL: "******users-db:5432/users_db"
+      DATABASE_URL_SYNC: "******users-db:5432/users_db"
+      DEBUG: "false"
+      SECRET_KEY: "change-me-in-production"
+    ports:
+      - "8001:8000"
+    depends_on:
+      users-db:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
   mock-api:
     image: clue/json-server
@@ -28,3 +46,23 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      users-service:
+        condition: service_started
+      mock-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  users_db_data:
