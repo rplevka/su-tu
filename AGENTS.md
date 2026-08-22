@@ -22,3 +22,7 @@ Use these rules for every task in this repository:
 6. Keep changes minimal and focused
    - Prefer small, surgical edits.
    - Do not modify unrelated code.
+
+7. Architecture Decisions
+   - Check [docs/decisions/](file:///home/roman/playground/su-tu/docs/decisions/README.md) before making schema or design changes.
+
