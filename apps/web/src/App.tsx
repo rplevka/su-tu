@@ -1,19 +1,27 @@
 import { Routes, Route, Link } from "react-router-dom";
+import { MapPage } from "./routes/MapPage";
 
-// Scaffolding — replace with Map + POI detail bottom sheet per §9.2
-// Map home: vector base + POI GeoJSON source (clustered) via MapLibre (§10).
-// State: TanStack Query + URL query params for filters.
-
-function Placeholder() {
+function ProfilePlaceholder() {
   return (
     <div style={{ padding: 24, maxWidth: 720, margin: "0 auto" }}>
-      <h1>su-tu — jsem tu</h1>
+      <h1>Profile</h1>
+      <p>Stats per §13.1 Users — upcoming slice (Option B).</p>
       <p>
-        Czech sibling to hory.app for collecting <em>soutoky</em> and <em>prameny</em> (§1 Goals).
+        <Link to="/">← Back to map</Link>
+      </p>
+    </div>
+  );
+}
+
+function AboutPlaceholder() {
+  return (
+    <div style={{ padding: 24, maxWidth: 720, margin: "0 auto" }}>
+      <h1>About su-tu</h1>
+      <p>
+        su-tu — <em>jsem tu</em>. Czech sibling to hory.app for collecting soutoky and prameny (§1 Goals).
       </p>
       <p>
-        Scaffold — future sessions will add: MapLibre map, POI GeoJSON layer, clustering
-        (supercluster), filter chips, bottom sheet, locate-me, profile/stats.
+        Map tiles © OpenStreetMap contributors. POIs © OSM (ODbL) + DIBAVOD + ČGS.
       </p>
       <ul>
         <li>
@@ -23,13 +31,8 @@ function Placeholder() {
           Health: <a href="http://localhost:8000/api/v1/health">/api/v1/health</a>
         </li>
       </ul>
-      <nav style={{ display: "flex", gap: 12, marginTop: 16 }}>
-        <Link to="/">Map</Link>
-        <Link to="/profile">Profile</Link>
-        <Link to="/about">About</Link>
-      </nav>
-      <p style={{ color: "#64748b", marginTop: 24 }}>
-        See <code>docs/design.md §9.2</code> for web spec.
+      <p>
+        <Link to="/">← Back to map</Link>
       </p>
     </div>
   );
@@ -38,9 +41,9 @@ function Placeholder() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Placeholder />} />
-      <Route path="/profile" element={<Placeholder />} />
-      <Route path="/about" element={<Placeholder />} />
+      <Route path="/" element={<MapPage />} />
+      <Route path="/profile" element={<ProfilePlaceholder />} />
+      <Route path="/about" element={<AboutPlaceholder />} />
     </Routes>
   );
 }
