@@ -122,7 +122,7 @@ export function MapPage() {
   return (
     <div className="map-page" data-testid="map-page">
       <header className="map-header">
-        <h1 className="map-header__title">su-tu — jsem tu</h1>
+        <h1 className="map-header__title">su-tu</h1>
         <span className="map-header__subtitle">soutoky & prameny</span>
       </header>
 

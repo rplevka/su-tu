@@ -152,7 +152,7 @@ export function BottomSheet({ poi, onClose, userPosition, isCollected }: BottomS
         {distance != null && (
           <div className="bottom-sheet__hint">
             {distance <= (token.defaultRadiusM as number) ? (
-              <span className="hint--success">You are within collection radius — you can log visit in the app.</span>
+              <span className="hint--success">You are within collection radius - you can log visit in the app.</span>
             ) : (
               <span className="hint--muted">
                 Move within {token.defaultRadiusM} m to collect. Server checks distance via PostGIS.

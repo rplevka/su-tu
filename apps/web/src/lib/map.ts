@@ -1,5 +1,5 @@
 /**
- * Map helpers per §10 — base tiles + bbox + circle generation for accuracy display.
+ * Map helpers per §10 - base tiles + bbox + circle generation for accuracy display.
  */
 
 export const CZ_CENTER: [number, number] = [15.5, 49.8];
