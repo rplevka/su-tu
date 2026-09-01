@@ -124,11 +124,11 @@ export async function fetchPoiById(id: number): Promise<PoiFeature> {
   return (await res.json()) as PoiFeature;
 }
 
-/** Visits /me — for collected filter. Returns set of visited poi_ids. */
+/** Visits /me - for collected filter. Returns set of visited poi_ids. */
 export async function fetchMyVisits(): Promise<{ id: number; poi_id: number }[]> {
   const res = await apiFetch("/visits/me");
   if (res.status === 401) {
-    // unauthenticated — return empty, caller handles
+    // unauthenticated - return empty, caller handles
     throw new Error("unauthorized");
   }
   if (!res.ok) {

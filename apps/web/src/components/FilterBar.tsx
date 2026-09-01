@@ -23,7 +23,7 @@ export function FilterBar({
   visibleCount,
   isAuthed,
 }: FilterBarProps) {
-  // share map state — URL sync handled by parent via callbacks
+  // share map state - URL sync handled by parent via callbacks
   const handleShare = async () => {
     const url = window.location.href;
     try {
@@ -109,7 +109,7 @@ export function FilterBar({
       </div>
 
       {!isAuthed && collected !== "all" && (
-        <div className="filter-hint">Login to filter by collected state — currently showing all.</div>
+        <div className="filter-hint">Login to filter by collected state - currently showing all.</div>
       )}
     </div>
   );

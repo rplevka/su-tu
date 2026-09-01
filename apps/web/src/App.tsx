@@ -5,7 +5,7 @@ function ProfilePlaceholder() {
   return (
     <div style={{ padding: 24, maxWidth: 720, margin: "0 auto" }}>
       <h1>Profile</h1>
-      <p>Stats per §13.1 Users — upcoming slice (Option B).</p>
+      <p>Stats per §13.1 Users - upcoming slice (Option B).</p>
       <p>
         <Link to="/">← Back to map</Link>
       </p>
@@ -18,7 +18,7 @@ function AboutPlaceholder() {
     <div style={{ padding: 24, maxWidth: 720, margin: "0 auto" }}>
       <h1>About su-tu</h1>
       <p>
-        su-tu — <em>jsem tu</em>. Czech sibling to hory.app for collecting soutoky and prameny (§1 Goals).
+        su-tu - <em>jsem tu</em>. Czech sibling to hory.app for collecting soutoky and prameny (§1 Goals).
       </p>
       <p>
         Map tiles © OpenStreetMap contributors. POIs © OSM (ODbL) + DIBAVOD + ČGS.
