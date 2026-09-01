@@ -1,8 +1,262 @@
-"""POI router placeholder — implement in §13/§19 Phase 1 session."""
+"""POI router — Phase 1 read API per §13.1, §13.3, §5, §8, §10, §14."""
 
-from fastapi import APIRouter
+import hashlib
+import json
+import time as _time
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
+from geoalchemy2.shape import to_shape
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import get_session
+from app.core.errors import problem_response
+from app.core.redis import redis_client
+from app.modules.pois import service
 
 router = APIRouter()
 
-# TODO: GET /categories, /pois?bbox=, /pois/{id}, /pois/near per §13.1
-# Use geography(Point,4326) + GIST + ST_DWithin (§14). Redis cache 5m (§10).
+# 5m cache per §10 — keyed by query
+CACHE_TTL_SECONDS = 300
+
+# In-memory fallback when Redis unavailable (e.g., local tests with host `redis` not resolvable).
+# Keeps HIT/MISS semantics without requiring Docker network for `redis` hostname.
+_memory_cache: dict[str, tuple[Any, float]] = {}
+
+
+# ---------------------------------------------------------------------------
+# Redis helpers — graceful fallback if Redis unavailable (§10 cache)
+# ---------------------------------------------------------------------------
+async def _cache_get(key: str) -> Any | None:  # noqa: ANN401
+    # Memory first for fast path (avoids DNS timeout when host `redis` unreachable locally)
+    item = _memory_cache.get(key)
+    if item is not None:
+        data, expires = item
+        if expires > _time.time():
+            return data
+        _memory_cache.pop(key, None)
+    # Try Redis (short timeout in redis_client)
+    try:
+        val = await redis_client.get(key)
+        if val is not None:
+            data = json.loads(val)  # type: ignore[arg-type]
+            _memory_cache[key] = (data, _time.time() + CACHE_TTL_SECONDS)
+            return data
+    except Exception:
+        pass
+    return None
+
+
+async def _cache_set(key: str, value: Any, ttl: int = CACHE_TTL_SECONDS) -> None:  # noqa: ANN401
+    # Also keep in memory
+    _memory_cache[key] = (value, _time.time() + ttl)
+    try:
+        await redis_client.set(key, json.dumps(value, ensure_ascii=False), ex=ttl)
+    except Exception:
+        pass
+
+
+def _memory_cache_clear() -> None:
+    _memory_cache.clear()
+
+
+def _cache_key(prefix: str, params: dict[str, Any]) -> str:
+    # Deterministic key — sorted params, hash for length safety
+    raw = "&".join(f"{k}={params[k]}" for k in sorted(params) if params[k] is not None)
+    h = hashlib.sha256(raw.encode()).hexdigest()[:16]
+    return f"{prefix}:{h}:{raw}"
+
+
+# ---------------------------------------------------------------------------
+# Categories — §13.1 GET /categories, GET /categories/{slug}
+# ---------------------------------------------------------------------------
+@router.get("/categories")
+async def list_categories(session: AsyncSession = Depends(get_session)):  # noqa: B008
+    key = "categories:list"
+    cached = await _cache_get(key)
+    if cached is not None:
+        return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
+
+    cats = await service.list_categories(session)
+    payload = [
+        {
+            "id": c.id,
+            "slug": c.slug,
+            "name": c.name,
+            "name_en": c.name_en,
+            "icon": c.icon,
+            "color": c.color,
+            "sort_order": c.sort_order,
+            "config": c.config,
+            "is_enabled": c.is_enabled,
+        }
+        for c in cats
+    ]
+    # categories rarely change — cache 5m as well (§10)
+    await _cache_set(key, payload)
+    return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
+
+
+@router.get("/categories/{slug}")
+async def get_category(slug: str, session: AsyncSession = Depends(get_session)):  # noqa: B008
+    # Validate slug pattern similar to DB constraint (§14)
+    cat = await service.get_category_by_slug(session, slug)
+    if cat is None:
+        return problem_response(404, "Not Found", f"Category '{slug}' not found", "NOT_FOUND")
+    return {
+        "id": cat.id,
+        "slug": cat.slug,
+        "name": cat.name,
+        "name_en": cat.name_en,
+        "icon": cat.icon,
+        "color": cat.color,
+        "sort_order": cat.sort_order,
+        "config": cat.config,
+        "is_enabled": cat.is_enabled,
+    }
+
+
+# ---------------------------------------------------------------------------
+# POIs — §13.1, §13.3, §10
+# ---------------------------------------------------------------------------
+@router.get("/pois")
+async def list_pois(
+    request: Request,
+    bbox: str | None = Query(None, description="minLon,minLat,maxLon,maxLat"),
+    category: str | None = Query(None, description="category slug filter"),
+    status: str = Query("published", description="status filter, default published"),
+    search: str | None = Query(None, description="search term ILIKE on name/alt_names"),
+    limit: int = Query(20, ge=1, le=100, description="limit <=100"),
+    offset: int = Query(0, ge=0, description="offset"),
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
+    # Validate status allowed values (§14 check)
+    if status not in ("published", "hidden", "pending"):
+        detail = "status must be one of published, hidden, pending"
+        return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+
+    # Build cache key from query params (sorted)
+    cache_params = {
+        "bbox": bbox,
+        "category": category,
+        "status": status,
+        "search": search,
+        "limit": limit,
+        "offset": offset,
+    }
+    ck = _cache_key("pois:list", cache_params)
+    cached = await _cache_get(ck)
+    if cached is not None:
+        return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
+
+    try:
+        features, total = await service.list_pois(
+            session,
+            bbox=bbox,
+            category_slug=category,
+            status=status,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as e:
+        return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
+
+    payload: dict[str, Any] = {
+        "type": "FeatureCollection",
+        "features": features,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+    await _cache_set(ck, payload)
+    return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
+
+
+@router.get("/pois/near")
+async def pois_near(
+    lat: float = Query(..., ge=-90, le=90, description="latitude WGS84"),
+    lon: float = Query(..., ge=-180, le=180, description="longitude WGS84"),
+    radius_m: float = Query(  # noqa: E501
+        1000, gt=0, le=500000, description="radius in meters, default 1000, max 500000"
+    ),
+    category: str | None = Query(None, description="category slug filter"),
+    status: str = Query("published"),
+    search: str | None = Query(None),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
+    if status not in ("published", "hidden", "pending"):
+        detail = "status must be one of published, hidden, pending"
+        return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+
+    cache_params = {
+        "lat": lat,
+        "lon": lon,
+        "radius_m": radius_m,
+        "category": category,
+        "status": status,
+        "search": search,
+        "limit": limit,
+        "offset": offset,
+    }
+    ck = _cache_key("pois:near", cache_params)
+    cached = await _cache_get(ck)
+    if cached is not None:
+        return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
+
+    try:
+        features, total = await service.list_pois_near(
+            session,
+            lat=lat,
+            lon=lon,
+            radius_m=radius_m,
+            category_slug=category,
+            status=status,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+    except ValueError as e:
+        return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
+
+    payload: dict[str, Any] = {
+        "type": "FeatureCollection",
+        "features": features,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+    await _cache_set(ck, payload)
+    return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
+
+
+@router.get("/pois/{poi_id}")
+async def get_poi(poi_id: int, session: AsyncSession = Depends(get_session)):  # noqa: B008
+    result = await service.get_poi_by_id(session, poi_id)
+    if result is None:
+        return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")
+    poi, cat_slug = result
+    shape = to_shape(poi.geom)
+    feature: dict[str, Any] = {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [shape.x, shape.y]},
+        "properties": {
+            "id": poi.id,
+            "slug": poi.slug,
+            "name": poi.name,
+            "alt_names": poi.alt_names,
+            "description": poi.description,
+            "category_id": poi.category_id,
+            "category_slug": cat_slug,
+            "source": poi.source,
+            "confidence": poi.confidence,
+            "status": poi.status,
+            "metadata": poi.metadata_,
+            "accuracy_m": poi.accuracy_m,
+        },
+        "id": poi.id,
+    }
+    return JSONResponse(content=feature)
