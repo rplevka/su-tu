@@ -1,0 +1,18 @@
+# martin config placeholder — PMTiles self-host (§10 Map Stack)
+# For MVP you may use MapTiler Cloud instead of self-hosting.
+# Uncomment `tiles` service in docker-compose.yml to enable.
+#
+# pmtiles:
+#   paths:
+#     - /tiles/czechia.pmtiles
+#
+# postgres:
+#   connection_string: $DATABASE_URL
+#   auto_publish:
+#     from_schemas: public
+#     tables:
+#       pois:
+
+# placeholder — no sources configured yet
+postgres:
+  connection_string: ${DATABASE_URL}

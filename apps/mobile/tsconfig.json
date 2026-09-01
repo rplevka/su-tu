@@ -1,0 +1,10 @@
+{
+  "extends": "@su-tu/tsconfig/mobile.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  },
+  "include": ["src", "app.json", "babel.config.js", "metro.config.js"]
+}

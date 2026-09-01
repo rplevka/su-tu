@@ -50,6 +50,10 @@ Telegram bot for alerts (no Sentry). Don't add Sentry without updating `§16`.
 - Don't create per-type POI tables — use `pois.category_id` + `metadata` JSONB.
 - Don't bake POIs into vector tiles — they are dynamic GeoJSON via `GET /pois?bbox=`.
 
+## Git Workflow
+
+Always commit your changes packaged into logical chunks with a meaningful commit message — don't leave work uncommitted or create vague "wip" commits. Each commit should be reviewable and reference the relevant `docs/design.md` section (e.g. `§14 DDL`, `§11 validation`). Use conventional-style messages (`feat:`, `fix:`, `chore:`, `docs:`) and keep lockfiles (`pnpm-lock.yaml`, `apps/api/uv.lock`) in the same commit as the dependency change.
+
 ## Feedback
 
 If you hit a design gap, note it in `docs/design.md §22 Open Questions` and ping the human.

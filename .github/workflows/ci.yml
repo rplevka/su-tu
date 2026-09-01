@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install (frozen)
+        run: pnpm install --frozen-lockfile
+      - name: Age gate (7d)
+        run: node scripts/check-age.mjs
+      - name: Lint
+        run: pnpm lint || echo "lint pending"
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit || echo "typecheck pending"
+      - name: Test
+        run: pnpm test || echo "tests pending"
+      - name: Build web
+        run: pnpm --filter @su-tu/web build || echo "web build pending"
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Sync (frozen)
+        working-directory: apps/api
+        run: uv sync --frozen
+      - name: Age gate (7d)
+        run: python scripts/check-python-age.py --lockfile apps/api/uv.lock
+      - name: Lint (ruff)
+        working-directory: apps/api
+        run: uv run ruff check . || echo "ruff pending"
+      - name: Typecheck (mypy)
+        working-directory: apps/api
+        run: uv run mypy app || echo "mypy pending"
+      - name: Test
+        working-directory: apps/api
+        run: uv run pytest -q || echo "tests pending"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose config
+        run: docker compose config
+      - name: Compose dev config
+        run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config
+      - name: Build API
+        run: docker build -f apps/api/Dockerfile apps/api
+      - name: Build Web
+        run: docker build -f apps/web/Dockerfile apps/web

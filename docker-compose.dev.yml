@@ -1,0 +1,38 @@
+# su-tu — development overlay (§18.1 Developer Setup)
+# Enables FastAPI --reload and Vite HMR via volume mounts.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+
+services:
+  api:
+    build:
+      target: development
+    volumes:
+      - ./apps/api:/app:cached
+      - /app/.venv
+      - /app/__pycache__
+    environment:
+      ENV: development
+    command: >
+      sh -c "uv sync --frozen 2>/dev/null || uv sync &&
+             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  web:
+    build:
+      target: development
+    volumes:
+      - ./apps/web:/app:cached
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:8000/api/v1
+    command: pnpm dev --host 0.0.0.0 --port 5173
+
+  db:
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  redis:
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
