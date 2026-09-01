@@ -6,16 +6,17 @@ from logging.config import fileConfig
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import app.modules.auth.models  # noqa: F401
+import app.modules.pois.models  # noqa: F401
+import app.modules.visits.models  # noqa: F401
 from alembic import context
+from app.core.db import Base
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# TODO §14: import Base metadata after models land
-# from app.core.db import Base
-# target_metadata = Base.metadata
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
