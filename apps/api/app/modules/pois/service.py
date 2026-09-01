@@ -1,0 +1,304 @@
+"""POI service — queries via geography(Point,4326) + GIST (§8, §10, §14)."""
+
+from typing import Any
+
+from geoalchemy2.shape import to_shape
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.pois.models import Category, Poi
+
+
+# ---------------------------------------------------------------------------
+# Categories — data-driven taxonomy (§5.2)
+# ---------------------------------------------------------------------------
+async def list_categories(session: AsyncSession) -> list[Category]:
+    result = await session.execute(select(Category).order_by(Category.sort_order, Category.id))
+    return list(result.scalars().all())
+
+
+async def get_category_by_slug(session: AsyncSession, slug: str) -> Category | None:
+    result = await session.execute(select(Category).where(Category.slug == slug))
+    return result.scalar_one_or_none()
+
+
+# ---------------------------------------------------------------------------
+# BBox validation (§8.5, §13.3: minLon,minLat,maxLon,maxLat, max ~2deg)
+# ---------------------------------------------------------------------------
+def parse_bbox(bbox: str) -> tuple[float, float, float, float]:
+    """Parse and validate bbox string. Raises ValueError with detail if invalid."""
+    parts = bbox.split(",")
+    if len(parts) != 4:
+        raise ValueError("bbox must be 'minLon,minLat,maxLon,maxLat' (4 comma-separated numbers)")
+    try:
+        min_lon = float(parts[0].strip())
+        min_lat = float(parts[1].strip())
+        max_lon = float(parts[2].strip())
+        max_lat = float(parts[3].strip())
+    except ValueError as e:
+        raise ValueError(f"bbox values must be numeric: {e}") from e
+
+    # §8.5 numeric ranges
+    if not (-180 <= min_lon <= 180) or not (-180 <= max_lon <= 180):
+        raise ValueError("bbox longitude must be in [-180, 180]")
+    if not (-90 <= min_lat <= 90) or not (-90 <= max_lat <= 90):
+        raise ValueError("bbox latitude must be in [-90, 90]")
+
+    # order/min<max
+    if not (min_lon < max_lon):
+        raise ValueError("bbox minLon must be < maxLon")
+    if not (min_lat < max_lat):
+        raise ValueError("bbox minLat must be < maxLat")
+
+    # max ~2deg per §13.3 to avoid full-table scans
+    width = max_lon - min_lon
+    height = max_lat - min_lat
+    if width > 2.0 or height > 2.0:
+        raise ValueError("bbox too large: max 2 degrees width/height (per §13.3)")
+
+    return min_lon, min_lat, max_lon, max_lat
+
+
+def bbox_wkt(min_lon: float, min_lat: float, max_lon: float, max_lat: float) -> str:
+    """Polygon WKT for geography envelope — uses ST_GeogFromText."""
+    return (
+        f"SRID=4326;POLYGON(({min_lon} {min_lat}, {max_lon} {min_lat}, "
+        f"{max_lon} {max_lat}, {min_lon} {max_lat}, {min_lon} {min_lat}))"
+    )
+
+
+# ---------------------------------------------------------------------------
+# POI helpers — GeoJSON conversion
+# ---------------------------------------------------------------------------
+def _poi_to_feature(  # noqa: E501
+    poi: Poi,
+    category_slug: str,
+    lon: float | None = None,
+    lat: float | None = None,
+    distance_m: float | None = None,
+) -> dict[str, Any]:
+    """Convert Poi ORM to GeoJSON Feature. Extract lon/lat via to_shape if not provided."""
+    if lon is None or lat is None:
+        shape = to_shape(poi.geom)
+        lon = shape.x
+        lat = shape.y
+    props: dict[str, Any] = {
+        "id": poi.id,
+        "slug": poi.slug,
+        "name": poi.name,
+        "alt_names": poi.alt_names,
+        "description": poi.description,
+        "category_id": poi.category_id,
+        "category_slug": category_slug,
+        "source": poi.source,
+        "confidence": poi.confidence,
+        "status": poi.status,
+        "metadata": poi.metadata_,
+        "accuracy_m": poi.accuracy_m,
+    }
+    if distance_m is not None:
+        props["distance_m"] = distance_m
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        "properties": props,
+        "id": poi.id,
+    }
+
+
+# ---------------------------------------------------------------------------
+# POI listing — filtering, search (ILIKE/pg_trgm), pagination (§13.3)
+# ---------------------------------------------------------------------------
+async def list_pois(
+    session: AsyncSession,
+    *,
+    bbox: str | None = None,
+    category_slug: str | None = None,
+    status: str = "published",
+    search: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Return (features, total). Features are GeoJSON dicts ready for FeatureCollection."""
+    # Validate pagination (§13.3 limit<=100)
+    if limit < 1 or limit > 100:
+        raise ValueError("limit must be between 1 and 100")
+    if offset < 0:
+        raise ValueError("offset must be >= 0")
+
+    # Build filters
+    filters: list[Any] = [Poi.status == status]
+
+    # Category filter by slug — resolve to id
+    category_id: int | None = None
+    category_slug_by_id: dict[int, str] = {}
+    if category_slug:
+        cat = await get_category_by_slug(session, category_slug)
+        if cat is None:
+            # unknown category -> empty result (no POIs match)
+            return [], 0
+        category_id = cat.id
+        filters.append(Poi.category_id == category_id)
+
+    # Search ILIKE on name / alt_names (§13.3 server caps search to trigram or ILIKE)
+    if search is not None and search.strip():
+        s = search.strip()
+        # use % pattern; escape % and _? keep simple for v1
+        pattern = f"%{s}%"
+        # alt_names is TEXT[] -> array_to_string for ILIKE
+        # Use text for array search to avoid SQLAlchemy typing issues
+        # We'll use or_ with ilike on name + alt_names text
+        filters.append(
+            or_(
+                Poi.name.ilike(pattern),
+                func.array_to_string(Poi.alt_names, ",").ilike(pattern),
+            )
+        )
+
+    # BBox filter via PostGIS geography ST_Intersects — uses GIST (§14 ix_pois_geom)
+    bbox_params: tuple[float, float, float, float] | None = None
+    wkt: str | None = None
+    if bbox is not None:
+        bbox_params = parse_bbox(bbox)
+        min_lon, min_lat, max_lon, max_lat = bbox_params
+        wkt = bbox_wkt(min_lon, min_lat, max_lon, max_lat)
+        # ST_Intersects(geom, ST_GeogFromText(:wkt))
+        filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))  # type: ignore[arg-type]
+
+    # We need category_slug for each POI for properties — join or lookup map
+    # Build category map for all needed
+    if category_id is None:
+        cats = await list_categories(session)
+        category_slug_by_id = {c.id: c.slug for c in cats}
+    else:
+        # we already fetched the one cat if filter set
+        # still need map for that single id
+        result = await session.execute(select(Category).where(Category.id == category_id))
+        c = result.scalar_one_or_none()
+        if c:
+            category_slug_by_id[c.id] = c.slug
+
+    # Total count — same filters, without limit/offset
+    count_stmt = select(func.count()).select_from(Poi).where(  # noqa: E501
+        and_(*filters)
+    ) if filters else select(func.count()).select_from(Poi)
+    total_result = await session.execute(count_stmt)
+    total = int(total_result.scalar() or 0)
+
+    # Items query — ordered by id for deterministic pagination
+    stmt = select(Poi).where(and_(*filters)).order_by(Poi.id).limit(limit).offset(offset)
+    result = await session.execute(stmt)
+    pois = list(result.scalars().all())
+
+    features = []
+    for poi in pois:
+        slug = category_slug_by_id.get(poi.category_id, category_slug or "")
+        # Extract lon/lat
+        shape = to_shape(poi.geom)
+        features.append(_poi_to_feature(poi, slug, lon=shape.x, lat=shape.y))
+
+    return features, total
+
+
+async def get_poi_by_id(session: AsyncSession, poi_id: int) -> tuple[Poi, str] | None:
+    """Fetch single POI + its category_slug."""
+    stmt = select(Poi, Category.slug).join(Category, Poi.category_id == Category.id).where(  # noqa: E501
+        Poi.id == poi_id
+    )
+    result = await session.execute(stmt)
+    row = result.first()
+    if row is None:
+        return None
+    poi, cat_slug = row  # type: ignore[misc]
+    return poi, cat_slug  # type: ignore[return-value]
+
+
+async def list_pois_near(
+    session: AsyncSession,
+    *,
+    lat: float,
+    lon: float,
+    radius_m: float = 1000,
+    category_slug: str | None = None,
+    status: str = "published",
+    search: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Alternative list view via ST_DWithin / ST_Distance geography(Point,4326)."""
+    if not (-90 <= lat <= 90):
+        raise ValueError("lat must be in [-90, 90]")
+    if not (-180 <= lon <= 180):
+        raise ValueError("lon must be in [-180, 180]")
+    if radius_m <= 0 or radius_m > 500000:
+        raise ValueError("radius_m must be >0 and <=500000")
+    if limit < 1 or limit > 100:
+        raise ValueError("limit must be between 1 and 100")
+    if offset < 0:
+        raise ValueError("offset must be >= 0")
+
+    # Base filters
+    filters: list[Any] = [Poi.status == status]
+
+    if category_slug:
+        cat = await get_category_by_slug(session, category_slug)
+        if cat is None:
+            return [], 0
+        filters.append(Poi.category_id == cat.id)
+
+    if search is not None and search.strip():
+        s = search.strip()
+        pattern = f"%{s}%"
+        filters.append(
+            or_(
+                Poi.name.ilike(pattern),
+                func.array_to_string(Poi.alt_names, ",").ilike(pattern),
+            )
+        )
+
+    # Geography point for query
+    # ST_MakePoint(:lon, :lat)::geography
+    # Use func.ST_MakePoint + cast via text? Use ST_GeogFromText for point
+    point_wkt = f"SRID=4326;POINT({lon} {lat})"
+    point_geog = func.ST_GeogFromText(point_wkt)
+
+    # ST_DWithin filter — uses GIST
+    filters.append(func.ST_DWithin(Poi.geom, point_geog, radius_m))  # type: ignore[arg-type]
+
+    # Category map
+    cats = await list_categories(session)
+    category_slug_by_id = {c.id: c.slug for c in cats}
+
+    # Total
+    count_stmt = select(func.count()).select_from(Poi).where(and_(*filters))
+    total_result = await session.execute(count_stmt)
+    total = int(total_result.scalar() or 0)
+
+    # Distance expression
+    distance_expr = func.ST_Distance(Poi.geom, point_geog)
+
+    stmt = (
+        select(Poi, distance_expr.label("distance_m"))
+        .where(and_(*filters))
+        .order_by(distance_expr)
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await session.execute(stmt)
+    rows = result.all()
+
+    features: list[dict[str, Any]] = []
+    for poi, dist in rows:  # type: ignore[misc]
+        slug = category_slug_by_id.get(poi.category_id, "")  # type: ignore[union-attr]
+        shape = to_shape(poi.geom)  # type: ignore[arg-type]
+        features.append(
+            _poi_to_feature(
+                poi,
+                slug,
+                lon=shape.x,
+                lat=shape.y,
+                distance_m=float(dist) if dist is not None else None,  # type: ignore[union-attr]
+            )
+        )
+
+    return features, total

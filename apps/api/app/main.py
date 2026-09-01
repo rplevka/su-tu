@@ -10,6 +10,7 @@ from app.core.errors import http_exception_handler, validation_exception_handler
 from app.modules.auth.dependencies import _Unauthorized, unauthorized_handler
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
+from app.modules.pois.router import router as pois_router
 from app.modules.users.router import router as users_router
 
 app = FastAPI(
@@ -35,10 +36,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# v1 routers — Phase 1 slices (§13.1, §12)
+# v1 routers — Phase 1 slices (§13.1, §12, §13.3 POI read)
 app.include_router(health_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users_router, prefix="/api/v1", tags=["users"])
+app.include_router(pois_router, prefix="/api/v1", tags=["pois", "categories"])
 
 
 @app.get("/", include_in_schema=False)
