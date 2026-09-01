@@ -19,15 +19,20 @@ services:
 
   web:
     build:
+      context: .
+      dockerfile: ./apps/web/Dockerfile
       target: development
     volumes:
-      - ./apps/web:/app:cached
+      - ./:/app:cached
       - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/packages/shared/node_modules
+    working_dir: /app
     ports:
       - "5173:5173"
     environment:
       VITE_API_URL: http://localhost:8000/api/v1
-    command: pnpm dev --host 0.0.0.0 --port 5173
+    command: sh -c "pnpm install --frozen-lockfile 2>/dev/null || pnpm install && pnpm --filter @su-tu/web dev --host 0.0.0.0 --port 5173"
 
   db:
     ports:
