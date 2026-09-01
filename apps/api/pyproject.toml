@@ -1,0 +1,95 @@
+[project]
+name = "su-tu-api"
+version = "0.1.0"
+description = "su-tu API — FastAPI + PostGIS lean monolith (§7, §8)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.32",
+  "pydantic>=2.10",
+  "pydantic-settings>=2.7",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "asyncpg>=0.30",
+  "alembic>=1.14",
+  "geoalchemy2>=0.15",
+  "shapely>=2.0",
+  "python-jose[cryptography]>=3.3",
+  "passlib[argon2]>=1.7.4",
+  "argon2-cffi>=23.1",
+  "redis>=5.2",
+  "python-multipart>=0.0.12",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+# ETL extras per §6 — GeoPandas stack (install separately for ingestion)
+etl = [
+  "geopandas>=1.0",
+  "pyproj>=3.7",
+  "osmium>=4.0; sys_platform != 'win32'",
+]
+
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "httpx>=0.27",
+  "pytest-cov>=6.0",
+  "ruff>=0.9",
+  "mypy>=1.14",
+  "hypothesis>=6.12",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "httpx>=0.27",
+  "pytest-cov>=6.0",
+  "ruff>=0.9",
+  "mypy>=1.14",
+  "hypothesis>=6.12",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.uv]
+package = true
+# Supply chain age gate §8.6 — constrain packages that were <7d old at scaffold (Sep 1 2026)
+# so uv.lock passes `scripts/check-python-age.py`. Remove upper bounds once packages age.
+constraint-dependencies = [
+  "click<8.5.0",
+  "coverage<7.16.0",
+  "cryptography<50.0.0",
+  "hypothesis<6.100.0",
+  "pydantic<2.13.0",
+  "pydantic-core<2.46.0",
+  "ruff<0.16.0",
+  "websockets<17.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "UP"]
+ignore = []
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.alembic]
+script_location = "alembic"

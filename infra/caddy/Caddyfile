@@ -1,0 +1,19 @@
+# Caddyfile placeholder for Oracle VM (§15)
+# Domains: api.su-tu.cz, tiles.su-tu.cz, su-tu.cz
+# TLS via Let's Encrypt. Replace with your domain config.
+
+# su-tu.cz {
+#   reverse_proxy web:80
+# }
+#
+# api.su-tu.cz {
+#   reverse_proxy api:8000
+# }
+#
+# tiles.su-tu.cz {
+#   reverse_proxy tiles:3000
+# }
+
+:80 {
+  respond "su-tu infra placeholder — see infra/caddy/Caddyfile" 200
+}

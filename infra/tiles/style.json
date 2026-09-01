@@ -1,0 +1,20 @@
+{
+  "version": 8,
+  "name": "su-tu bright — water emphasis (placeholder)",
+  "metadata": {
+    "note": "Fork OMT bright with water emphasis per §10. TODO: commission style or fork now."
+  },
+  "sources": {
+    "openmaptiles": {
+      "type": "vector",
+      "url": "https://demotiles.maplibre.org/tiles/tiles.json"
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": { "background-color": "#f8fafc" }
+    }
+  ]
+}

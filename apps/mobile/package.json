@@ -1,0 +1,34 @@
+{
+  "name": "@su-tu/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "dev": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "build": "echo \"mobile scaffold — TODO: expo export (requires react-native-web)\" && exit 0",
+    "lint": "eslint .",
+    "test": "jest"
+  },
+  "dependencies": {
+    "expo": "~52.0.0",
+    "expo-location": "~18.0.0",
+    "expo-secure-store": "~14.0.0",
+    "expo-haptics": "~14.0.0",
+    "react": "18.3.1",
+    "react-native": "0.76.0",
+    "react-native-maps": "1.20.1",
+    "@react-navigation/native": "^6.1.18",
+    "@react-navigation/bottom-tabs": "^6.6.1",
+    "@tanstack/react-query": "^5.60.5",
+    "zod": "^3.23.8",
+    "@su-tu/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "~18.3.12",
+    "typescript": "^5.7.3",
+    "@su-tu/tsconfig": "workspace:*",
+    "@su-tu/eslint-config": "workspace:*"
+  }
+}
