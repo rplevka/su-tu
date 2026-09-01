@@ -1,8 +1,240 @@
-"""Auth router placeholder — implement in §12/§19 Phase 1 session."""
+"""Auth router — §12, §13.1."""
 
-from fastapi import APIRouter
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
+from jose import JWTError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import get_session
+from app.core.errors import problem_response
+from app.modules.auth.models import User
+from app.modules.auth.schemas import LoginRequest, RefreshRequest, RegisterRequest
+from app.modules.auth.service import (
+    create_access_token,
+    create_refresh_token_payload,
+    decode_token,
+    get_refresh_by_jti,
+    get_user_by_email,
+    hash_password,
+    store_refresh_token,
+    verify_password,
+)
 
 router = APIRouter()
 
-# TODO: POST /register, /login, /refresh, /logout per §13.1
-# Use Argon2 + JWT access 15m + refresh 30d, jti revocation (§12).
+
+@router.post("/register", status_code=201)
+async def register(
+    payload: RegisterRequest,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
+    # Check duplicate email (§13.1 -> 409)
+    existing = await get_user_by_email(session, payload.email)
+    if existing is not None:
+        return problem_response(
+            409, "Conflict", "Email already registered", "EMAIL_TAKEN"
+        )
+
+    user = User(
+        email=payload.email.lower(),
+        display_name=payload.display_name,
+        password_hash=hash_password(payload.password),
+        provider="local",
+        role="user",
+        is_active=True,
+    )
+    session.add(user)
+    try:
+        await session.commit()
+        await session.refresh(user)
+    except IntegrityError:
+        await session.rollback()
+        return problem_response(
+            409, "Conflict", "Email already registered", "EMAIL_TAKEN"
+        )
+
+    return {
+        "id": user.id,
+        "email": user.email,
+        "display_name": user.display_name,
+        "role": user.role,
+        "created_at": user.created_at.isoformat() if user.created_at else None,
+    }
+
+
+@router.post("/login")
+async def login(
+    payload: LoginRequest,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
+    user = await get_user_by_email(session, payload.email)
+    if user is None or not user.password_hash or not verify_password(
+        payload.password, user.password_hash
+    ):
+        return problem_response(
+            401,
+            "Unauthorized",
+            "Invalid email or password",
+            "INVALID_CREDENTIALS",
+        )
+    if not user.is_active:
+        return problem_response(401, "Unauthorized", "User inactive", "INVALID_CREDENTIALS")
+
+    # Update last_login_at
+    user.last_login_at = datetime.now(UTC)
+    # Create tokens
+    access = create_access_token(user.id)
+    refresh, jti, exp = create_refresh_token_payload(user.id)
+    await store_refresh_token(session, user.id, jti, exp)
+    await session.commit()
+
+    # Return both naming conventions for compatibility (§13.1 spec says {access,refresh})
+    return JSONResponse(
+        content={
+            "access_token": access,
+            "refresh_token": refresh,
+            "access": access,
+            "refresh": refresh,
+            "token_type": "bearer",
+        }
+    )
+
+
+@router.post("/refresh")
+async def refresh(
+    payload: RefreshRequest,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
+    token = payload.get_token()
+    # Also allow Authorization header fallback for refresh token
+    # if body token missing, try to read from request? But we have payload only.
+    # We'll handle fallback via separate handling in router if needed — for now require body.
+    if not token:
+        return problem_response(
+            401, "Unauthorized", "Missing refresh token", "INVALID_TOKEN"
+        )
+
+    try:
+        claims = decode_token(token)
+    except JWTError as e:
+        return problem_response(
+            401, "Unauthorized", f"Invalid refresh token: {e}", "INVALID_TOKEN"
+        )
+
+    if claims.get("type") != "refresh":
+        return problem_response(
+            401, "Unauthorized", "Invalid token type", "INVALID_TOKEN"
+        )
+
+    jti = claims.get("jti")
+    sub = claims.get("sub")
+    if not jti or not sub:
+        return problem_response(
+            401, "Unauthorized", "Invalid refresh token payload", "INVALID_TOKEN"
+        )
+
+    # Check revocation / existence (§12 jti revocation)
+    rt = await get_refresh_by_jti(session, jti)
+    if rt is None:
+        return problem_response(
+            401, "Unauthorized", "Refresh token revoked or not found", "INVALID_TOKEN"
+        )
+
+    # Check expiry in DB (defense)
+    now = datetime.now(UTC)
+    # rt.expires_at may be naive; ensure timezone aware comparison
+    expires_at = rt.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at < now:
+        # expired -> delete and reject
+        await session.delete(rt)
+        await session.commit()
+        return problem_response(401, "Unauthorized", "Refresh token expired", "INVALID_TOKEN")
+
+    try:
+        user_id = int(sub)
+    except ValueError:
+        return problem_response(401, "Unauthorized", "Invalid sub", "INVALID_TOKEN")
+
+    # Verify user still exists/active
+    result = await session.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None or not user.is_active:
+        await session.delete(rt)
+        await session.commit()
+        return problem_response(401, "Unauthorized", "User not found or inactive", "INVALID_TOKEN")
+
+    # Rotate: revoke old, issue new pair
+    await session.delete(rt)
+    await session.flush()
+
+    new_access = create_access_token(user_id)
+    new_refresh, new_jti, new_exp = create_refresh_token_payload(user_id)
+    await store_refresh_token(session, user_id, new_jti, new_exp)
+    await session.commit()
+
+    return JSONResponse(
+        content={
+            "access_token": new_access,
+            "refresh_token": new_refresh,
+            "access": new_access,
+            "refresh": new_refresh,
+            "token_type": "bearer",
+        }
+    )
+
+
+@router.post("/logout")
+async def logout(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
+    # Accept refresh token from body JSON or Authorization header
+    token: str | None = None
+    # Try to parse JSON body first
+    try:
+        body = await request.json()
+        if isinstance(body, dict):
+            token = body.get("refresh") or body.get("refresh_token")
+    except Exception:
+        pass
+
+    if not token:
+        # Try Authorization header (Bearer <refresh>)
+        auth = request.headers.get("Authorization")
+        if auth and auth.lower().startswith("bearer "):
+            token = auth.split(" ", 1)[1].strip()
+
+    if not token:
+        return problem_response(
+            401, "Unauthorized", "Missing refresh token", "INVALID_TOKEN"
+        )
+
+    try:
+        claims = decode_token(token)
+    except JWTError as e:
+        return problem_response(
+            401, "Unauthorized", f"Invalid token: {e}", "INVALID_TOKEN"
+        )
+
+    if claims.get("type") != "refresh":
+        return problem_response(
+            401, "Unauthorized", "Invalid token type for logout", "INVALID_TOKEN"
+        )
+
+    jti = claims.get("jti")
+    if not jti:
+        return problem_response(401, "Unauthorized", "Invalid token payload", "INVALID_TOKEN")
+
+    rt = await get_refresh_by_jti(session, jti)
+    if rt is None:
+        return JSONResponse(content={"detail": "already logged out"}, status_code=200)
+    await session.delete(rt)
+    await session.commit()
+    # 204 No Content per REST, but also allow 200
+    return JSONResponse(content={"detail": "logged out"}, status_code=200)

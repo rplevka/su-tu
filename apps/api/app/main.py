@@ -1,17 +1,16 @@
 """FastAPI app factory — lean monolith (§7)."""
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
+from app.core.errors import http_exception_handler, validation_exception_handler
+from app.modules.auth.dependencies import _Unauthorized, unauthorized_handler
+from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
-
-# Module routers — imported but not yet implemented (scaffolding).
-# Future sessions will add: auth, pois, visits, users, ingestion per §19.
-# from app.modules.auth.router import router as auth_router
-# from app.modules.pois.router import router as pois_router
-# from app.modules.visits.router import router as visits_router
-# from app.modules.users.router import router as users_router
+from app.modules.users.router import router as users_router
 
 app = FastAPI(
     title="su-tu API",
@@ -22,6 +21,11 @@ app = FastAPI(
     openapi_url="/openapi.json",
 )
 
+# RFC 7807 handlers (§8.4)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(_Unauthorized, unauthorized_handler)  # type: ignore[arg-type]
+
 # CORS — web + mobile (§18.1)
 app.add_middleware(
     CORSMiddleware,
@@ -31,14 +35,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# v1 routers
+# v1 routers — Phase 1 slices (§13.1, §12)
 app.include_router(health_router, prefix="/api/v1")
-
-# TODO §13 API Design — uncomment as modules land:
-# app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
-# app.include_router(pois_router, prefix="/api/v1", tags=["pois"])
-# app.include_router(visits_router, prefix="/api/v1/visits", tags=["visits"])
-# app.include_router(users_router, prefix="/api/v1", tags=["users"])
+app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
+app.include_router(users_router, prefix="/api/v1", tags=["users"])
 
 
 @app.get("/", include_in_schema=False)
