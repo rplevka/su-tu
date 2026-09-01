@@ -114,7 +114,7 @@ POIS: list[dict[str, Any]] = [
         "category_slug": "pramen",
         "slug": "pramen-labe",
         "name": "Pramen Labe",
-        "alt_names": ["Prameň Labe"],
+        "alt_names": ["Pramen Labe"],
         "description": "Pramen Labe na Labské louce v Krkonoších.",
         "lon": 15.5381,
         "lat": 50.7743,

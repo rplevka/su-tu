@@ -349,7 +349,7 @@ def upgrade() -> None:
               (SELECT id FROM categories WHERE slug='pramen'),
               'pramen-labe',
               'Pramen Labe',
-              ARRAY['Prameň Labe'],
+              ARRAY['Pramen Labe'],
               'Pramen Labe na Labské louce v Krkonoších.',
               ST_GeogFromText('SRID=4326;POINT(15.5381 50.7743)'),
               NULL, 'osm', 'osm:node:pramen-labe', NULL, 'high', 'published',
