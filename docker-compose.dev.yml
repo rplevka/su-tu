@@ -28,7 +28,7 @@ services:
       - /app/apps/web/node_modules
       - /app/packages/shared/node_modules
     working_dir: /app
-    ports:
+    ports: !override
       - "5173:5173"
     environment:
       VITE_API_URL: http://localhost:8000/api/v1
