@@ -265,7 +265,7 @@ async def test_pois_search_name(client: AsyncClient):
     assert r.status_code == 200
     assert r.json()["total"] == 3
 
-    # alt_names search — pramen-labe has alt_names "Prameň Labe" ...  # noqa: E501
+    # alt_names search — pramen-labe has alt_names "Pramen Labe" ...  # noqa: E501
     # But our search uses ILIKE which will handle exact string; seed alt_names for soutok-labe is "Mělnický soutok"  # noqa: E501
     r = await client.get("/api/v1/pois?search=Mělnický")
     assert r.status_code == 200, r.text
