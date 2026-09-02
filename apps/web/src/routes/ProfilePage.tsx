@@ -1,0 +1,401 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  fetchMe,
+  fetchStats,
+  fetchMyVisits,
+  fetchPoiById,
+  fetchExport,
+  deleteMe,
+  patchMe,
+  login,
+  logoutLocal,
+  isAuthenticated,
+  type PoiFeature,
+} from "../lib/api";
+import { useStats } from "../hooks/useStats";
+
+function LoginForm({ onSuccess }: { onSuccess: () => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setLoading(true);
+    try {
+      await login(email, password);
+      onSuccess();
+      // reload to trigger queries re-evaluation (isAuthenticated uses localStorage)
+      window.location.reload();
+    } catch (e2) {
+      setErr((e2 as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handle} className="profile-login">
+      <h3>Login to see stats</h3>
+      <input
+        type="email"
+        placeholder="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        required
+        className="profile-input"
+        data-testid="login-email"
+      />
+      <input
+        type="password"
+        placeholder="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+        className="profile-input"
+        data-testid="login-password"
+      />
+      <button type="submit" className="btn btn--primary" disabled={loading} data-testid="login-submit">
+        {loading ? "..." : "Login"}
+      </button>
+      {err && <div className="profile-error">{err}</div>}
+      <div className="hint--muted">
+        No account? Register is not yet in UI - use API docs at{" "}
+        <a href="http://localhost:8000/docs">/docs</a>
+      </div>
+    </form>
+  );
+}
+
+type EnrichedVisit = {
+  id: number;
+  poi_id: number;
+  visited_at?: string;
+  distance_m?: number;
+  poi?: PoiFeature | null;
+};
+
+export function ProfilePage() {
+  const authed = isAuthenticated();
+  const qc = useQueryClient();
+  const [editName, setEditName] = useState("");
+  const [editMsg, setEditMsg] = useState<string | null>(null);
+
+  const meQ = useQuery({
+    queryKey: ["me"],
+    queryFn: fetchMe,
+    enabled: authed,
+    retry: false,
+  });
+
+  const statsQ = useStats();
+
+  const visitsQ = useQuery({
+    queryKey: ["visits", "me"],
+    queryFn: fetchMyVisits,
+    enabled: authed,
+    retry: false,
+  });
+
+  const [enriched, setEnriched] = useState<EnrichedVisit[]>([]);
+  const [enriching, setEnriching] = useState(false);
+
+  useEffect(() => {
+    if (!visitsQ.data || visitsQ.data.length === 0) {
+      setEnriched([]);
+      return;
+    }
+    let cancelled = false;
+    setEnriching(true);
+    const ids = visitsQ.data.map((v) => v.poi_id);
+    Promise.all(
+      ids.map(async (id, idx) => {
+        const base = visitsQ.data[idx];
+        try {
+          const poi = await fetchPoiById(id);
+          return { ...base, poi } as EnrichedVisit;
+        } catch {
+          return { ...base, poi: null } as EnrichedVisit;
+        }
+      }),
+    )
+      .then((res) => {
+        if (!cancelled) {
+          // sort by visited_at desc
+          res.sort((a, b) => {
+            const ta = a.visited_at ? Date.parse(a.visited_at) : 0;
+            const tb = b.visited_at ? Date.parse(b.visited_at) : 0;
+            return tb - ta;
+          });
+          setEnriched(res);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setEnriching(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visitsQ.data]);
+
+  const patchMut = useMutation({
+    mutationFn: (name: string) => patchMe(name),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ["me"] });
+      setEditMsg(`Saved as ${data.display_name}`);
+      setTimeout(() => setEditMsg(null), 2000);
+    },
+    onError: (e) => setEditMsg((e as Error).message),
+  });
+
+  const handleShareMap = async () => {
+    // share map state - current filters from URL are already shareable, but profile share is generic
+    const mapUrl = `${window.location.origin}/`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "su-tu map", url: mapUrl });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(mapUrl);
+        alert("Map link copied");
+      } else {
+        window.prompt("Copy map link:", mapUrl);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleShareStats = async () => {
+    if (!statsQ.data) return;
+    const pct = statsQ.data.completion_pct;
+    const txt = `su-tu: ${statsQ.data.collected}/${statsQ.data.total_pois} (${pct}%) collected - ${window.location.origin}/profile`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "su-tu stats", text: txt, url: window.location.href });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(txt);
+        alert("Stats copied");
+      } else {
+        window.prompt("Copy stats:", txt);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      const data = await fetchExport();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "su-tu-export.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirm("Delete account permanently? This cannot be undone.")) return;
+    try {
+      await deleteMe();
+      logoutLocal();
+      alert("Account deleted");
+      window.location.href = "/";
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
+
+  if (!authed) {
+    return (
+      <div className="profile-page" data-testid="profile-page">
+        <header className="profile-header">
+          <h1>Profile</h1>
+          <Link to="/" className="btn btn--ghost btn--small">
+            Back to map
+          </Link>
+        </header>
+        <div className="profile-card">
+          <p>You are not logged in. Stats and history require authentication per §12.</p>
+          <LoginForm onSuccess={() => qc.invalidateQueries()} />
+        </div>
+        <footer className="profile-footer">
+          <span>su-tu - soutoky & prameny</span>
+        </footer>
+      </div>
+    );
+  }
+
+  const stats = statsQ.data;
+  const me = meQ.data;
+
+  return (
+    <div className="profile-page" data-testid="profile-page">
+      <header className="profile-header">
+        <h1>Profile</h1>
+        <div className="profile-header__actions">
+          <Link to="/" className="btn btn--ghost btn--small">
+            Back to map
+          </Link>
+          <button
+            className="btn btn--ghost btn--small"
+            onClick={() => {
+              logoutLocal();
+              window.location.reload();
+            }}
+          >
+            Logout
+          </button>
+        </div>
+      </header>
+
+      {meQ.isLoading && <div className="profile-loading">Loading profile...</div>}
+      {meQ.error && <div className="profile-error">Failed to load profile: {(meQ.error as Error).message}</div>}
+      {me && (
+        <div className="profile-card" data-testid="profile-card">
+          <h2>{me.display_name}</h2>
+          <div className="profile-meta">
+            <span>{me.email}</span>
+            <span className="hint--muted">created {me.created_at ? new Date(me.created_at).toLocaleDateString() : ""}</span>
+          </div>
+          <div className="profile-edit">
+            <input
+              className="profile-input"
+              placeholder="New display name"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              data-testid="edit-displayname"
+            />
+            <button
+              className="btn btn--secondary btn--small"
+              onClick={() => {
+                const v = editName.trim();
+                if (!v) return;
+                patchMut.mutate(v);
+              }}
+              disabled={patchMut.isPending || !editName.trim()}
+              data-testid="edit-save"
+            >
+              {patchMut.isPending ? "..." : "Save name"}
+            </button>
+            {editMsg && <span className="hint--success">{editMsg}</span>}
+          </div>
+        </div>
+      )}
+
+      <div className="profile-card" data-testid="stats-card">
+        <h2>Stats</h2>
+        {statsQ.isLoading && <div>Loading stats...</div>}
+        {statsQ.error && <div className="profile-error">Failed: {(statsQ.error as Error).message}</div>}
+        {stats && (
+          <>
+            <div className="stats-total">
+              <div className="stats-total__big">
+                {stats.collected} / {stats.total_pois}
+              </div>
+              <div className="stats-total__label">
+                collected - {stats.completion_pct}% complete
+              </div>
+              <div className="progress-bar" aria-label="overall completion">
+                <div className="progress-bar__fill" style={{ width: `${stats.completion_pct}%` }} />
+              </div>
+              <div className="stats-actions">
+                <button className="btn btn--ghost btn--small" onClick={handleShareMap} data-testid="share-map">
+                  Share map
+                </button>
+                <button className="btn btn--ghost btn--small" onClick={handleShareStats} data-testid="share-stats">
+                  Share stats
+                </button>
+                <button className="btn btn--ghost btn--small" onClick={handleExport} data-testid="export-btn">
+                  Export JSON
+                </button>
+              </div>
+            </div>
+
+            <div className="stats-by-category">
+              {stats.by_category.map((c) => (
+                <div key={c.slug} className="stats-cat" data-testid={`stat-${c.slug}`}>
+                  <div className="stats-cat__header">
+                    <span className="stats-cat__dot" style={{ background: c.color }} />
+                    <strong>{c.name}</strong>
+                    <span className="hint--muted">
+                      {c.collected} / {c.total} - {c.completion_pct}%
+                    </span>
+                  </div>
+                  <div className="progress-bar progress-bar--small">
+                    <div
+                      className="progress-bar__fill"
+                      style={{ width: `${c.completion_pct}%`, background: c.color }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="profile-card" data-testid="history-card">
+        <h2>History</h2>
+        <div className="hint--muted">Your visits via GET /visits/me and GET /me/stats per §13.1</div>
+        {visitsQ.isLoading && <div>Loading history...</div>}
+        {visitsQ.error && <div className="profile-error">Failed: {(visitsQ.error as Error).message}</div>}
+        {visitsQ.data && visitsQ.data.length === 0 && <div className="hint--muted">No visits yet - go collect!</div>}
+        {enriching && <div className="hint--muted">Enriching POI details...</div>}
+        {enriched.length > 0 && (
+          <ul className="history-list" data-testid="history-list">
+            {enriched.map((v) => (
+              <li key={v.id} className="history-item">
+                <div className="history-item__main">
+                  <Link to={`/?poi=${v.poi_id}`} className="history-item__poi">
+                    {v.poi ? v.poi.properties.name : `POI #${v.poi_id}`}
+                  </Link>
+                  {v.poi && (
+                    <span className="history-item__cat" style={{ color: v.poi.properties.category_slug === "soutok" ? "#1e40af" : "#0e7490" }}>
+                      {v.poi.properties.category_slug}
+                    </span>
+                  )}
+                  {v.distance_m != null && <span className="hint--muted">{v.distance_m.toFixed(0)} m</span>}
+                </div>
+                <div className="history-item__meta">
+                  <span>{v.visited_at ? new Date(v.visited_at).toLocaleString() : ""}</span>
+                  {v.poi && (
+                    <a
+                      href={`https://mapy.cz/turisticka?ds=1&x=${v.poi.geometry.coordinates[0]}&y=${v.poi.geometry.coordinates[1]}&z=16`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn--ghost btn--small"
+                    >
+                      mapy.cz
+                    </a>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="profile-card profile-danger">
+        <h3>Danger zone</h3>
+        <button className="btn btn--ghost btn--small" onClick={handleDelete} data-testid="delete-account">
+          Delete account (GDPR)
+        </button>
+        <span className="hint--muted">Hard delete per §13.1 DELETE /me</span>
+      </div>
+
+      <footer className="profile-footer">
+        <span>Share map state via URL - filters in query params for sharing per §9.2</span>
+        <Link to="/about">About</Link>
+      </footer>
+    </div>
+  );
+}

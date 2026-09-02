@@ -42,6 +42,28 @@ html, body, #root {
   color: #64748b;
 }
 
+.map-header__nav {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.map-header__link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--su-tu-blue);
+  text-decoration: none;
+  border: 1px solid #cbd5e1;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: white;
+}
+
+.map-header__link:hover {
+  background: #f1f5f9;
+}
+
 .filter-bar {
   padding: 10px 12px;
   background: white;
@@ -314,3 +336,232 @@ html, body, #root {
 
 /* ensure maplibre control visible */
 .maplibregl-ctrl-attrib { font-size: 10px; }
+
+/* Profile page §4, §13.1 */
+.profile-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-header h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--su-tu-blue);
+}
+
+.profile-header__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.profile-card h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.profile-card h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.profile-edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.profile-input {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  min-width: 180px;
+  flex: 1;
+}
+
+.profile-error {
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.profile-loading {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.profile-login {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 320px;
+}
+
+.stats-total {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stats-total__big {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--su-tu-blue);
+}
+
+.stats-total__label {
+  font-size: 13px;
+  color: #475569;
+}
+
+.progress-bar {
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-bar__fill {
+  height: 100%;
+  background: var(--su-tu-blue);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.progress-bar--small {
+  height: 6px;
+}
+
+.stats-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.stats-by-category {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.stats-cat__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.stats-cat__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid #f1f5f9;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #f8fafc;
+}
+
+.history-item__main {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.history-item__poi {
+  font-weight: 700;
+  color: var(--su-tu-blue);
+  text-decoration: none;
+}
+
+.history-item__poi:hover {
+  text-decoration: underline;
+}
+
+.history-item__cat {
+  font-size: 12px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.history-item__meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: #64748b;
+  flex-wrap: wrap;
+}
+
+.profile-danger {
+  border-color: #fecaca;
+  background: #fff7f7;
+}
+
+.profile-footer {
+  font-size: 11px;
+  color: #64748b;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid #e2e8f0;
+}

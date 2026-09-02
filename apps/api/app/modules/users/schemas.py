@@ -1,4 +1,4 @@
-"""Users schemas — §13.1 GET/PATCH /me."""
+"""Users schemas — §13.1 GET/PATCH /me + §4 stats."""
 
 from datetime import datetime
 
@@ -21,3 +21,27 @@ class PatchMeRequest(BaseModel):
 
     # strip whitespace
     model_config = {"str_strip_whitespace": True}
+
+
+class ByCategoryStat(BaseModel):
+    category_id: int
+    slug: str
+    name: str
+    name_en: str | None = None
+    icon: str
+    color: str
+    total: int
+    total_in_category: int
+    collected: int
+    completion_pct: float
+
+
+class MeStatsResponse(BaseModel):
+    total: int
+    total_collected: int
+    collected: int
+    total_pois: int
+    total_published: int
+    completion_pct: float
+    completion: float
+    by_category: list[ByCategoryStat]

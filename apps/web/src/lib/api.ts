@@ -125,7 +125,9 @@ export async function fetchPoiById(id: number): Promise<PoiFeature> {
 }
 
 /** Visits /me - for collected filter. Returns set of visited poi_ids. */
-export async function fetchMyVisits(): Promise<{ id: number; poi_id: number }[]> {
+export async function fetchMyVisits(): Promise<
+  { id: number; poi_id: number; visited_at?: string; distance_m?: number; client_uuid?: string }[]
+> {
   const res = await apiFetch("/visits/me");
   if (res.status === 401) {
     // unauthenticated - return empty, caller handles
@@ -137,12 +139,135 @@ export async function fetchMyVisits(): Promise<{ id: number; poi_id: number }[]>
   }
   const data = await res.json();
   // API returns list [] for history (§13.2)
-  if (Array.isArray(data)) return data as { id: number; poi_id: number }[];
+  if (Array.isArray(data))
+    return data as {
+      id: number;
+      poi_id: number;
+      visited_at?: string;
+      distance_m?: number;
+      client_uuid?: string;
+    }[];
   // fallback: if wrapped
   if (data && Array.isArray((data as { visits?: unknown }).visits)) {
     return (data as { visits: { id: number; poi_id: number }[] }).visits;
   }
   return [];
+}
+
+export type MeResponse = {
+  id: number;
+  email: string;
+  display_name: string;
+  role: string;
+  created_at: string | null;
+  is_active: boolean;
+};
+
+export async function fetchMe(): Promise<MeResponse> {
+  const res = await apiFetch("/me");
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me failed ${res.status} ${t.slice(0, 200)}`);
+  }
+  return (await res.json()) as MeResponse;
+}
+
+export async function patchMe(display_name: string): Promise<MeResponse> {
+  const res = await apiFetch("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ display_name }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /me failed ${res.status} ${t.slice(0, 200)}`);
+  }
+  return (await res.json()) as MeResponse;
+}
+
+export type StatsByCategory = {
+  category_id: number;
+  slug: string;
+  name: string;
+  name_en?: string | null;
+  icon: string;
+  color: string;
+  total: number;
+  total_in_category: number;
+  collected: number;
+  completion_pct: number;
+};
+
+export type StatsResponse = {
+  total: number;
+  total_collected: number;
+  collected: number;
+  total_pois: number;
+  total_published: number;
+  completion_pct: number;
+  completion: number;
+  by_category: StatsByCategory[];
+};
+
+export async function fetchStats(): Promise<StatsResponse> {
+  const res = await apiFetch("/me/stats");
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me/stats failed ${res.status} ${t.slice(0, 200)}`);
+  }
+  return (await res.json()) as StatsResponse;
+}
+
+export async function fetchExport(): Promise<Record<string, unknown>> {
+  const res = await apiFetch("/me/export");
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me/export failed ${res.status} ${t.slice(0, 200)}`);
+  }
+  return (await res.json()) as Record<string, unknown>;
+}
+
+export async function deleteMe(): Promise<{ detail: string; user_id: number }> {
+  const res = await apiFetch("/me", { method: "DELETE" });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`DELETE /me failed ${res.status} ${t.slice(0, 200)}`);
+  }
+  return (await res.json()) as { detail: string; user_id: number };
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  const res = await apiFetch("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`Login failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as {
+    access_token?: string;
+    access?: string;
+    refresh_token?: string;
+    refresh?: string;
+  };
+  const access = data.access_token ?? data.access;
+  const refresh = data.refresh_token ?? data.refresh;
+  if (!access) throw new Error("Login response missing access token");
+  try {
+    localStorage.setItem("access_token", access);
+    if (refresh) localStorage.setItem("refresh_token", refresh);
+  } catch {
+    // ignore
+  }
+}
+
+export function logoutLocal(): void {
+  try {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
+  } catch {
+    // ignore
+  }
 }
 
 export function isAuthenticated(): boolean {
