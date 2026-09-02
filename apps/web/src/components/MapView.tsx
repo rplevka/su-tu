@@ -5,6 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { PoiFeature } from "../lib/api";
 import { CZ_CENTER, CZ_ZOOM, bboxFromMapBounds, circlePolygon } from "../lib/map";
 import type { GeoPosition } from "../hooks/useGeolocation";
+import { categoryTokens } from "@su-tu/shared";
 
 type MapViewProps = {
   pois: PoiFeature[];
@@ -14,6 +15,7 @@ type MapViewProps = {
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
   initialCenter?: [number, number];
   initialZoom?: number;
+  visitedIds?: Set<number>;
 };
 
 export function MapView({
@@ -24,6 +26,7 @@ export function MapView({
   onBoundsChange,
   initialCenter = CZ_CENTER,
   initialZoom = CZ_ZOOM,
+  visitedIds,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -204,14 +207,14 @@ export function MapView({
     // Parent handles flyTo via prop change; we also can ease?
   }, [userPosition]);
 
-  // When selected changes, re-render clusters to highlight selection
+  // When selected or collected state changes, re-render clusters
   useEffect(() => {
     if (!mapRef.current) return;
     const b = mapRef.current.getBounds();
     const z = Math.floor(mapRef.current.getZoom());
     updateClusters(z, b);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId]);
+  }, [selectedId, visitedIds]);
 
   // Center on user when userPosition changes externally should fly
   useEffect(() => {
@@ -274,25 +277,65 @@ export function MapView({
         const cat = props.category_slug as string;
         const el = document.createElement("div");
         const isSelected = selectedId === props.id;
-        el.className = `poi-marker poi-marker--${cat}${isSelected ? " poi-marker--selected" : ""}`;
-        const color = cat === "soutok" ? "#1e40af" : "#0e7490";
-        const bg = isSelected ? "#f59e0b" : color;
+        const isCollected = visitedIds?.has(props.id) ?? false;
+        const token = (categoryTokens as Record<string, { color: string; label: string }>)[cat];
+        const baseColor = token?.color ?? (cat === "soutok" ? "#1e40af" : "#0e7490");
+        const bg = isSelected ? "#f59e0b" : baseColor;
+        // Keep same category shape/color from tokens, differentiate collected via green ring + check badge + opacity per §9.4
+        el.className = `poi-marker poi-marker--${cat}${isSelected ? " poi-marker--selected" : ""}${isCollected ? " poi-marker--collected" : " poi-marker--not-collected"}`;
         el.style.width = "28px";
         el.style.height = "28px";
         el.style.borderRadius = "50%";
         el.style.background = bg;
         el.style.border = "2px solid white";
-        el.style.boxShadow = isSelected ? "0 0 0 3px rgba(245,158,11,0.5), 0 2px 8px rgba(0,0,0,0.3)" : "0 2px 6px rgba(0,0,0,0.3)";
+        if (isSelected) {
+          el.style.boxShadow = "0 0 0 3px rgba(245,158,11,0.5), 0 2px 8px rgba(0,0,0,0.3)";
+          el.style.opacity = "1";
+        } else if (isCollected) {
+          el.style.boxShadow = "0 0 0 3px #16a34a, 0 2px 6px rgba(0,0,0,0.3)";
+          el.style.opacity = "1";
+        } else {
+          el.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
+          el.style.opacity = "0.88";
+        }
         el.style.display = "flex";
         el.style.alignItems = "center";
         el.style.justifyContent = "center";
         el.style.cursor = "pointer";
         el.style.fontSize = "14px";
         el.style.color = "white";
+        el.style.position = "relative";
         el.title = poi?.properties.name ?? props.name;
-        // icon text: S for soutok, P for pramen
+        if (isCollected) {
+          el.setAttribute("aria-label", `${poi?.properties.name ?? props.name} - collected`);
+        } else {
+          el.setAttribute("aria-label", `${poi?.properties.name ?? props.name} - not collected`);
+        }
+        // icon text: soutok merging arrows, pramen droplet - same shape per §9.4, badge differentiates
         el.textContent = cat === "soutok" ? "≋" : "💧";
-        // For soutok use merging arrows unicode, pramen droplet
+        if (isCollected) {
+          const badge = document.createElement("div");
+          badge.textContent = "✓";
+          badge.setAttribute("aria-hidden", "true");
+          badge.style.position = "absolute";
+          badge.style.top = "-5px";
+          badge.style.right = "-5px";
+          badge.style.width = "14px";
+          badge.style.height = "14px";
+          badge.style.borderRadius = "50%";
+          badge.style.background = "#16a34a";
+          badge.style.color = "white";
+          badge.style.fontSize = "10px";
+          badge.style.fontWeight = "700";
+          badge.style.display = "flex";
+          badge.style.alignItems = "center";
+          badge.style.justifyContent = "center";
+          badge.style.border = "2px solid white";
+          badge.style.boxShadow = "0 1px 3px rgba(0,0,0,0.25)";
+          badge.style.lineHeight = "1";
+          badge.style.pointerEvents = "none";
+          el.appendChild(badge);
+        }
         el.addEventListener("click", () => {
           const full = poi ?? (poiMapRef.current.get(props.id) as PoiFeature | undefined);
           if (full) onSelect(full);

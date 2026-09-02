@@ -153,6 +153,7 @@ export function MapPage() {
           onSelect={handleSelect}
           userPosition={userPos}
           onBoundsChange={handleBoundsChange}
+          visitedIds={visitedIds}
         />
 
         <div className="map-controls">
