@@ -41,6 +41,20 @@ export function MapView({
   );
   const poiMapRef = useRef<Map<number, PoiFeature>>(new Map());
   const hasFittedRef = useRef(false);
+  const visitedIdsRef = useRef<Set<number> | undefined>(visitedIds);
+  const selectedIdRef = useRef<number | null>(selectedId);
+  const onBoundsChangeRef = useRef(onBoundsChange);
+  const updateClustersRef = useRef<(zoom: number, bounds: maplibregl.LngLatBounds) => void>(() => {});
+
+  useEffect(() => {
+    visitedIdsRef.current = visitedIds;
+  }, [visitedIds]);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+  useEffect(() => {
+    onBoundsChangeRef.current = onBoundsChange;
+  }, [onBoundsChange]);
 
   // Init map
   useEffect(() => {
@@ -67,8 +81,9 @@ export function MapView({
       const z = Math.floor(mapRef.current.getZoom());
       const bbox = bboxFromMapBounds(bounds);
       const c = mapRef.current.getCenter();
-      onBoundsChange(bbox, [c.lng, c.lat], z);
-      updateClusters(z, bounds);
+      onBoundsChangeRef.current(bbox, [c.lng, c.lat], z);
+      // use refs inside updateClusters so stale closure still sees latest visitedIds/selectedId
+      updateClustersRef.current(z, bounds);
     };
 
     map.on("load", () => {
@@ -127,7 +142,7 @@ export function MapView({
     if (mapRef.current) {
       const b = mapRef.current.getBounds();
       const z = Math.floor(mapRef.current.getZoom());
-      updateClusters(z, b);
+      updateClustersRef.current(z, b);
     }
     // if first load and pois exist, maybe fit? keep center CZ for now
     if (!hasFittedRef.current && pois.length > 0 && mapRef.current) {
@@ -212,7 +227,7 @@ export function MapView({
     if (!mapRef.current) return;
     const b = mapRef.current.getBounds();
     const z = Math.floor(mapRef.current.getZoom());
-    updateClusters(z, b);
+    updateClustersRef.current(z, b);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, visitedIds]);
 
@@ -276,8 +291,8 @@ export function MapView({
         const poi = poiMapRef.current.get(props.id);
         const cat = props.category_slug as string;
         const el = document.createElement("div");
-        const isSelected = selectedId === props.id;
-        const isCollected = visitedIds?.has(props.id) ?? false;
+        const isSelected = selectedIdRef.current === props.id;
+        const isCollected = visitedIdsRef.current?.has(props.id) ?? false;
         const token = (categoryTokens as Record<string, { color: string; label: string }>)[cat];
         const baseColor = token?.color ?? (cat === "soutok" ? "#1e40af" : "#0e7490");
         const bg = isSelected ? "#f59e0b" : baseColor;
@@ -365,6 +380,8 @@ export function MapView({
       }
     }
   }
+  // keep ref in sync so handleMoveEnd (created once) always calls latest impl that reads refs
+  updateClustersRef.current = updateClusters;
 
   return (
     <div
