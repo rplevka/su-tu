@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
 import { FilterBar, type CollectedFilter } from "../components/FilterBar";
@@ -124,6 +124,14 @@ export function MapPage() {
       <header className="map-header">
         <h1 className="map-header__title">su-tu</h1>
         <span className="map-header__subtitle">soutoky & prameny</span>
+        <nav className="map-header__nav">
+          <Link to="/profile" className="map-header__link" data-testid="nav-profile">
+            Profile
+          </Link>
+          <Link to="/about" className="map-header__link">
+            About
+          </Link>
+        </nav>
       </header>
 
       <FilterBar
