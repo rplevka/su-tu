@@ -1,13 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildVisitHistory } from "../lib/clustering";
+import { register } from "../lib/api";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
 const fixturePath = path.join(webRoot, "test", "fixtures", "pois-1605.json");
 const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
+const apiPath = path.join(webRoot, "src", "lib", "api.ts");
 const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
@@ -47,6 +49,30 @@ function mockVisits() {
   ];
 }
 
+function mockRegisterAccounts() {
+  return {
+    fresh: "newuser@example.com",
+    dup: "dupuser@example.com",
+    bad: "not-an-email",
+  };
+}
+
+function makeMemStorage() {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => (m.has(k) ? (m.get(k) as string) : null),
+    setItem: (k: string, v: string) => {
+      m.set(k, v);
+    },
+    removeItem: (k: string) => {
+      m.delete(k);
+    },
+    clear: () => {
+      m.clear();
+    },
+  };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function loadFixture(): any[] {
   const raw = fs.readFileSync(fixturePath, "utf-8");
@@ -57,6 +83,14 @@ function loadFixture(): any[] {
   }
   throw new Error("fixture must be array or FeatureCollection");
 }
+
+beforeEach(() => {
+  vi.unstubAllGlobals();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("visit history join from mocked visits plus mocked POIs", () => {
   it("helper exists as pure in-memory join", () => {
@@ -216,6 +250,201 @@ describe("profile history section below stats card", () => {
     const hSlice = t.slice(hIdx, hIdx + 2000);
     expect(hSlice.includes("visitsUnauthorized")).toBe(true);
     expect(hSlice.includes("history-login-hint")).toBe(true);
+  });
+});
+
+describe("register api client with mocked net plus mock data", () => {
+  it("api client posts to register endpoint with display name and auto-login", () => {
+    const src = read(apiPath);
+    expect(src).toContain("/auth/register");
+    expect(src).toContain("display_name");
+    expect(src).toContain("register(");
+    expect(src).toContain("/auth/login");
+    expect(src).toContain("login(");
+  });
+
+  it("mocked register success posts email plus password plus display name then auto-logins and stores tokens", async () => {
+    const accounts = mockRegisterAccounts();
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const netMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      const u = String(url);
+      if (u.includes("/auth/register")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        expect(body.email).toBe(accounts.fresh);
+        expect(body.password).toBe("password123");
+        expect(body.display_name).toBe("New User");
+        expect(init?.method).toBe("POST");
+        return new Response(
+          JSON.stringify({
+            id: 7,
+            email: accounts.fresh,
+            display_name: "New User",
+            role: "user",
+            created_at: null,
+          }),
+          { status: 201 },
+        );
+      }
+      if (u.includes("/auth/login")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        expect(body.email).toBe(accounts.fresh);
+        expect(body.password).toBe("password123");
+        return new Response(
+          JSON.stringify({ access_token: "mock-access-123", refresh_token: "mock-refresh-123" }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", netMock);
+    vi.stubGlobal("localStorage", makeMemStorage());
+    const data = await register(accounts.fresh, "password123", "New User");
+    expect(data.email).toBe(accounts.fresh);
+    expect(data.display_name).toBe("New User");
+    expect(calls.length).toBe(2);
+    expect(calls[0].url).toContain("/auth/register");
+    expect(calls[1].url).toContain("/auth/login");
+    expect(netMock).toHaveBeenCalledTimes(2);
+    const store = globalThis as unknown as {
+      localStorage: { getItem: (k: string) => string | null };
+    };
+    expect(store.localStorage.getItem("access_token")).toBe("mock-access-123");
+    expect(store.localStorage.getItem("refresh_token")).toBe("mock-refresh-123");
+  });
+
+  it("mocked duplicate email yields 409 inline error with no token and no auto-login", async () => {
+    const accounts = mockRegisterAccounts();
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const netMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return new Response(
+        JSON.stringify({
+          code: "EMAIL_TAKEN",
+          title: "Conflict",
+          detail: "Email already registered",
+        }),
+        { status: 409 },
+      );
+    });
+    vi.stubGlobal("fetch", netMock);
+    vi.stubGlobal("localStorage", makeMemStorage());
+    let msg = "";
+    try {
+      await register(accounts.dup, "password123", "Dup User");
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg.length).toBeGreaterThan(0);
+    expect(msg).toContain("409");
+    expect(msg).toContain("EMAIL_TAKEN");
+    expect(netMock).toHaveBeenCalledTimes(1);
+    expect(calls.length).toBe(1);
+    expect(calls[0].url).toContain("/auth/register");
+    const store = globalThis as unknown as {
+      localStorage: { getItem: (k: string) => string | null };
+    };
+    expect(store.localStorage.getItem("access_token")).toBe(null);
+  });
+
+  it("mocked invalid inputs yield 422 inline error with no token and no auto-login", async () => {
+    const accounts = mockRegisterAccounts();
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const netMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      const u = String(url);
+      expect(u).toContain("/auth/register");
+      return new Response(
+        JSON.stringify({
+          code: "VALIDATION_ERROR",
+          title: "Unprocessable",
+          detail: "invalid email format",
+        }),
+        { status: 422 },
+      );
+    });
+    vi.stubGlobal("fetch", netMock);
+    vi.stubGlobal("localStorage", makeMemStorage());
+    let msg = "";
+    try {
+      await register(accounts.bad, "short", "");
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toContain("422");
+    expect(msg).toContain("VALIDATION_ERROR");
+    expect(netMock).toHaveBeenCalledTimes(1);
+    expect(calls.length).toBe(1);
+    const store = globalThis as unknown as {
+      localStorage: { getItem: (k: string) => string | null };
+    };
+    expect(store.localStorage.getItem("access_token")).toBe(null);
+  });
+});
+
+describe("register form alongside login in logged-out state", () => {
+  it("has register form with email plus password plus display-name inputs and submit", () => {
+    const t = read(profilePath);
+    expect(t.includes("register-email")).toBe(true);
+    expect(t.includes("register-password")).toBe(true);
+    expect(t.includes("register-displayname")).toBe(true);
+    expect(t.includes("register-submit")).toBe(true);
+    expect(t.includes("RegisterForm")).toBe(true);
+    expect(t.includes("register-form")).toBe(true);
+    expect(t.includes("register-hint")).toBe(true);
+    expect(t.includes("register-error")).toBe(true);
+    expect(t.includes("Create account") || t.includes("Register")).toBe(true);
+  });
+
+  it("covers display-name variants for email plus password plus display name", () => {
+    const t = read(profilePath);
+    expect(t.includes("display_name") || t.includes("displayName")).toBe(true);
+    expect(t.includes("display-name") || t.includes("display name")).toBe(true);
+  });
+
+  it("replaces register placeholder text", () => {
+    const t = read(profilePath);
+    expect(t.includes("Register is not yet in UI")).toBe(false);
+  });
+
+  it("visible when logged out next to login form", () => {
+    const t = read(profilePath);
+    expect(t.includes("LoginForm")).toBe(true);
+    expect(t.includes("RegisterForm")).toBe(true);
+    expect(t.includes("<LoginForm")).toBe(true);
+    expect(t.includes("<RegisterForm")).toBe(true);
+    const loggedOutIdx = t.indexOf("if (!authed)");
+    expect(loggedOutIdx).toBeGreaterThan(-1);
+    const loggedOutSlice = t.slice(loggedOutIdx, loggedOutIdx + 2000);
+    expect(loggedOutSlice.includes("LoginForm")).toBe(true);
+    expect(loggedOutSlice.includes("RegisterForm")).toBe(true);
+  });
+
+  it("hides both forms when logged in, keeping logged-in states", () => {
+    const t = read(profilePath);
+    const loggedOutIdx = t.indexOf("if (!authed)");
+    const loggedInSlice = t.slice(loggedOutIdx + 2000);
+    expect(loggedInSlice.includes("<LoginForm")).toBe(false);
+    expect(loggedInSlice.includes("<RegisterForm")).toBe(false);
+    expect(loggedInSlice.includes("stats-card")).toBe(true);
+    expect(loggedInSlice.includes("history-section")).toBe(true);
+    expect(t.includes("logout-button")).toBe(true);
+  });
+
+  it("register posts display name then auto-logins and refreshes queries with inline error and no nav on failure", () => {
+    const t = read(profilePath);
+    expect(t.includes("register")).toBe(true);
+    expect(t.includes("invalidateQueries")).toBe(true);
+    expect(t.includes("register-error")).toBe(true);
+    expect(t.includes("setErr")).toBe(true);
+    const regIdx = t.indexOf("RegisterForm");
+    const regSlice = t.slice(regIdx, regIdx + 3000);
+    expect(regSlice.includes("register(")).toBe(true);
+    expect(regSlice.includes("onSuccess")).toBe(true);
+    expect(regSlice.includes("setErr")).toBe(true);
+    const apiSrc = read(apiPath);
+    expect(apiSrc.includes("/auth/register")).toBe(true);
+    expect(apiSrc.includes("login(")).toBe(true);
   });
 });
 

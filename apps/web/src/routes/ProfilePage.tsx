@@ -9,6 +9,7 @@ import {
   deleteMe,
   patchMe,
   login,
+  register,
   logoutLocal,
   isAuthenticated,
 } from "../lib/api";
@@ -65,10 +66,86 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
         {loading ? "..." : "Login"}
       </button>
       {err && <div className="profile-error">{err}</div>}
-      <div className="hint--muted">
-        No account? Register is not yet in UI - use API docs at{" "}
-        <a href="http://localhost:8000/docs">/docs</a>
-      </div>
+    </form>
+  );
+}
+
+function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    setLoading(true);
+    try {
+      // Posts email plus password plus display name to /auth/register (201),
+      // then auto-logins with the same credentials inside register().
+      await register(email, password, displayName);
+      onSuccess();
+      // reload to trigger queries re-evaluation (isAuthenticated uses localStorage)
+      window.location.reload();
+    } catch (e2) {
+      // Inline form error without navigation - duplicate-email (409) and
+      // validation failures (422) stay on the form.
+      setErr((e2 as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handle} className="profile-register" data-testid="register-form">
+      <h3>Create account</h3>
+      <div data-testid="register-hint">Create an account to track stats and history.</div>
+      <input
+        type="email"
+        placeholder="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        required
+        className="profile-input"
+        data-testid="register-email"
+        name="email"
+      />
+      <input
+        type="password"
+        placeholder="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+        minLength={8}
+        className="profile-input"
+        data-testid="register-password"
+        name="password"
+      />
+      <input
+        type="text"
+        placeholder="display name"
+        aria-label="display-name"
+        value={displayName}
+        onChange={(e) => setDisplayName(e.target.value)}
+        required
+        className="profile-input"
+        data-testid="register-displayname"
+        name="display_name"
+      />
+      <button
+        type="submit"
+        className="btn btn--secondary"
+        disabled={loading}
+        data-testid="register-submit"
+      >
+        {loading ? "..." : "Register"}
+      </button>
+      {err && (
+        <div className="profile-error" data-testid="register-error">
+          {err}
+        </div>
+      )}
     </form>
   );
 }
@@ -199,6 +276,7 @@ export function ProfilePage() {
           <div className="profile-card">
             <p>You are not logged in. Stats and history require authentication per §12.</p>
             <LoginForm onSuccess={() => qc.invalidateQueries()} />
+            <RegisterForm onSuccess={() => qc.invalidateQueries()} />
           </div>
           <div className="profile-card" data-testid="history-card">
             <div data-testid="history-section">

@@ -431,6 +431,41 @@ export async function postVisit(input: PostVisitInput): Promise<VisitSuccess> {
   throw new VisitApiError(res.status, problem, { retryAfter });
 }
 
+export type RegisterResponse = {
+  id: number;
+  email: string;
+  display_name: string;
+  role: string;
+  created_at: string | null;
+};
+
+/**
+ * Register a new account per §12 + §13.1.
+ * POSTs email plus password plus display name to /auth/register (201 on
+ * success), then auto-logins with the same credentials via POST /auth/login
+ * so access/refresh tokens are stored. Duplicate-email (409 EMAIL_TAKEN) and
+ * validation failures (422 VALIDATION_ERROR) throw as inline form errors
+ * without navigation - the caller surfaces e.message inline.
+ */
+export async function register(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<RegisterResponse> {
+  const res = await apiFetch("/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ email, password, display_name: displayName }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`Register failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as RegisterResponse;
+  // On 201 auto-login with the same credentials to store tokens.
+  await login(email, password);
+  return data;
+}
+
 export async function login(email: string, password: string): Promise<void> {
   const res = await apiFetch("/auth/login", {
     method: "POST",
