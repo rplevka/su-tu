@@ -87,6 +87,36 @@ async def list_staging(
 
 
 # ---------------------------------------------------------------------------
+# GET /admin/ingest/status - staging counts plus last run (§6.4, §13.1, §14, §16)
+# ---------------------------------------------------------------------------
+@router.get("/ingest/status")
+async def ingest_status(
+    status: str | None = Query(None, description="pending, approved or rejected to filter counts"),
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+    admin: User = Depends(require_admin),  # noqa: B008, ARG001
+) -> Any:
+    """Companion to POST /admin/ingest/run with no DB writes.
+
+    Returns {pending, approved, rejected, total, by_confidence, by_source,
+    last_run}. Counts come from single GROUP BY queries on staging_pois.
+    Optional ?status filters all counts to that status. last_run stays
+    global: {at, mode, inserted} or null when staging is empty.
+    """
+    if status is not None and status not in ("pending", "approved", "rejected"):
+        return problem_response(
+            422,
+            "Validation Error",
+            "status must be one of pending, approved, rejected",
+            "VALIDATION_ERROR",
+        )
+    try:
+        result = await admin_service.get_ingest_status(session, status_filter=status)
+    except ValueError as e:
+        return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
+    return JSONResponse(content=result)
+
+
+# ---------------------------------------------------------------------------
 # POST /admin/ingest/run - run ETL pipeline into staging (§6.4, §13.1, §14, §16)
 # ---------------------------------------------------------------------------
 @router.post("/ingest/run")
