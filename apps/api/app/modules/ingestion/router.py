@@ -207,11 +207,11 @@ async def patch_staging(
         text(
             """
             INSERT INTO pois
-              (category_id, name, geom, source, source_id,
+              (category_id, name, geom, source, source_id, source_version,
                confidence, status, metadata)
             VALUES
               (:cid, :name, ST_GeogFromText(:wkt), :source,
-               :source_id, :confidence, 'published', CAST(:meta AS jsonb))
+               :source_id, :source_version, :confidence, 'published', CAST(:meta AS jsonb))
             RETURNING id
             """
         ),
@@ -221,6 +221,7 @@ async def patch_staging(
             "wkt": wkt,
             "source": row.source,
             "source_id": row.source_id,
+            "source_version": row.source_version,
             "confidence": row.confidence,
             "meta": __import__("json").dumps(target_metadata),
         },
