@@ -1,6 +1,6 @@
 """Auth dependencies — get_current_user via Bearer access token (§12)."""
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,3 +60,15 @@ async def unauthorized_handler(request: Request, exc: _Unauthorized):
         detail=exc.detail,
         code="UNAUTHORIZED",
     )
+
+
+async def require_admin(
+    current_user: User = Depends(get_current_user),  # noqa: B008
+) -> User:
+    """Admin guard on top of get_current_user (§13.1 Admin role=admin).
+
+    401 if unauth via get_current_user, 403 RFC7807 FORBIDDEN if role != admin.
+    """
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user
