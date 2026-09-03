@@ -11,6 +11,15 @@ from app.modules.pois.models import Category, Poi, StagingPoi
 
 logger = logging.getLogger(__name__)
 
+_last_ingest_run: dict[str, object] | None = None
+"""In-memory last run for GET /admin/ingest/status (§6.4, §16).
+
+Set by run_ingest_pipeline for both dry-run and apply with
+{at, mode, inserted}. GET returns it when staging has rows,
+else None when empty. Falls back to max(created_at) when the
+process restarted and memory is empty. No DB writes in GET.
+"""
+
 
 def log_admin_action(user_id: int, action: str, target: str, diff: dict[str, Any]) -> None:
     """Audit log for §16 - user_id plus staging or poi id plus diff."""
@@ -100,6 +109,101 @@ async def get_category_slug_by_id(session: AsyncSession, category_id: int) -> st
     return slug or ""
 
 
+async def get_ingest_status(
+    session: AsyncSession,
+    *,
+    status_filter: str | None = None,
+) -> dict[str, Any]:
+    """Counts for GET /admin/ingest/status (§6.4, §13.1, §14, §16).
+
+    Single GROUP BY queries, no N+1, no DB writes. When status_filter
+    is set, pending/approved/rejected/total plus by_confidence and
+    by_source reflect only that status. last_run stays global:
+    None when staging is empty, else in-memory last run from
+    run_ingest_pipeline, else max(created_at) fallback as apply.
+    """
+    from sqlalchemy import text
+
+    if status_filter is not None and status_filter not in ("pending", "approved", "rejected"):
+        raise ValueError("status must be one of pending, approved, rejected")
+
+    status_rows = (
+        await session.execute(text("SELECT status, count(*) FROM staging_pois GROUP BY status"))
+    ).fetchall()
+    status_counts = {str(r[0]): int(r[1]) for r in status_rows}
+    pending_g = status_counts.get("pending", 0)
+    approved_g = status_counts.get("approved", 0)
+    rejected_g = status_counts.get("rejected", 0)
+    global_total = pending_g + approved_g + rejected_g
+
+    if status_filter is not None:
+        conf_rows = (
+            await session.execute(
+                text(
+                    "SELECT confidence, count(*) FROM staging_pois "
+                    "WHERE status = :s GROUP BY confidence"
+                ),
+                {"s": status_filter},
+            )
+        ).fetchall()
+    else:
+        conf_rows = (
+            await session.execute(
+                text("SELECT confidence, count(*) FROM staging_pois GROUP BY confidence")
+            )
+        ).fetchall()
+    conf_counts = {str(r[0]): int(r[1]) for r in conf_rows}
+    by_confidence = {
+        "high": conf_counts.get("high", 0),
+        "medium": conf_counts.get("medium", 0),
+        "low": conf_counts.get("low", 0),
+    }
+
+    if status_filter is not None:
+        src_rows = (
+            await session.execute(
+                text("SELECT source, count(*) FROM staging_pois WHERE status = :s GROUP BY source"),
+                {"s": status_filter},
+            )
+        ).fetchall()
+    else:
+        src_rows = (
+            await session.execute(text("SELECT source, count(*) FROM staging_pois GROUP BY source"))
+        ).fetchall()
+    by_source = {str(r[0]): int(r[1]) for r in src_rows}
+
+    if status_filter is None:
+        pending, approved, rejected, total = pending_g, approved_g, rejected_g, global_total
+    else:
+        filtered_total = status_counts.get(status_filter, 0)
+        pending = filtered_total if status_filter == "pending" else 0
+        approved = filtered_total if status_filter == "approved" else 0
+        rejected = filtered_total if status_filter == "rejected" else 0
+        total = filtered_total
+
+    if global_total == 0:
+        last_run: dict[str, Any] | None = None
+    elif _last_ingest_run is not None:
+        last_run = _last_ingest_run
+    else:
+        max_at = (await session.execute(text("SELECT max(created_at) FROM staging_pois"))).scalar()
+        if max_at is None:
+            last_run = None
+        else:
+            at_iso = max_at.isoformat() if hasattr(max_at, "isoformat") else str(max_at)
+            last_run = {"at": at_iso, "mode": "apply", "inserted": global_total}
+
+    return {
+        "pending": pending,
+        "approved": approved,
+        "rejected": rejected,
+        "total": total,
+        "by_confidence": by_confidence,
+        "by_source": by_source,
+        "last_run": last_run,
+    }
+
+
 def resolve_ingest_fixture(fixture: str | None):
     """Resolve fixture path for POST /admin/ingest/run (§6.4).
 
@@ -160,7 +264,15 @@ async def run_ingest_pipeline(
     low = sum(1 for c in candidates if c.confidence == "low")
     review = sum(1 for c in candidates if c.requires_review)
     confidence = {"high": high, "medium": medium, "low": low, "review_required": review}
+    from datetime import UTC, datetime
+
+    global _last_ingest_run
     if dry_run:
+        _last_ingest_run = {
+            "at": datetime.now(UTC).isoformat(),
+            "mode": "dry-run",
+            "inserted": 0,
+        }
         return {
             "mode": "dry-run",
             "stats": stats,
@@ -173,6 +285,11 @@ async def run_ingest_pipeline(
             "source": source,
         }
     applied = await apply_candidates_session(candidates, session)
+    _last_ingest_run = {
+        "at": datetime.now(UTC).isoformat(),
+        "mode": "apply",
+        "inserted": applied["inserted"],
+    }
     return {
         "mode": "apply",
         "stats": stats,
