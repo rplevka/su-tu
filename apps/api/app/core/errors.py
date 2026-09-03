@@ -17,6 +17,7 @@ def problem_response(
     code: str,
     type_url: str | None = None,
     request_id: str | None = None,
+    headers: dict[str, str] | None = None,
 ):
     content: dict[str, object] = {
         "type": type_url or f"https://su-tu.cz/errors/{code.lower()}",
@@ -30,6 +31,7 @@ def problem_response(
         status_code=status,
         content=content,
         media_type="application/problem+json",
+        headers=headers,
     )
 
 
