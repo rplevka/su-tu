@@ -4,9 +4,9 @@ import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
 import { FilterBar, type CollectedFilter } from "../components/FilterBar";
 import { usePois } from "../hooks/usePois";
-import { useVisits } from "../hooks/useVisits";
+import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
-import type { PoiFeature } from "../lib/api";
+import type { PoiFeature, VisitSuccess } from "../lib/api";
 import { isAuthenticated } from "../lib/api";
 
 export function MapPage() {
@@ -32,8 +32,16 @@ export function MapPage() {
   });
 
   const visitsQuery = useVisits();
+  const invalidateVisits = useInvalidateVisits();
   const { position: userPos, error: geoError, loading: geoLoading, locate } = useGeolocation();
   const authed = isAuthenticated();
+
+  const handleCollected = useCallback(
+    (_visit: VisitSuccess) => {
+      void invalidateVisits();
+    },
+    [invalidateVisits],
+  );
 
   const visitedIds = useMemo(() => {
     if (!visitsQuery.data) return new Set<number>();
@@ -182,6 +190,7 @@ export function MapPage() {
           onClose={handleClose}
           userPosition={userPos}
           isCollected={selected ? visitedIds.has(selected.properties.id) : false}
+          onCollected={handleCollected}
         />
       </div>
 

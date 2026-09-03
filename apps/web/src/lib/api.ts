@@ -235,6 +235,115 @@ export async function deleteMe(): Promise<{ detail: string; user_id: number }> {
   return (await res.json()) as { detail: string; user_id: number };
 }
 
+export type PostVisitInput = {
+  poi_id: number;
+  lat: number;
+  lon: number;
+  accuracy: number;
+  timestamp: string;
+  client_uuid: string;
+};
+
+export type VisitSuccess = {
+  id: number;
+  poi_id: number;
+  was_already_collected: boolean;
+  distance_m: number | null;
+  visited_at: string | null;
+};
+
+export type ProblemJson = {
+  code: string;
+  type: string;
+  title: string;
+  detail: string;
+  request_id?: string | null;
+};
+
+export class VisitApiError extends Error {
+  status: number;
+  code: string;
+  type: string;
+  title: string;
+  detail: string;
+  request_id: string | null;
+  retryAfter: number | null;
+
+  constructor(
+    status: number,
+    problem: ProblemJson,
+    opts?: { retryAfter?: number | null },
+  ) {
+    super(problem.detail || problem.title || `POST /visits failed ${status}`);
+    this.name = "VisitApiError";
+    this.status = status;
+    this.code = problem.code;
+    this.type = problem.type;
+    this.title = problem.title;
+    this.detail = problem.detail;
+    this.request_id = problem.request_id ?? null;
+    this.retryAfter = opts?.retryAfter ?? null;
+  }
+}
+
+function newRequestId(): string {
+  try {
+    const c = globalThis.crypto as unknown as { randomUUID?: () => string } | undefined;
+    if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  } catch {
+    // fall through to fallback
+  }
+  return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** POST /visits - server-validated collect per §11.1 §13.1 §13.2 §9.4 §8.4. */
+export async function postVisit(input: PostVisitInput): Promise<VisitSuccess> {
+  const requestId = newRequestId();
+  const res = await apiFetch("/visits", {
+    method: "POST",
+    body: JSON.stringify(input),
+    headers: { "X-Request-ID": requestId },
+  });
+  if (res.ok) {
+    return (await res.json()) as VisitSuccess;
+  }
+  let retryAfter: number | null = null;
+  if (res.status === 429) {
+    const raw = res.headers.get("Retry-After") ?? res.headers.get("retry-after");
+    if (raw != null) {
+      const n = Number.parseInt(raw, 10);
+      if (Number.isFinite(n) && n >= 0) retryAfter = n;
+    }
+  }
+  let problem: ProblemJson;
+  try {
+    const body = (await res.json()) as Partial<ProblemJson> & { detail?: unknown };
+    problem = {
+      code: typeof body.code === "string" ? body.code : "HTTP_ERROR",
+      type: typeof body.type === "string" ? body.type : "https://su-tu.cz/errors/http_error",
+      title: typeof body.title === "string" ? body.title : `Request failed ${res.status}`,
+      detail:
+        typeof body.detail === "string"
+          ? body.detail
+          : `POST /visits failed ${res.status}`,
+      request_id:
+        typeof body.request_id === "string"
+          ? body.request_id
+          : res.headers.get("X-Request-ID"),
+    };
+  } catch {
+    const text = await res.text().catch(() => "");
+    problem = {
+      code: "HTTP_ERROR",
+      type: "https://su-tu.cz/errors/http_error",
+      title: `Request failed ${res.status}`,
+      detail: text.slice(0, 300) || `POST /visits failed ${res.status}`,
+      request_id: res.headers.get("X-Request-ID"),
+    };
+  }
+  throw new VisitApiError(res.status, problem, { retryAfter });
+}
+
 export async function login(email: string, password: string): Promise<void> {
   const res = await apiFetch("/auth/login", {
     method: "POST",
