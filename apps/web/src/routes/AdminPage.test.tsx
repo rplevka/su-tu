@@ -1,0 +1,143 @@
+// @ts-nocheck
+import { describe, it, expect, vi, afterEach } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { listStaging, reviewStaging } from "../lib/api";
+import { AdminPage } from "./AdminPage";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const apiPath = path.join(here, "..", "lib", "api.ts");
+const pagePath = path.join(here, "AdminPage.tsx");
+const apiSrc = fs.readFileSync(apiPath, "utf8");
+const pageSrc = fs.readFileSync(pagePath, "utf8");
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("admin staging api client (api.ts)", () => {
+  it("contains /admin/staging endpoint", () => {
+    expect(apiSrc).toContain("/admin/staging");
+    expect(listStaging.toString()).toContain("/admin/staging");
+    expect(reviewStaging.toString()).toContain("/admin/staging");
+  });
+
+  it("uses PATCH for review", () => {
+    expect(apiSrc).toContain("PATCH");
+    expect(reviewStaging.toString()).toContain("PATCH");
+  });
+
+  it("listStaging sends GET with status/limit/offset and returns items/total", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(String(url)).toContain("/admin/staging");
+      expect(String(url)).toContain("status=pending");
+      expect(String(url)).toContain("limit=");
+      expect(String(url)).toContain("offset=");
+      return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const data = await listStaging("pending", 20, 0);
+    expect(data).toEqual({ items: [], total: 0 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reviewStaging sends PATCH with action and throws status plus body slice on failure", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(String(url)).toContain("/admin/staging/42");
+      expect(init?.method).toBe("PATCH");
+      expect(String(init?.body)).toContain("approve");
+      return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await reviewStaging(42, "approve");
+
+    const body = "x".repeat(500);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { status: 403 })),
+    );
+    await expect(listStaging("pending", 20, 0)).rejects.toThrow(/403/);
+    try {
+      await listStaging("pending", 20, 0);
+    } catch (e) {
+      expect((e as Error).message).toContain("403");
+      expect((e as Error).message.length).toBeLessThan(600);
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { status: 500 })),
+    );
+    await expect(reviewStaging(1, "reject")).rejects.toThrow(/500/);
+  });
+});
+
+describe("AdminPage", () => {
+  it("contains required data-testid patterns", () => {
+    for (const id of [
+      "admin-page",
+      "admin-denied",
+      "staging-list",
+      "staging-row-",
+      "approve-",
+      "reject-",
+      "admin-error",
+    ]) {
+      expect(pageSrc).toContain(id);
+    }
+    expect(AdminPage.toString()).toContain("admin-page");
+    expect(AdminPage.toString()).toContain("staging-list");
+  });
+
+  it("wires fetchMe, listStaging and reviewStaging", () => {
+    for (const fn of ["fetchMe", "listStaging", "reviewStaging"]) {
+      expect(pageSrc).toContain(fn);
+    }
+    const src = AdminPage.toString();
+    expect(src).toContain("fetchMe");
+    expect(src).toContain("listStaging");
+    expect(src).toContain("reviewStaging");
+  });
+
+  it("approve/reject triggers a list refetch", async () => {
+    // Static: review handler refetches via loadStaging/listStaging without reload
+    expect(pageSrc).toContain("reviewStaging");
+    expect(pageSrc).toContain("loadStaging");
+    const idxReview = pageSrc.indexOf("await reviewStaging");
+    const idxRefetch = pageSrc.lastIndexOf("await loadStaging");
+    expect(idxReview).toBeGreaterThan(-1);
+    expect(idxRefetch).toBeGreaterThan(-1);
+    expect(idxRefetch).toBeGreaterThan(idxReview);
+    expect(pageSrc).not.toContain("window.location.reload");
+
+    // Behavioral: approve then list = PATCH then GET (no reload)
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), init });
+        if ((init?.method ?? "GET") === "PATCH") {
+          return new Response(JSON.stringify({ staging: { id: 7, status: "approved" } }), {
+            status: 201,
+          });
+        }
+        return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
+      }),
+    );
+    await reviewStaging(7, "approve");
+    await listStaging("pending", 50, 0);
+    expect(calls.length).toBe(2);
+    expect(calls[0].init?.method).toBe("PATCH");
+    expect(calls[0].url).toContain("/admin/staging/7");
+    expect(String(calls[0].init?.body)).toContain("approve");
+    expect(calls[1].url).toContain("/admin/staging");
+    expect(calls[1].url).toContain("status=pending");
+
+    calls.length = 0;
+    await reviewStaging(8, "reject");
+    await listStaging("pending", 50, 0);
+    expect(calls.length).toBe(2);
+    expect(calls[0].url).toContain("/admin/staging/8");
+    expect(String(calls[0].init?.body)).toContain("reject");
+  });
+});

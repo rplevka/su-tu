@@ -1,6 +1,7 @@
 import { Routes, Route, Link } from "react-router-dom";
 import { MapPage } from "./routes/MapPage";
 import { ProfilePage } from "./routes/ProfilePage";
+import { AdminPage } from "./routes/AdminPage";
 
 function AboutPlaceholder() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
       <Route path="/" element={<MapPage />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/about" element={<AboutPlaceholder />} />
+      <Route path="/admin" element={<AdminPage />} />
     </Routes>
   );
 }
