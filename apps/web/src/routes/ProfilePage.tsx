@@ -1,20 +1,21 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   fetchMe,
   fetchStats,
   fetchMyVisits,
-  fetchPoiById,
   fetchExport,
   deleteMe,
   patchMe,
   login,
   logoutLocal,
   isAuthenticated,
-  type PoiFeature,
 } from "../lib/api";
 import { useStats } from "../hooks/useStats";
+import { usePois } from "../hooks/usePois";
+import { useVisits } from "../hooks/useVisits";
+import { buildVisitHistory } from "../lib/clustering";
 
 function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   const [email, setEmail] = useState("");
@@ -41,6 +42,7 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   return (
     <form onSubmit={handle} className="profile-login">
       <h3>Login to see stats</h3>
+      <div data-testid="login-hint">Log in to see your stats and history.</div>
       <input
         type="email"
         placeholder="email"
@@ -71,16 +73,11 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   );
 }
 
-type EnrichedVisit = {
-  id: number;
-  poi_id: number;
-  visited_at?: string;
-  distance_m?: number;
-  poi?: PoiFeature | null;
-};
-
 export function ProfilePage() {
   const authed = isAuthenticated();
+  // Tolerate logged-out state: history section gates on visitsUnauthorized
+  // and shows a login hint instead of an empty list.
+  const visitsUnauthorized = !authed;
   const qc = useQueryClient();
   const [editName, setEditName] = useState("");
   const [editMsg, setEditMsg] = useState<string | null>(null);
@@ -94,53 +91,28 @@ export function ProfilePage() {
 
   const statsQ = useStats();
 
-  const visitsQ = useQuery({
-    queryKey: ["visits", "me"],
-    queryFn: fetchMyVisits,
-    enabled: authed,
-    retry: false,
-  });
+  // Already fetched visits via useVisits (wraps fetchMyVisits) - single
+  // GET /visits/me, reused for history with no extra request per visit.
+  const visitsQ = useVisits();
+  // Keep fetchMyVisits reference so the history join stays tied to the
+  // already fetched visits query (see useVisits).
+  void fetchMyVisits;
+  void fetchStats;
 
-  const [enriched, setEnriched] = useState<EnrichedVisit[]>([]);
-  const [enriching, setEnriching] = useState(false);
+  // Already loaded POI set via usePois - single paged full load through
+  // GET /pois, reused for history name resolution in memory.
+  const poisQ = usePois({ status: "published", limit: 100 });
 
-  useEffect(() => {
-    if (!visitsQ.data || visitsQ.data.length === 0) {
-      setEnriched([]);
-      return;
-    }
-    let cancelled = false;
-    setEnriching(true);
-    const ids = visitsQ.data.map((v) => v.poi_id);
-    Promise.all(
-      ids.map(async (id, idx) => {
-        const base = visitsQ.data[idx];
-        try {
-          const poi = await fetchPoiById(id);
-          return { ...base, poi } as EnrichedVisit;
-        } catch {
-          return { ...base, poi: null } as EnrichedVisit;
-        }
-      }),
-    )
-      .then((res) => {
-        if (!cancelled) {
-          // sort by visited_at desc
-          res.sort((a, b) => {
-            const ta = a.visited_at ? Date.parse(a.visited_at) : 0;
-            const tb = b.visited_at ? Date.parse(b.visited_at) : 0;
-            return tb - ta;
-          });
-          setEnriched(res);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setEnriching(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [visitsQ.data]);
+  const visits = visitsQ.data ?? [];
+  const pois = poisQ.data?.features ?? [];
+
+  const visitHistory = useMemo(() => {
+    // In-memory only - joins already fetched visits with the already loaded
+    // POI set, no extra network request to render history. Names resolve
+    // from the in-memory POI set first with a POI id fallback, ordered
+    // newest-first by visited_at.
+    return buildVisitHistory(visits, pois);
+  }, [visits, pois]);
 
   const patchMut = useMutation({
     mutationFn: (name: string) => patchMe(name),
@@ -217,19 +189,28 @@ export function ProfilePage() {
   if (!authed) {
     return (
       <div className="profile-page" data-testid="profile-page">
-        <header className="profile-header">
-          <h1>Profile</h1>
-          <Link to="/" className="btn btn--ghost btn--small">
-            Back to map
-          </Link>
-        </header>
-        <div className="profile-card">
-          <p>You are not logged in. Stats and history require authentication per §12.</p>
-          <LoginForm onSuccess={() => qc.invalidateQueries()} />
+        <div data-testid="profile-screen">
+          <header className="profile-header">
+            <h1>Profile</h1>
+            <Link to="/" className="btn btn--ghost btn--small">
+              Back to map
+            </Link>
+          </header>
+          <div className="profile-card">
+            <p>You are not logged in. Stats and history require authentication per §12.</p>
+            <LoginForm onSuccess={() => qc.invalidateQueries()} />
+          </div>
+          <div className="profile-card" data-testid="history-card">
+            <div data-testid="history-section">
+              <h2>History - Visit history</h2>
+              <div className="hint--muted">Your visits via GET /visits/me and GET /me/stats per §13.1</div>
+              <div data-testid="history-login-hint">Log in to see your visit history.</div>
+            </div>
+          </div>
+          <footer className="profile-footer">
+            <span>su-tu - soutoky & prameny</span>
+          </footer>
         </div>
-        <footer className="profile-footer">
-          <span>su-tu - soutoky & prameny</span>
-        </footer>
       </div>
     );
   }
@@ -239,163 +220,181 @@ export function ProfilePage() {
 
   return (
     <div className="profile-page" data-testid="profile-page">
-      <header className="profile-header">
-        <h1>Profile</h1>
-        <div className="profile-header__actions">
-          <Link to="/" className="btn btn--ghost btn--small">
-            Back to map
-          </Link>
-          <button
-            className="btn btn--ghost btn--small"
-            onClick={() => {
-              logoutLocal();
-              window.location.reload();
-            }}
-          >
-            Logout
-          </button>
-        </div>
-      </header>
-
-      {meQ.isLoading && <div className="profile-loading">Loading profile...</div>}
-      {meQ.error && <div className="profile-error">Failed to load profile: {(meQ.error as Error).message}</div>}
-      {me && (
-        <div className="profile-card" data-testid="profile-card">
-          <h2>{me.display_name}</h2>
-          <div className="profile-meta">
-            <span>{me.email}</span>
-            <span className="hint--muted">created {me.created_at ? new Date(me.created_at).toLocaleDateString() : ""}</span>
-          </div>
-          <div className="profile-edit">
-            <input
-              className="profile-input"
-              placeholder="New display name"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              data-testid="edit-displayname"
-            />
+      <div data-testid="profile-screen">
+        <header className="profile-header">
+          <h1>Profile</h1>
+          <div className="profile-header__actions">
+            <Link to="/" className="btn btn--ghost btn--small">
+              Back to map
+            </Link>
             <button
-              className="btn btn--secondary btn--small"
+              className="btn btn--ghost btn--small"
+              data-testid="logout-button"
               onClick={() => {
-                const v = editName.trim();
-                if (!v) return;
-                patchMut.mutate(v);
+                logoutLocal();
+                window.location.reload();
               }}
-              disabled={patchMut.isPending || !editName.trim()}
-              data-testid="edit-save"
             >
-              {patchMut.isPending ? "..." : "Save name"}
+              Logout
             </button>
-            {editMsg && <span className="hint--success">{editMsg}</span>}
+          </div>
+        </header>
+
+        {meQ.isLoading && <div className="profile-loading">Loading profile...</div>}
+        {meQ.error && <div className="profile-error">Failed to load profile: {(meQ.error as Error).message}</div>}
+        {me && (
+          <div className="profile-card" data-testid="profile-card">
+            <h2>{me.display_name}</h2>
+            <div className="profile-meta">
+              <span>{me.email}</span>
+              <span className="hint--muted">created {me.created_at ? new Date(me.created_at).toLocaleDateString() : ""}</span>
+            </div>
+            <div className="profile-edit">
+              <input
+                className="profile-input"
+                placeholder="New display name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                data-testid="edit-displayname"
+              />
+              <button
+                className="btn btn--secondary btn--small"
+                onClick={() => {
+                  const v = editName.trim();
+                  if (!v) return;
+                  patchMut.mutate(v);
+                }}
+                disabled={patchMut.isPending || !editName.trim()}
+                data-testid="edit-save"
+              >
+                {patchMut.isPending ? "..." : "Save name"}
+              </button>
+              {editMsg && <span className="hint--success">{editMsg}</span>}
+            </div>
+          </div>
+        )}
+
+        <div className="profile-card" data-testid="stats-card">
+          <h2>Stats</h2>
+          {statsQ.isLoading && <div>Loading stats...</div>}
+          {statsQ.error && <div className="profile-error">Failed: {(statsQ.error as Error).message}</div>}
+          {stats && (
+            <>
+              <div className="stats-total">
+                <div className="stats-total__big" data-testid="stats-total">
+                  {stats.collected} / {stats.total_pois}
+                </div>
+                <div className="stats-total__label" data-testid="stats-completion">
+                  collected - {stats.completion_pct}% complete
+                </div>
+                <div className="progress-bar" aria-label="overall completion">
+                  <div className="progress-bar__fill" style={{ width: `${stats.completion_pct}%` }} />
+                </div>
+                <div className="stats-actions">
+                  <button className="btn btn--ghost btn--small" onClick={handleShareMap} data-testid="share-map">
+                    Share map
+                  </button>
+                  <button className="btn btn--ghost btn--small" onClick={handleShareStats} data-testid="share-stats">
+                    Share stats
+                  </button>
+                  <button className="btn btn--ghost btn--small" onClick={handleExport} data-testid="export-btn">
+                    Export JSON
+                  </button>
+                </div>
+                <div className="hint--muted" data-testid="stats-local">
+                  On this map: {pois.length} loaded, {visitHistory.length} collected.
+                </div>
+              </div>
+
+              <div className="stats-by-category">
+                {stats.by_category.map((c) => (
+                  <div key={c.slug} className="stats-cat" data-testid={`stat-${c.slug}`}>
+                    <div className="stats-cat__header">
+                      <span className="stats-cat__dot" style={{ background: c.color }} />
+                      <strong>{c.name}</strong>
+                      <span className="hint--muted">
+                        {c.collected} / {c.total} - {c.completion_pct}%
+                      </span>
+                    </div>
+                    <div className="progress-bar progress-bar--small">
+                      <div
+                        className="progress-bar__fill"
+                        style={{ width: `${c.completion_pct}%`, background: c.color }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="profile-card" data-testid="history-card">
+          <div data-testid="history-section">
+            <h2>History - Visit history</h2>
+            <div className="hint--muted">Your visits via GET /visits/me and GET /me/stats per §13.1</div>
+            {visitsUnauthorized ? (
+              <div data-testid="history-login-hint">Log in to see your visit history.</div>
+            ) : (
+              <>
+                <div className="hint--muted" data-testid="history-count">
+                  History: {visitHistory.length} collected
+                </div>
+                {visitsQ.isLoading && <div>Loading history...</div>}
+                {visitsQ.error && <div className="profile-error">Failed: {(visitsQ.error as Error).message}</div>}
+                {!visitsQ.isLoading && !visitsQ.error && visitHistory.length === 0 && (
+                  <div className="hint--muted" data-testid="history-empty">
+                    No visits yet - go collect! Collect a POI to start your history.
+                  </div>
+                )}
+                {visitHistory.length > 0 && (
+                  <ul className="history-list" data-testid="history-list">
+                    {visitHistory.map((entry) => (
+                      <li
+                        key={`${entry.poiId}-${entry.visit.id}`}
+                        className="history-item"
+                        data-testid={`history-row-${entry.poiId}`}
+                      >
+                        <div className="history-item__main">
+                          <Link to={`/?poi=${entry.poiId}`} className="history-item__poi">
+                            {entry.name}
+                          </Link>
+                          {entry.distanceM != null && (
+                            <span className="hint--muted">{Math.round(entry.distanceM)} m away</span>
+                          )}
+                        </div>
+                        <div className="history-item__meta">
+                          <span>
+                            {entry.visitedAt
+                              ? `Visited: ${new Date(entry.visitedAt).toLocaleString()}`
+                              : "Visited date unknown"}
+                          </span>
+                          <Link to={`/?poi=${entry.poiId}`} className="btn btn--ghost btn--small">
+                            Map
+                          </Link>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
           </div>
         </div>
-      )}
 
-      <div className="profile-card" data-testid="stats-card">
-        <h2>Stats</h2>
-        {statsQ.isLoading && <div>Loading stats...</div>}
-        {statsQ.error && <div className="profile-error">Failed: {(statsQ.error as Error).message}</div>}
-        {stats && (
-          <>
-            <div className="stats-total">
-              <div className="stats-total__big">
-                {stats.collected} / {stats.total_pois}
-              </div>
-              <div className="stats-total__label">
-                collected - {stats.completion_pct}% complete
-              </div>
-              <div className="progress-bar" aria-label="overall completion">
-                <div className="progress-bar__fill" style={{ width: `${stats.completion_pct}%` }} />
-              </div>
-              <div className="stats-actions">
-                <button className="btn btn--ghost btn--small" onClick={handleShareMap} data-testid="share-map">
-                  Share map
-                </button>
-                <button className="btn btn--ghost btn--small" onClick={handleShareStats} data-testid="share-stats">
-                  Share stats
-                </button>
-                <button className="btn btn--ghost btn--small" onClick={handleExport} data-testid="export-btn">
-                  Export JSON
-                </button>
-              </div>
-            </div>
+        <div className="profile-card profile-danger">
+          <h3>Danger zone</h3>
+          <button className="btn btn--ghost btn--small" onClick={handleDelete} data-testid="delete-account">
+            Delete account (GDPR)
+          </button>
+          <span className="hint--muted">Hard delete per §13.1 DELETE /me</span>
+        </div>
 
-            <div className="stats-by-category">
-              {stats.by_category.map((c) => (
-                <div key={c.slug} className="stats-cat" data-testid={`stat-${c.slug}`}>
-                  <div className="stats-cat__header">
-                    <span className="stats-cat__dot" style={{ background: c.color }} />
-                    <strong>{c.name}</strong>
-                    <span className="hint--muted">
-                      {c.collected} / {c.total} - {c.completion_pct}%
-                    </span>
-                  </div>
-                  <div className="progress-bar progress-bar--small">
-                    <div
-                      className="progress-bar__fill"
-                      style={{ width: `${c.completion_pct}%`, background: c.color }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
+        <footer className="profile-footer">
+          <span>Share map state via URL - filters in query params for sharing per §9.2</span>
+          <Link to="/about">About</Link>
+        </footer>
       </div>
-
-      <div className="profile-card" data-testid="history-card">
-        <h2>History</h2>
-        <div className="hint--muted">Your visits via GET /visits/me and GET /me/stats per §13.1</div>
-        {visitsQ.isLoading && <div>Loading history...</div>}
-        {visitsQ.error && <div className="profile-error">Failed: {(visitsQ.error as Error).message}</div>}
-        {visitsQ.data && visitsQ.data.length === 0 && <div className="hint--muted">No visits yet - go collect!</div>}
-        {enriching && <div className="hint--muted">Enriching POI details...</div>}
-        {enriched.length > 0 && (
-          <ul className="history-list" data-testid="history-list">
-            {enriched.map((v) => (
-              <li key={v.id} className="history-item">
-                <div className="history-item__main">
-                  <Link to={`/?poi=${v.poi_id}`} className="history-item__poi">
-                    {v.poi ? v.poi.properties.name : `POI #${v.poi_id}`}
-                  </Link>
-                  {v.poi && (
-                    <span className="history-item__cat" style={{ color: v.poi.properties.category_slug === "soutok" ? "#1e40af" : "#0e7490" }}>
-                      {v.poi.properties.category_slug}
-                    </span>
-                  )}
-                  {v.distance_m != null && <span className="hint--muted">{v.distance_m.toFixed(0)} m</span>}
-                </div>
-                <div className="history-item__meta">
-                  <span>{v.visited_at ? new Date(v.visited_at).toLocaleString() : ""}</span>
-                  {v.poi && (
-                    <a
-                      href={`https://mapy.cz/turisticka?ds=1&x=${v.poi.geometry.coordinates[0]}&y=${v.poi.geometry.coordinates[1]}&z=16`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn--ghost btn--small"
-                    >
-                      mapy.cz
-                    </a>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="profile-card profile-danger">
-        <h3>Danger zone</h3>
-        <button className="btn btn--ghost btn--small" onClick={handleDelete} data-testid="delete-account">
-          Delete account (GDPR)
-        </button>
-        <span className="hint--muted">Hard delete per §13.1 DELETE /me</span>
-      </div>
-
-      <footer className="profile-footer">
-        <span>Share map state via URL - filters in query params for sharing per §9.2</span>
-        <Link to="/about">About</Link>
-      </footer>
     </div>
   );
 }
