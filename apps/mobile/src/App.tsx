@@ -20,6 +20,7 @@ import { haversineMeters } from "@su-tu/shared";
 import MapScreen from "./screens/MapScreen";
 import { useLocation } from "./hooks/useLocation";
 import {
+  buildVisitHistory,
   filterPoisByCategory,
   filterPoisByCollected,
   filterPoisBySearch,
@@ -35,6 +36,7 @@ import {
   login,
   logout,
   type Category,
+  type MyVisit,
   type PoiFeature,
   type StatsResponse,
   type VisitSuccess,
@@ -51,6 +53,7 @@ export default function App() {
   const [bbox, setBbox] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pois, setPois] = useState<PoiFeature[]>([]);
+  const [visits, setVisits] = useState<MyVisit[]>([]);
   const [visitedIds, setVisitedIds] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<PoiFeature | null>(null);
   const [loading, setLoading] = useState(false);
@@ -119,14 +122,16 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     fetchMyVisits()
-      .then((visits) => {
+      .then((fetched) => {
         if (!cancelled) {
-          setVisitedIds(new Set(visits.map((v) => v.poi_id)));
+          setVisits(fetched);
+          setVisitedIds(new Set(fetched.map((v) => v.poi_id)));
           setVisitsUnauthorized(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
+          setVisits([]);
           setVisitedIds(new Set());
           // Tolerate logged-out state: without visits the collected selector
           // cannot filter, so callers show all (see filteredPois below).
@@ -174,8 +179,9 @@ export default function App() {
     setLoginError(null);
     try {
       await login(email, password);
-      const visits = await fetchMyVisits();
-      setVisitedIds(new Set(visits.map((v) => v.poi_id)));
+      const fetched = await fetchMyVisits();
+      setVisits(fetched);
+      setVisitedIds(new Set(fetched.map((v) => v.poi_id)));
       setVisitsUnauthorized(false);
       const data = await fetchStats();
       setStats(data);
@@ -193,6 +199,7 @@ export default function App() {
       await logout();
     } finally {
       setStats(null);
+      setVisits([]);
       setVisitedIds(new Set());
       setVisitsUnauthorized(true);
       setStatsUnauthorized(true);
@@ -216,6 +223,16 @@ export default function App() {
       const next = new Set(prev);
       next.add(visit.poi_id);
       return next;
+    });
+    setVisits((prev) => {
+      if (prev.some((v) => v.poi_id === visit.poi_id)) return prev;
+      const entry: MyVisit = {
+        id: visit.id,
+        poi_id: visit.poi_id,
+        visited_at: visit.visited_at ?? undefined,
+        distance_m: visit.distance_m ?? undefined,
+      };
+      return [...prev, entry];
     });
   }, []);
 
@@ -258,6 +275,14 @@ export default function App() {
     }
     return n;
   }, [filteredPois, visitedIds]);
+
+  const visitHistory = useMemo(() => {
+    // In-memory only - joins already fetched visits with the already loaded
+    // POI set, no extra network request to render history. Names resolve
+    // from the in-memory POI set first with a POI id fallback, ordered
+    // newest-first by visited_at.
+    return buildVisitHistory(visits, pois);
+  }, [visits, pois]);
 
   const renderListItem = useCallback(
     ({ item }: { item: PoiFeature }) => {
@@ -507,6 +532,38 @@ export default function App() {
                 <Text style={styles.statsText}>Loading stats...</Text>
               </View>
             )}
+            <View style={styles.statsBox} testID="history-section">
+              <Text style={styles.statsText}>Visit history</Text>
+              {visitsUnauthorized ? (
+                <Text style={styles.statsText} testID="history-login-hint">
+                  Log in to see your visit history.
+                </Text>
+              ) : (
+                <>
+                  <Text style={styles.statsText} testID="history-count">
+                    History: {visitHistory.length} collected
+                  </Text>
+                  {visitHistory.length === 0 ? (
+                    <Text style={styles.statsText} testID="history-empty">
+                      No visits yet - collect a POI to start your history.
+                    </Text>
+                  ) : (
+                    visitHistory.map((entry) => (
+                      <View
+                        key={`${entry.poiId}-${entry.visit.id}`}
+                        testID={`history-row-${entry.poiId}`}
+                      >
+                        <Text style={styles.statsText}>{entry.name}</Text>
+                        <Text style={styles.statsText}>
+                          {entry.visitedAt ? `Visited: ${entry.visitedAt}` : "Visited date unknown"}
+                          {entry.distanceM != null ? ` - ${Math.round(entry.distanceM)} m away` : ""}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+                </>
+              )}
+            </View>
           </View>
         )}
       </View>

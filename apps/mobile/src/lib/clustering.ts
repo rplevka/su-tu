@@ -273,3 +273,77 @@ export function nextRegionForCluster(
     longitudeDelta: Math.max(region.longitudeDelta / 2, 0.01),
   };
 }
+
+export type HistoryVisit = {
+  id: number;
+  poi_id: number;
+  visited_at?: string | null;
+  distance_m?: number | null;
+};
+
+export type HistoryPoi = {
+  properties: { id: number; name?: unknown };
+};
+
+export type HistoryEntry = {
+  poiId: number;
+  name: string;
+  visitedAt: string | null;
+  distanceM: number | null;
+  visit: HistoryVisit;
+};
+
+function historyTimeValue(visitedAt: string | null): number {
+  if (!visitedAt) return Number.NEGATIVE_INFINITY;
+  const t = Date.parse(visitedAt);
+  return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+}
+
+/**
+ * Join already fetched visits with the already loaded POI set in memory.
+ * Resolves each visit to its POI name from the in-memory POI set first and
+ * falls back to a POI id label when the POI is not loaded. Orders
+ * newest-first by visited_at with missing dates last. Pure and network-free
+ * so rendering history never triggers a request.
+ */
+export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends HistoryPoi>(
+  visits: TVisit[] | null | undefined,
+  pois: TPoi[] | null | undefined,
+): Array<HistoryEntry & { visit: TVisit }> {
+  if (!visits || !Array.isArray(visits)) return [];
+  const names = new Map<number, string>();
+  if (Array.isArray(pois)) {
+    for (const poi of pois) {
+      const id = (poi as TPoi | undefined)?.properties?.id;
+      if (typeof id !== "number" || Number.isNaN(id)) continue;
+      if (names.has(id)) continue;
+      const rawName = (poi as TPoi)?.properties?.name;
+      if (typeof rawName === "string" && rawName.length > 0) {
+        names.set(id, rawName);
+      }
+    }
+  }
+  const entries = visits.map((visit) => {
+    const poiId = visit.poi_id;
+    const name = names.get(poiId) ?? `POI ${poiId}`;
+    const visitedAt =
+      typeof visit.visited_at === "string" && visit.visited_at.length > 0
+        ? visit.visited_at
+        : null;
+    const distanceM =
+      typeof visit.distance_m === "number" && Number.isFinite(visit.distance_m)
+        ? visit.distance_m
+        : null;
+    return { poiId, name, visitedAt, distanceM, visit };
+  });
+  entries.sort((a, b) => {
+    const ta = historyTimeValue(a.visitedAt);
+    const tb = historyTimeValue(b.visitedAt);
+    if (ta !== tb) return tb - ta;
+    return b.visit.id - a.visit.id;
+  });
+  return entries;
+}
+
+/** Alias for the visit history join - same as buildVisitHistory. */
+export const joinVisitsWithPois = buildVisitHistory;
