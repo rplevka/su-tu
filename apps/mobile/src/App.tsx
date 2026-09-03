@@ -2,6 +2,8 @@
  * Mobile shell per 9.3 + 9.2 + 11 + 13.2. Bottom tabs Map | List | Profile.
  * Map is primary with Collect flow. List shows same filtered POIs.
  * Profile shows login hint when logged out, live GET /me/stats when logged in.
+ * Search plus collected-state filters are in-memory only on top of the
+ * paged full load - no extra network request per keystroke.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -17,6 +19,13 @@ import {
 import { haversineMeters } from "@su-tu/shared";
 import MapScreen from "./screens/MapScreen";
 import { useLocation } from "./hooks/useLocation";
+import {
+  filterPoisByCategory,
+  filterPoisByCollected,
+  filterPoisBySearch,
+  sortPoisForList,
+  type CollectedFilter,
+} from "./lib/clustering";
 import {
   fetchAllPois,
   fetchCategories,
@@ -36,6 +45,9 @@ type Tab = "map" | "list" | "profile";
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>("map");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [collectedFilter, setCollectedFilter] = useState<CollectedFilter>("all");
+  const [visitsUnauthorized, setVisitsUnauthorized] = useState(true);
   const [bbox, setBbox] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pois, setPois] = useState<PoiFeature[]>([]);
@@ -108,10 +120,18 @@ export default function App() {
     let cancelled = false;
     fetchMyVisits()
       .then((visits) => {
-        if (!cancelled) setVisitedIds(new Set(visits.map((v) => v.poi_id)));
+        if (!cancelled) {
+          setVisitedIds(new Set(visits.map((v) => v.poi_id)));
+          setVisitsUnauthorized(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setVisitedIds(new Set());
+        if (!cancelled) {
+          setVisitedIds(new Set());
+          // Tolerate logged-out state: without visits the collected selector
+          // cannot filter, so callers show all (see filteredPois below).
+          setVisitsUnauthorized(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -156,6 +176,7 @@ export default function App() {
       await login(email, password);
       const visits = await fetchMyVisits();
       setVisitedIds(new Set(visits.map((v) => v.poi_id)));
+      setVisitsUnauthorized(false);
       const data = await fetchStats();
       setStats(data);
       setStatsUnauthorized(false);
@@ -173,6 +194,7 @@ export default function App() {
     } finally {
       setStats(null);
       setVisitedIds(new Set());
+      setVisitsUnauthorized(true);
       setStatsUnauthorized(true);
       setStatsError(null);
       setLoginError(null);
@@ -197,10 +219,37 @@ export default function App() {
     });
   }, []);
 
+  const handleSearchChange = useCallback((value: string) => {
+    // In-memory only - no extra network request per keystroke.
+    setSearch(value);
+  }, []);
+
+  const handleCollectedFilterChange = useCallback((value: CollectedFilter) => {
+    // In-memory only - no extra network request on selector change.
+    setCollectedFilter(value);
+    setSelected(null);
+  }, []);
+
   const filteredPois = useMemo(() => {
-    if (!activeCategory) return pois;
-    return pois.filter((p) => p.properties.category_slug === activeCategory);
-  }, [pois, activeCategory]);
+    // In-memory only: search keystrokes and the All versus Collected versus
+    // Not-collected selector never trigger fetchAllPois. The load effect above
+    // depends only on [bbox, activeCategory], so typing stays network-free.
+    // Category chips are re-applied here so the map and the list share the
+    // exact same filtered set.
+    const byCategory = filterPoisByCategory(pois, activeCategory);
+    // Tolerate logged-out state: when visits need auth, show all instead of
+    // an empty collected or a full not-collected list.
+    const effectiveVisitedIds = visitsUnauthorized ? null : visitedIds;
+    const byCollected = filterPoisByCollected(byCategory, collectedFilter, effectiveVisitedIds);
+    return filterPoisBySearch(byCollected, search);
+  }, [pois, activeCategory, collectedFilter, search, visitedIds, visitsUnauthorized]);
+
+  const sortedPois = useMemo(() => {
+    // List ordering: nearest-first when a position exists, by name otherwise.
+    // Map clustering uses filteredPois directly - same filtered set, order
+    // only matters for the list.
+    return sortPoisForList(filteredPois, position);
+  }, [filteredPois, position]);
 
   const collectedCount = useMemo(() => {
     let n = 0;
@@ -248,6 +297,86 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      {(activeTab === "map" || activeTab === "list") && (
+        <View style={styles.filterBar} testID="filter-bar">
+          <TextInput
+            style={styles.searchInput}
+            testID="search-input"
+            accessibilityLabel="filter-search"
+            value={search}
+            onChangeText={handleSearchChange}
+            placeholder="Search name..."
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
+          <View style={styles.filterRow}>
+            <View style={styles.filterChips} accessibilityLabel="Collected">
+              <TouchableOpacity
+                style={[styles.filterChip, collectedFilter === "all" && styles.filterChipActive]}
+                onPress={() => handleCollectedFilterChange("all")}
+                accessibilityRole="button"
+                testID="filter-all"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    collectedFilter === "all" && styles.filterChipTextActive,
+                  ]}
+                >
+                  All
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.filterChip,
+                  collectedFilter === "collected" && styles.filterChipActive,
+                ]}
+                onPress={() => handleCollectedFilterChange("collected")}
+                accessibilityRole="button"
+                accessibilityLabel="Collected"
+                testID="filter-collected"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    collectedFilter === "collected" && styles.filterChipTextActive,
+                  ]}
+                >
+                  Collected
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.filterChip,
+                  collectedFilter === "not_collected" && styles.filterChipActive,
+                ]}
+                onPress={() => handleCollectedFilterChange("not_collected")}
+                accessibilityRole="button"
+                accessibilityLabel="Not collected"
+                testID="filter-not-collected"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    collectedFilter === "not_collected" && styles.filterChipTextActive,
+                  ]}
+                >
+                  Not collected
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.filterCount} testID="filter-count">
+              {filteredPois.length} / {pois.length}
+            </Text>
+          </View>
+          {visitsUnauthorized && collectedFilter !== "all" && (
+            <Text style={styles.filterHint} testID="filter-hint">
+              Login to filter by collected state - currently showing all.
+            </Text>
+          )}
+        </View>
+      )}
       <View style={styles.content}>
         {activeTab === "map" && (
           <MapScreen
@@ -270,15 +399,24 @@ export default function App() {
         {activeTab === "list" && (
           <View style={styles.listWrap}>
             <Text style={styles.listHeader} testID="list-count">
-              {loading ? "Loading..." : `${filteredPois.length} places`}
+              {loading ? "Loading..." : `${sortedPois.length} places`}
               {error ? ` - ${error}` : ""}
             </Text>
-            <FlatList
-              data={filteredPois}
-              keyExtractor={(item) => String(item.properties.id)}
-              renderItem={renderListItem}
-              testID="poi-list"
-            />
+            {sortedPois.length === 0 && !loading ? (
+              <View style={styles.emptyBox} testID="list-empty">
+                <Text style={styles.emptyText}>
+                  No places match your filters - nothing matches. Try clearing search or
+                  choosing All.
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                data={sortedPois}
+                keyExtractor={(item) => String(item.properties.id)}
+                renderItem={renderListItem}
+                testID="poi-list"
+              />
+            )}
           </View>
         )}
 
@@ -408,6 +546,50 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fff" },
   content: { flex: 1 },
+  filterBar: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 4,
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+  },
+  searchInput: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#f8fafc",
+    fontSize: 14,
+    color: "#0f172a",
+  },
+  filterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 8,
+  },
+  filterChips: { flexDirection: "row", flex: 1 },
+  filterChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: "#f1f5f9",
+    marginRight: 6,
+  },
+  filterChipActive: { backgroundColor: "#1e40af" },
+  filterChipText: { color: "#334155", fontSize: 12 },
+  filterChipTextActive: { color: "#fff", fontWeight: "600" },
+  filterCount: { fontSize: 12, color: "#64748b", marginLeft: 8 },
+  filterHint: { fontSize: 12, color: "#64748b", marginTop: 6 },
+  emptyBox: {
+    padding: 16,
+    borderRadius: 10,
+    backgroundColor: "#f8fafc",
+    alignItems: "center",
+  },
+  emptyText: { fontSize: 13, color: "#64748b", textAlign: "center" },
   tabs: {
     flexDirection: "row",
     borderTopWidth: 1,

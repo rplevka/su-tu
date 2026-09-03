@@ -48,6 +48,140 @@ export function filterPoisByCategory<T extends ClusterablePoi>(
   return pois.filter((p) => p.properties.category_slug === activeCategory);
 }
 
+/** Collected-state selector - "all" (or null visitedIds) means no filtering. */
+export type CollectedFilter = "all" | "collected" | "not_collected";
+
+export function filterPoisByCollected<T extends ClusterablePoi>(
+  pois: T[],
+  collected: CollectedFilter | string | null | undefined,
+  visitedIds: Set<number> | number[] | null | undefined,
+): T[] {
+  if (!collected || collected === "all" || !visitedIds) return pois;
+  const set = visitedIds instanceof Set ? visitedIds : new Set(visitedIds);
+  if (collected === "collected") {
+    return pois.filter((p) => set.has(p.properties.id));
+  }
+  if (collected === "not_collected") {
+    return pois.filter((p) => !set.has(p.properties.id));
+  }
+  return pois;
+}
+
+function normalizeSearchValue(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/** Name search - case-insensitive substring on properties.name. Empty means all. */
+export function filterPoisBySearch<T extends ClusterablePoi>(
+  pois: T[],
+  query: string | null | undefined,
+): T[] {
+  if (query == null) return pois;
+  const q = normalizeSearchValue(query.trim());
+  if (!q) return pois;
+  return pois.filter((p) => {
+    const props = (p as unknown as { properties?: Record<string, unknown> }).properties;
+    const name = props?.["name"];
+    if (typeof name !== "string") return false;
+    return normalizeSearchValue(name).includes(q);
+  });
+}
+
+/** Alias kept for readability - same as filterPoisBySearch. */
+export const filterPoisByName = filterPoisBySearch;
+
+export type PoiFilters = {
+  category?: string | null;
+  collected?: CollectedFilter | string | null;
+  search?: string | null;
+  visitedIds?: Set<number> | number[] | null;
+};
+
+/**
+ * Combined in-memory filter for map plus list.
+ * Applies category, then collected-state, then name search in that order.
+ * Pure and network-free so typing never triggers a request.
+ */
+export function filterPois<T extends ClusterablePoi>(pois: T[], filters: PoiFilters): T[] {
+  const byCategory = filterPoisByCategory(pois, filters.category);
+  const byCollected = filterPoisByCollected(byCategory, filters.collected, filters.visitedIds);
+  return filterPoisBySearch(byCollected, filters.search);
+}
+
+/** Alias for the combined in-memory filter. */
+export const applyPoiFilters = filterPois;
+
+export type ListPosition = {
+  lat: number;
+  lon: number;
+} | null | undefined;
+
+function localHaversineMeters(
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLon = toRad(b.lon - a.lon);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+  const s =
+    Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+function poiNameOf<T extends ClusterablePoi>(poi: T): string {
+  const props = (poi as unknown as { properties?: Record<string, unknown> }).properties;
+  const name = props?.["name"];
+  return typeof name === "string" ? name : "";
+}
+
+/**
+ * Order the filtered set for the List tab.
+ * With a position, nearest-first by haversine (name breaks ties).
+ * Without a position, by name (Czech locale, id breaks ties).
+ * Returns a new array and never mutates the input.
+ */
+export function sortPoisForList<T extends ClusterablePoi>(
+  pois: T[],
+  position: ListPosition,
+): T[] {
+  const copy = [...pois];
+  const hasPosition =
+    position != null &&
+    typeof position.lat === "number" &&
+    typeof position.lon === "number" &&
+    !Number.isNaN(position.lat) &&
+    !Number.isNaN(position.lon);
+  if (!hasPosition) {
+    return copy.sort((a, b) => {
+      const c = poiNameOf(a).localeCompare(poiNameOf(b), "cs");
+      if (c !== 0) return c;
+      return a.properties.id - b.properties.id;
+    });
+  }
+  const pos = position as { lat: number; lon: number };
+  const withDist = copy.map((poi) => {
+    const coords = poi.geometry.coordinates;
+    const d = localHaversineMeters(pos, { lat: coords[1], lon: coords[0] });
+    return { poi, d, name: poiNameOf(poi) };
+  });
+  withDist.sort((x, y) => {
+    if (x.d !== y.d) return x.d - y.d;
+    const c = x.name.localeCompare(y.name, "cs");
+    if (c !== 0) return c;
+    return x.poi.properties.id - y.poi.properties.id;
+  });
+  return withDist.map((row) => row.poi);
+}
+
+/** Alias for the list ordering helper. */
+export const sortPoisByDistance = sortPoisForList;
+
 /** Convert visible region to bbox string minLon,minLat,maxLon,maxLat per 13.3. */
 export function bboxFromRegion(region: ClusterRegion): string {
   const minLat = region.latitude - region.latitudeDelta / 2;
