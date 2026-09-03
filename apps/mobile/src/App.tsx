@@ -1,7 +1,7 @@
 /**
- * Mobile shell per 9.3 + 9.2. Bottom tabs Map | List | Profile.
- * Map is primary. List shows same filtered POIs. Profile shows
- * login hint plus stats placeholder. Read-only, no Collect yet.
+ * Mobile shell per 9.3 + 9.2 + 11 + 13.2. Bottom tabs Map | List | Profile.
+ * Map is primary with Collect flow. List shows same filtered POIs.
+ * Profile shows login hint plus stats placeholder.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -23,6 +23,7 @@ import {
   isBboxUsable,
   type Category,
   type PoiFeature,
+  type VisitSuccess,
 } from "./lib/api";
 
 type Tab = "map" | "list" | "profile";
@@ -109,6 +110,15 @@ export default function App() {
     setSelected(null);
   }, []);
 
+  const handleCollected = useCallback((visit: VisitSuccess) => {
+    setVisitedIds((prev) => {
+      if (prev.has(visit.poi_id)) return prev;
+      const next = new Set(prev);
+      next.add(visit.poi_id);
+      return next;
+    });
+  }, []);
+
   const filteredPois = useMemo(() => {
     if (!activeCategory) return pois;
     return pois.filter((p) => p.properties.category_slug === activeCategory);
@@ -175,6 +185,7 @@ export default function App() {
             locating={locating}
             onLocate={locate}
             locationError={locationError}
+            onCollected={handleCollected}
           />
         )}
 
