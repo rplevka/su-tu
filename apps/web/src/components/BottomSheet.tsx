@@ -48,6 +48,8 @@ export function BottomSheet({
         accuracy: userPosition.accuracy,
         timestamp: new Date().toISOString(),
         client_uuid: clientUuid,
+        is_mock: userPosition.is_mock,
+        speed_mps: userPosition.speed_mps,
       });
       setCollectOk(true);
       setCollectMsg(

@@ -424,6 +424,8 @@ export type PostVisitInput = {
   accuracy: number;
   timestamp: string;
   client_uuid: string;
+  is_mock?: boolean;
+  speed_mps?: number | null;
 };
 
 export type VisitSuccess = {

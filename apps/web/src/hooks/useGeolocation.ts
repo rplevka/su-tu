@@ -5,6 +5,8 @@ export type GeoPosition = {
   lon: number;
   accuracy: number;
   timestamp: number;
+  is_mock: boolean;
+  speed_mps: number | null;
 };
 
 export function useGeolocation() {
@@ -21,11 +23,15 @@ export function useGeolocation() {
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        const rawSpeed = pos.coords.speed;
         setPosition({
           lat: pos.coords.latitude,
           lon: pos.coords.longitude,
           accuracy: pos.coords.accuracy,
           timestamp: pos.timestamp,
+          is_mock: false,
+          speed_mps:
+            typeof rawSpeed === "number" && Number.isFinite(rawSpeed) ? rawSpeed : null,
         });
         setLoading(false);
       },
