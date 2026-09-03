@@ -16,15 +16,19 @@ def problem_response(
     detail: str,
     code: str,
     type_url: str | None = None,
+    request_id: str | None = None,
 ):
+    content: dict[str, object] = {
+        "type": type_url or f"https://su-tu.cz/errors/{code.lower()}",
+        "title": title,
+        "detail": detail,
+        "code": code,
+    }
+    if isinstance(request_id, str) and request_id.strip():
+        content["request_id"] = request_id.strip()
     return JSONResponse(
         status_code=status,
-        content={
-            "type": type_url or f"https://su-tu.cz/errors/{code.lower()}",
-            "title": title,
-            "detail": detail,
-            "code": code,
-        },
+        content=content,
         media_type="application/problem+json",
     )
 
@@ -69,14 +73,40 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 
 async def unhandled_exception_handler(request: Request, exc: Exception):
     # Catch-all for §8.4 unhandled path, fail-open Telegram alert (§16)
-    logger.exception("unhandled error on %s %s", request.method, request.url.path)
+    # Includes request_id for correlation, no PII or secrets in logs.
+    try:
+        from app.core.logging import get_request_id_from_request
+
+        request_id = get_request_id_from_request(request)
+    except Exception:
+        request_id = None
+    try:
+        method = request.method
+    except Exception:
+        method = None
+    try:
+        path = request.url.path
+    except Exception:
+        path = None
+    try:
+        logger.exception(
+            "unhandled error",
+            extra={"request_id": request_id, "method": method, "path": path, "status": 500},
+        )
+    except Exception:
+        try:
+            logger.exception("unhandled error on %s %s", method, path)
+        except Exception:
+            pass
     try:
         from app.core.alerts import send_telegram
 
+        suffix = f" request_id={request_id}" if request_id else ""
         await send_telegram(
-            f"su-tu API unhandled error {request.method} "
-            f"{request.url.path}: {type(exc).__name__}: {exc}"[:4000]
+            f"su-tu API unhandled error {method} {path}: {type(exc).__name__}: {exc}{suffix}"[:4000]
         )
     except Exception:
         pass
-    return problem_response(500, "Internal Server Error", "Unexpected error", "SERVER_ERROR")
+    return problem_response(
+        500, "Internal Server Error", "Unexpected error", "SERVER_ERROR", request_id=request_id
+    )

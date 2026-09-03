@@ -21,11 +21,56 @@ process restarted and memory is empty. No DB writes in GET.
 """
 
 
-def log_admin_action(user_id: int, action: str, target: str, diff: dict[str, Any]) -> None:
-    """Audit log for §16 - user_id plus staging or poi id plus diff."""
-    logger.info(
-        "admin_action user_id=%s action=%s target=%s diff=%s", user_id, action, target, diff
-    )
+def log_admin_action(
+    user_id: int,
+    action: str,
+    target: str,
+    diff: dict[str, Any],
+    request_id: str | None = None,
+) -> None:
+    """Audit log for §16 - user_id plus staging or poi id plus diff.
+
+    Keeps existing signature compatible, plus optional request_id field
+    for correlation. When request_id is None, falls back to the logging
+    contextvar set by the request_id middleware. No PII beyond user_id
+    and admin-supplied diff, no secrets.
+    """
+    try:
+        rid = request_id
+        if not isinstance(rid, str) or not rid.strip():
+            try:
+                from app.core.logging import get_request_id
+
+                rid = get_request_id()
+            except Exception:
+                rid = None
+        if isinstance(rid, str) and rid.strip():
+            rid = rid.strip()
+        else:
+            rid = None
+    except Exception:
+        rid = None
+    try:
+        logger.info(
+            "admin_action user_id=%s action=%s target=%s diff=%s request_id=%s",
+            user_id,
+            action,
+            target,
+            diff,
+            rid,
+            extra={"request_id": rid, "method": None, "path": None, "status": None},
+        )
+    except Exception:
+        try:
+            logger.info(
+                "admin_action user_id=%s action=%s target=%s diff=%s",
+                user_id,
+                action,
+                target,
+                diff,
+            )
+        except Exception:
+            pass
 
 
 def staging_to_dict(row: StagingPoi) -> dict[str, Any]:
