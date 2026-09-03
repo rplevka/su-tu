@@ -76,6 +76,29 @@ describe("api.ts read paths plus postVisit", () => {
     assert.ok(t.includes("FeatureCollection"), "missing FeatureCollection");
     assert.ok(t.includes("isBboxUsable"), "missing isBboxUsable");
   });
+
+  it("exports fetchStats with typed stats via SecureStore bearer", () => {
+    const t = read(apiPath);
+    assert.ok(t.includes("fetchStats"), "missing fetchStats");
+    assert.ok(t.includes("/me/stats"), "missing /me/stats path");
+    assert.ok(t.includes("StatsResponse"), "missing StatsResponse type");
+    assert.ok(t.includes("StatsByCategory"), "missing StatsByCategory type");
+    assert.ok(t.includes("by_category"), "missing by_category field");
+    assert.ok(t.includes("completion_pct"), "missing completion_pct field");
+    assert.ok(t.includes("collected"), "missing collected field");
+    assert.ok(t.includes("total_pois"), "missing total_pois field");
+  });
+
+  it("fetchStats uses shared apiFetch and handles 401 as unauthorized", () => {
+    const t = read(apiPath);
+    const idx = t.indexOf("fetchStats");
+    assert.ok(idx >= 0, "missing fetchStats");
+    const slice = t.slice(idx, idx + 900);
+    assert.ok(slice.includes("apiFetch"), "fetchStats must use shared apiFetch for SecureStore bearer");
+    assert.ok(slice.includes("401"), "fetchStats must handle 401");
+    assert.ok(slice.includes("unauthorized"), "fetchStats must throw unauthorized on 401");
+    assert.ok(!t.includes("localStorage"), "mobile must use SecureStore, not localStorage");
+  });
 });
 
 describe("useLocation hook", () => {
@@ -194,10 +217,44 @@ describe("App tabs scaffold", () => {
     assert.ok(t.includes("filteredPois"), "missing shared filtered state");
   });
 
-  it("Profile shows login hint plus stats placeholder", () => {
+  it("Profile shows login hint when logged out plus live stats when logged in", () => {
     const t = read(appPath);
     assert.ok(t.toLowerCase().includes("log in"), "missing login hint");
-    assert.ok(t.includes("stats-placeholder") || t.includes("Stats"), "missing stats placeholder");
+    assert.ok(t.includes("login-hint"), "missing login-hint testID for logged-out state");
+    assert.ok(t.includes("profile-screen"), "missing profile-screen testID");
+    assert.ok(!t.includes("stats-placeholder"), "must replace stats-placeholder with live stats");
+    assert.ok(t.includes("stats-card"), "missing stats-card for live stats");
+    assert.ok(t.includes("stats-loading"), "missing stats-loading state");
+    assert.ok(t.includes("stats-error"), "missing stats-error state");
+  });
+
+  it("Profile renders total collected, completion pct and per-category breakdown", () => {
+    const t = read(appPath);
+    assert.ok(t.includes("fetchStats"), "Profile must call fetchStats");
+    assert.ok(t.includes("stats-total"), "missing total collected testID");
+    assert.ok(t.includes("stats-completion"), "missing completion pct testID");
+    assert.ok(t.includes("by_category"), "missing per-category breakdown");
+    assert.ok(t.includes("stat-"), "missing per-category stat- testID");
+    assert.ok(t.includes("completion_pct"), "missing completion_pct display");
+    assert.ok(t.includes("GET /me/stats") || t.includes("/me/stats"), "missing GET /me/stats reference");
+  });
+
+  it("Profile handles unauthorized gracefully and reuses local counts", () => {
+    const t = read(appPath);
+    assert.ok(
+      t.includes("statsUnauthorized") || t.includes("unauthorized"),
+      "missing unauthorized state",
+    );
+    assert.ok(t.includes("collectedCount"), "must reuse collectedCount fallback");
+    assert.ok(t.includes("filteredPois.length"), "must reuse filteredPois for local context");
+    assert.ok(
+      t.includes("stats-local") || t.includes("On this map"),
+      "missing local fallback line",
+    );
+    assert.ok(
+      t.includes('activeTab !== "profile"') || t.includes('activeTab === "profile"'),
+      "stats fetch must be gated to profile tab",
+    );
   });
 
   it("marks collected without refetch via onCollected", () => {
