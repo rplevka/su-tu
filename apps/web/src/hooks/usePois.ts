@@ -1,22 +1,28 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { fetchPois, isBboxUsable, type FetchPoisParams } from "../lib/api";
+import { fetchAllPois, isBboxUsable, type FetchPoisParams } from "../lib/api";
 
-export function usePois(params: FetchPoisParams & { enabled?: boolean }) {
-  const { bbox, category, search, limit, offset, status, enabled = true } = params;
+export function usePois(
+  params: FetchPoisParams & { enabled?: boolean; pageSize?: number; maxPages?: number },
+) {
+  const { bbox, category, search, limit, offset, status, enabled = true, pageSize, maxPages } =
+    params;
   // If bbox is provided but too large (>2deg per §13.3), omit it to avoid 422
-  // and fetch globally limited; caller passes limit=100
+  // and fall back to global loading; otherwise keep the viewport bbox request.
   const effectiveBbox = bbox && isBboxUsable(bbox) ? bbox : undefined;
+  const size = pageSize ?? limit ?? 100;
   // keep original bbox in key for caching distinct views? Use effective only
   return useQuery({
-    queryKey: ["pois", effectiveBbox ?? "global", category ?? "all", search ?? "", limit ?? 100, offset ?? 0, status ?? "published"],
+    queryKey: ["pois", effectiveBbox ?? "global", category ?? "all", search ?? "", size, offset ?? 0, status ?? "published", "all"],
     queryFn: () =>
-      fetchPois({
+      fetchAllPois({
         bbox: effectiveBbox,
         category: category ?? undefined,
         search: search ?? undefined,
-        limit: limit ?? 100,
+        limit: size,
         offset: offset ?? 0,
         status: status ?? "published",
+        pageSize: size,
+        maxPages,
       }),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
