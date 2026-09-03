@@ -35,6 +35,7 @@ import {
   isBboxUsable,
   login,
   logout,
+  register,
   type Category,
   type MyVisit,
   type PoiFeature,
@@ -66,6 +67,11 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
+  const [registerEmail, setRegisterEmail] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
+  const [registerDisplayName, setRegisterDisplayName] = useState("");
+  const [registerError, setRegisterError] = useState<string | null>(null);
+  const [registerBusy, setRegisterBusy] = useState(false);
 
   const { position, error: locationError, loading: locating, locate } = useLocation();
 
@@ -205,8 +211,36 @@ export default function App() {
       setStatsUnauthorized(true);
       setStatsError(null);
       setLoginError(null);
+      setRegisterError(null);
     }
   }, []);
+
+  const handleRegister = useCallback(async () => {
+    setRegisterBusy(true);
+    setRegisterError(null);
+    try {
+      // Posts email plus password plus display name to /auth/register (201
+      // with display_name), then auto-logins with the same credentials
+      // inside register() which stores the SecureStore access plus refresh
+      // pair and refetches visits plus stats.
+      await register(registerEmail, registerPassword, registerDisplayName);
+      const fetched = await fetchMyVisits();
+      setVisits(fetched);
+      setVisitedIds(new Set(fetched.map((v) => v.poi_id)));
+      setVisitsUnauthorized(false);
+      const data = await fetchStats();
+      setStats(data);
+      setStatsUnauthorized(false);
+      setStatsError(null);
+    } catch (e) {
+      // Inline form error without navigation - duplicate-email (409) and
+      // validation failures (422) stay on the register form.
+      const setErr = setRegisterError;
+      setErr(e instanceof Error ? e.message : "Register failed");
+    } finally {
+      setRegisterBusy(false);
+    }
+  }, [registerEmail, registerPassword, registerDisplayName]);
 
   const handleRegionChange = useCallback((nextBbox: string) => {
     setBbox(nextBbox);
@@ -493,6 +527,52 @@ export default function App() {
                     {loginError}
                   </Text>
                 ) : null}
+                <View style={styles.registerBox} testID="register-form">
+                  <Text style={styles.registerTitle}>Create account</Text>
+                  <Text style={styles.statsText} testID="register-hint">
+                    Create an account to track stats and history.
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    testID="register-email"
+                    value={registerEmail}
+                    onChangeText={setRegisterEmail}
+                    placeholder="Email"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    testID="register-password"
+                    value={registerPassword}
+                    onChangeText={setRegisterPassword}
+                    placeholder="Password"
+                    secureTextEntry
+                  />
+                  <TextInput
+                    style={styles.input}
+                    testID="register-displayname"
+                    accessibilityLabel="display-name"
+                    value={registerDisplayName}
+                    onChangeText={setRegisterDisplayName}
+                    placeholder="display name"
+                  />
+                  <TouchableOpacity
+                    style={styles.loginButton}
+                    testID="register-submit"
+                    onPress={handleRegister}
+                    disabled={registerBusy}
+                  >
+                    <Text style={styles.loginButtonText}>
+                      {registerBusy ? "Registering..." : "Register"}
+                    </Text>
+                  </TouchableOpacity>
+                  {registerError ? (
+                    <Text style={styles.errorText} testID="register-error">
+                      {registerError}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
             ) : statsError && !stats ? (
               <View style={styles.statsBox} testID="stats-error">
@@ -699,4 +779,11 @@ const styles = StyleSheet.create({
   },
   loginButtonText: { color: "#fff", fontWeight: "600", fontSize: 14 },
   errorText: { marginTop: 8, fontSize: 13, color: "#b91c1c" },
+  registerBox: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#e2e8f0",
+  },
+  registerTitle: { fontSize: 15, fontWeight: "700", color: "#0f172a", marginTop: 4 },
 });
