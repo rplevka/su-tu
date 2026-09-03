@@ -147,6 +147,8 @@ export default function MapScreen({
         accuracy,
         timestamp,
         client_uuid: newClientUuid(),
+        is_mock: userLocation.is_mock,
+        speed_mps: userLocation.speed_mps,
       });
       try {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -166,7 +168,11 @@ export default function MapScreen({
           setCollectMsg(`Rate limited.${wait} Try again later.`);
         } else if (
           e.status === 400 &&
-          (e.code === "TOO_FAR" || e.code === "BAD_ACCURACY" || e.code === "STALE_FIX")
+          (e.code === "TOO_FAR" ||
+            e.code === "BAD_ACCURACY" ||
+            e.code === "STALE_FIX" ||
+            e.code === "MOCK_LOCATION" ||
+            e.code === "TOO_FAST")
         ) {
           setCollectMsg(e.detail);
         } else {

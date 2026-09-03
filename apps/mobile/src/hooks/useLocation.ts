@@ -12,6 +12,8 @@ export type MobilePosition = {
   lon: number;
   accuracy: number | null;
   timestamp: number;
+  is_mock: boolean;
+  speed_mps: number | null;
 };
 
 export const LOCATION_RATIONALE =
@@ -42,6 +44,8 @@ export function useLocation() {
         lon: fix.coords.longitude,
         accuracy: fix.coords.accuracy ?? null,
         timestamp: fix.timestamp,
+        is_mock: fix.mocked ?? false,
+        speed_mps: fix.coords.speed ?? null,
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to get location");

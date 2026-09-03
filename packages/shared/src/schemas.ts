@@ -52,6 +52,8 @@ export const VisitRequestSchema = z.object({
   accuracy: z.number().positive().max(200),
   timestamp: z.string().datetime(),
   client_uuid: z.string().uuid(),
+  is_mock: z.boolean().optional(),
+  speed_mps: z.number().nullable().optional(),
 });
 export type VisitRequest = z.infer<typeof VisitRequestSchema>;
 
