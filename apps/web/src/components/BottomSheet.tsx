@@ -1,6 +1,6 @@
-import { useState } from "react";
-import type { PoiFeature } from "../lib/api";
-import { haversineMeters, mapyCzUrl } from "../lib/api";
+import { useEffect, useState } from "react";
+import type { PoiFeature, VisitSuccess } from "../lib/api";
+import { VisitApiError, haversineMeters, mapyCzUrl, postVisit } from "../lib/api";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 
@@ -9,10 +9,80 @@ type BottomSheetProps = {
   onClose: () => void;
   userPosition: GeoPosition | null;
   isCollected: boolean;
+  onCollected?: (visit: VisitSuccess) => void;
 };
 
-export function BottomSheet({ poi, onClose, userPosition, isCollected }: BottomSheetProps) {
+export function BottomSheet({
+  poi,
+  onClose,
+  userPosition,
+  isCollected,
+  onCollected,
+}: BottomSheetProps) {
   const [copied, setCopied] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const [collectMsg, setCollectMsg] = useState<string | null>(null);
+  const [collectOk, setCollectOk] = useState(false);
+
+  const poiId = poi?.properties.id ?? null;
+  useEffect(() => {
+    setCollecting(false);
+    setCollectMsg(null);
+    setCollectOk(false);
+  }, [poiId]);
+
+  const handleCollect = async () => {
+    if (!poi || !userPosition || collecting || isCollected) return;
+    setCollecting(true);
+    setCollectMsg(null);
+    setCollectOk(false);
+    try {
+      const clientUuid =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `uuid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      const visit = await postVisit({
+        poi_id: poi.properties.id,
+        lat: userPosition.lat,
+        lon: userPosition.lon,
+        accuracy: userPosition.accuracy,
+        timestamp: new Date().toISOString(),
+        client_uuid: clientUuid,
+      });
+      setCollectOk(true);
+      setCollectMsg(
+        visit.was_already_collected ? "Already collected." : "Collected.",
+      );
+      onCollected?.(visit);
+    } catch (e) {
+      setCollectOk(false);
+      if (e instanceof VisitApiError) {
+        if (e.status === 401) {
+          setCollectMsg("Please log in to collect.");
+        } else if (e.status === 429) {
+          const wait = e.retryAfter != null ? ` Wait ${e.retryAfter} s.` : "";
+          setCollectMsg(`Rate limited.${wait} Try again later.`);
+        } else if (
+          e.status === 400 &&
+          (e.code === "TOO_FAR" ||
+            e.code === "BAD_ACCURACY" ||
+            e.code === "STALE_FIX" ||
+            e.code === "MOCK_LOCATION" ||
+            e.code === "TOO_FAST")
+        ) {
+          setCollectMsg(e.detail);
+        } else if (e.status === 404 || e.status === 422) {
+          setCollectMsg(e.detail);
+        } else {
+          setCollectMsg(e.detail || "Collect failed.");
+        }
+      } else {
+        setCollectMsg(e instanceof Error ? e.message : "Collect failed.");
+      }
+    } finally {
+      setCollecting(false);
+    }
+  };
 
   if (!poi) return null;
   const [lon, lat] = poi.geometry.coordinates;
@@ -138,7 +208,22 @@ export function BottomSheet({ poi, onClose, userPosition, isCollected }: BottomS
         </div>
 
         <div className="bottom-sheet__actions">
-          <button className="btn btn--primary" onClick={handleCopy}>
+          <button
+            className="btn btn--primary"
+            onClick={handleCollect}
+            disabled={!userPosition || isCollected || collecting}
+            data-testid="collect-btn"
+            title={
+              isCollected
+                ? "Already collected"
+                : !userPosition
+                  ? "Locate yourself to collect"
+                  : "Collect this place"
+            }
+          >
+            {isCollected ? "Collected" : collecting ? "Collecting..." : "Collect"}
+          </button>
+          <button className="btn btn--secondary" onClick={handleCopy}>
             {copied ? "Copied!" : "Copy coords"}
           </button>
           <a className="btn btn--secondary" href={mapyUrl} target="_blank" rel="noopener noreferrer">
@@ -148,6 +233,21 @@ export function BottomSheet({ poi, onClose, userPosition, isCollected }: BottomS
             Share
           </button>
         </div>
+
+        {collectMsg && (
+          <div
+            className={collectOk ? "collect-status collect-status--ok" : "collect-status collect-status--error"}
+            data-testid="collect-status"
+            role="status"
+          >
+            {collectMsg}
+          </div>
+        )}
+        {!userPosition && !isCollected && (
+          <div className="collect-hint" data-testid="collect-hint">
+            Locate yourself to enable Collect.
+          </div>
+        )}
 
         {distance != null && (
           <div className="bottom-sheet__hint">
