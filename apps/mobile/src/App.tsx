@@ -10,6 +10,7 @@ import {
   SafeAreaView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -22,6 +23,8 @@ import {
   fetchPois,
   fetchStats,
   isBboxUsable,
+  login,
+  logout,
   type Category,
   type PoiFeature,
   type StatsResponse,
@@ -44,6 +47,10 @@ export default function App() {
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [statsUnauthorized, setStatsUnauthorized] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginBusy, setLoginBusy] = useState(false);
 
   const { position, error: locationError, loading: locating, locate } = useLocation();
 
@@ -137,6 +144,36 @@ export default function App() {
       cancelled = true;
     };
   }, [activeTab]);
+
+  const handleLogin = useCallback(async () => {
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      await login(email, password);
+      const visits = await fetchMyVisits();
+      setVisitedIds(new Set(visits.map((v) => v.poi_id)));
+      const data = await fetchStats();
+      setStats(data);
+      setStatsUnauthorized(false);
+      setStatsError(null);
+    } catch (e) {
+      setLoginError(e instanceof Error ? e.message : "Login failed");
+    } finally {
+      setLoginBusy(false);
+    }
+  }, [email, password]);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await logout();
+    } finally {
+      setStats(null);
+      setVisitedIds(new Set());
+      setStatsUnauthorized(true);
+      setStatsError(null);
+      setLoginError(null);
+    }
+  }, []);
 
   const handleRegionChange = useCallback((nextBbox: string) => {
     setBbox(nextBbox);
@@ -257,6 +294,38 @@ export default function App() {
                 <Text style={styles.statsText}>
                   On this map: {filteredPois.length} loaded, {collectedCount} collected.
                 </Text>
+                <TextInput
+                  style={styles.input}
+                  testID="login-email"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="Email"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                />
+                <TextInput
+                  style={styles.input}
+                  testID="login-password"
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Password"
+                  secureTextEntry
+                />
+                <TouchableOpacity
+                  style={styles.loginButton}
+                  testID="login-submit"
+                  onPress={handleLogin}
+                  disabled={loginBusy}
+                >
+                  <Text style={styles.loginButtonText}>
+                    {loginBusy ? "Logging in..." : "Log in"}
+                  </Text>
+                </TouchableOpacity>
+                {loginError ? (
+                  <Text style={styles.errorText} testID="login-error">
+                    {loginError}
+                  </Text>
+                ) : null}
               </View>
             ) : statsError && !stats ? (
               <View style={styles.statsBox} testID="stats-error">
@@ -266,22 +335,31 @@ export default function App() {
                 </Text>
               </View>
             ) : stats ? (
-              <View style={styles.statsBox} testID="stats-card">
-                <Text style={styles.statsText} testID="stats-total">
-                  Collected: {stats.collected} / {stats.total_pois}
-                </Text>
-                <Text style={styles.statsText} testID="stats-completion">
-                  Completion: {stats.completion_pct}% complete
-                </Text>
-                {stats.by_category.map((c) => (
-                  <Text key={c.slug} style={styles.statsText} testID={`stat-${c.slug}`}>
-                    {c.name}: {c.collected} / {c.total} ({c.completion_pct}%)
+              <>
+                <View style={styles.statsBox} testID="stats-card">
+                  <Text style={styles.statsText} testID="stats-total">
+                    Collected: {stats.collected} / {stats.total_pois}
                   </Text>
-                ))}
-                <Text style={styles.statsText} testID="stats-local">
-                  On this map: {filteredPois.length} loaded, {collectedCount} collected.
-                </Text>
-              </View>
+                  <Text style={styles.statsText} testID="stats-completion">
+                    Completion: {stats.completion_pct}% complete
+                  </Text>
+                  {stats.by_category.map((c) => (
+                    <Text key={c.slug} style={styles.statsText} testID={`stat-${c.slug}`}>
+                      {c.name}: {c.collected} / {c.total} ({c.completion_pct}%)
+                    </Text>
+                  ))}
+                  <Text style={styles.statsText} testID="stats-local">
+                    On this map: {filteredPois.length} loaded, {collectedCount} collected.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.loginButton}
+                  testID="logout-button"
+                  onPress={handleLogout}
+                >
+                  <Text style={styles.loginButtonText}>Log out</Text>
+                </TouchableOpacity>
+              </>
             ) : (
               <View style={styles.statsBox} testID="stats-loading">
                 <Text style={styles.statsText}>Loading stats...</Text>
@@ -358,4 +436,24 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8fafc",
   },
   statsText: { fontSize: 13, color: "#334155", marginTop: 2 },
+  input: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#fff",
+    fontSize: 14,
+    color: "#0f172a",
+  },
+  loginButton: {
+    marginTop: 10,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: "#1e40af",
+    alignItems: "center",
+  },
+  loginButtonText: { color: "#fff", fontWeight: "600", fontSize: 14 },
+  errorText: { marginTop: 8, fontSize: 13, color: "#b91c1c" },
 });

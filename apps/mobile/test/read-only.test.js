@@ -342,3 +342,81 @@ describe("collect flow wiring S11 S13.1 S13.2 S9.3", () => {
     assert.ok(slice.includes("e.detail"), "TOO_FAR must show server detail");
   });
 });
+
+describe("mobile email auth S12", () => {
+  it("exports login hitting /auth/login with SecureStore pair", () => {
+    const t = read(apiPath);
+    assert.ok(t.includes("export async function login"), "missing login export");
+    assert.ok(t.includes("/auth/login"), "login must hit /auth/login");
+    assert.ok(t.includes("setItemAsync"), "login must use SecureStore setItemAsync");
+    assert.ok(
+      t.includes('setItemAsync("access_token"'),
+      "login must store access_token key",
+    );
+    assert.ok(
+      t.includes('setItemAsync("refresh_token"'),
+      "login must store refresh_token key",
+    );
+    assert.ok(t.includes("access_token"), "missing access_token key");
+    assert.ok(t.includes("refresh_token"), "missing refresh_token key");
+    assert.ok(t.includes("slice(0, 300)"), "login error must include first 300 chars");
+    assert.ok(!t.includes("localStorage"), "mobile must use SecureStore, not localStorage");
+  });
+
+  it("exports logout hitting /auth/logout and clearing both keys", () => {
+    const t = read(apiPath);
+    assert.ok(t.includes("export async function logout"), "missing logout export");
+    assert.ok(t.includes("/auth/logout"), "logout must hit /auth/logout");
+    assert.ok(t.includes("getItemAsync"), "logout must read stored refresh token");
+    assert.ok(t.includes("refresh"), "logout must send refresh token");
+    assert.ok(t.includes("deleteItemAsync"), "logout must use SecureStore deleteItemAsync");
+    assert.ok(
+      t.includes('deleteItemAsync("access_token"'),
+      "logout must delete access_token key",
+    );
+    assert.ok(
+      t.includes('deleteItemAsync("refresh_token"'),
+      "logout must delete refresh_token key",
+    );
+    assert.ok(!t.includes("localStorage"), "mobile must use SecureStore, not localStorage");
+  });
+
+  it("Profile login form has four testIDs plus logout-button with refetch", () => {
+    const t = read(appPath);
+    assert.ok(t.includes("login-email"), "missing login-email testID");
+    assert.ok(t.includes("login-password"), "missing login-password testID");
+    assert.ok(t.includes("login-submit"), "missing login-submit testID");
+    assert.ok(t.includes("login-error"), "missing login-error testID");
+    assert.ok(t.includes("logout-button"), "missing logout-button testID");
+    const loginIdx = t.indexOf("handleLogin");
+    assert.ok(loginIdx >= 0, "missing handleLogin");
+    const loginSlice = t.slice(loginIdx, loginIdx + 1200);
+    assert.ok(loginSlice.includes("login("), "login handler must call login()");
+    assert.ok(loginSlice.includes("fetchStats"), "login must refetch stats");
+    assert.ok(loginSlice.includes("fetchMyVisits"), "login must refetch visits");
+    const logoutIdx = t.indexOf("handleLogout");
+    assert.ok(logoutIdx >= 0, "missing handleLogout");
+    const logoutSlice = t.slice(logoutIdx, logoutIdx + 900);
+    assert.ok(logoutSlice.includes("logout()"), "logout handler must call logout()");
+    assert.ok(logoutSlice.includes("setStats"), "logout must clear stats state");
+    assert.ok(logoutSlice.includes("setVisitedIds"), "logout must clear visitedIds state");
+  });
+
+  it("auth UI lives in profile-screen branch with stats-card intact", () => {
+    const t = read(appPath);
+    const profileIdx = t.indexOf("profile-screen");
+    assert.ok(profileIdx >= 0, "missing profile-screen branch");
+    for (const id of [
+      "login-email",
+      "login-password",
+      "login-submit",
+      "login-error",
+      "logout-button",
+    ]) {
+      const idIdx = t.indexOf(id);
+      assert.ok(idIdx > profileIdx, `${id} must be inside profile-screen branch`);
+    }
+    assert.ok(t.includes("stats-card"), "stats-card must remain");
+    assert.ok(t.includes("login-hint"), "login-hint must remain");
+  });
+});
