@@ -11,12 +11,15 @@ class GpsFix:
     lon: float
     accuracy: float
     timestamp: datetime
+    # Hardening v1 plumbing per §11.3 (additive, default-allow).
+    is_mock: bool = False
+    speed_mps: float | None = None
 
 
 @dataclass
 class ValidationResult:
     ok: bool
-    code: str  # OK | TOO_FAR | BAD_ACCURACY | STALE_FIX | INVALID_GPS
+    code: str  # OK | TOO_FAR | BAD_ACCURACY | STALE_FIX | INVALID_GPS | MOCK_LOCATION | TOO_FAST
     detail: str
     title: str
     distance_m: float | None = None
@@ -33,14 +36,57 @@ class ValidationStrategy(Protocol):
     ) -> ValidationResult: ...
 
 
-class ProximityStrategy:
-    """v1 honest-hiker proximity check — §11.1 server computes ST_Distance.
+def _config_value(cfg: dict[str, Any], key: str, default: Any = None) -> Any:
+    """Read hardening flag from categories.config per §5.2.
 
-    Conditions (all must pass):
-      - ST_Distance(poi.geom, fix) <= category.config.default_radius_m
-      - fix.accuracy <= category.config.max_accuracy_m (default 50)
-      - abs(now - fix.timestamp) <= category.config.max_age_seconds (default 300)
-      - lat/lon ranges already via Pydantic §8.5 but double-check
+    Checks top-level key first, then nested validation_config dict.
+    Returns default when missing. Keeps strategy pluggable per §8.3.
+    """
+    if key in cfg:
+        return cfg.get(key, default)
+    vc = cfg.get("validation_config")
+    if isinstance(vc, dict) and key in vc:
+        return vc.get(key, default)
+    return default
+
+
+def resolve_reject_mock(cfg: dict[str, Any]) -> bool:
+    """Return reject_mock flag, default False (default-allow per §11.3)."""
+    raw = _config_value(cfg, "reject_mock", False)
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return bool(raw)
+    if isinstance(raw, str):
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    return False
+
+
+def resolve_max_speed_mps(cfg: dict[str, Any]) -> float | None:
+    """Return max_speed_mps flag, default None (disabled per §11.3)."""
+    raw = _config_value(cfg, "max_speed_mps", None)
+    if raw is None:
+        return None
+    try:
+        val = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if val < 0:
+        return None
+    return val
+
+
+class ProximityStrategy:
+    """v1 honest-hiker proximity check plus §11.3 hardening plumbing.
+
+    Honest path per §11.1 (server ST_Distance, soutok 50m, pramen 30m,
+    accuracy 50m, age 300s) is unchanged when hardening flags are off.
+    Hardening per §11.3 is additive and default-allow:
+      - reject_mock (bool, default False): when True and fix.is_mock,
+        return MOCK_LOCATION.
+      - max_speed_mps (float or None, default None): when set and
+        fix.speed_mps exceeds it, return TOO_FAST.
+    Strategy stays pluggable per §8.3.
     """
 
     def validate(
@@ -103,9 +149,7 @@ class ProximityStrategy:
                 ok=False,
                 code="BAD_ACCURACY",
                 title="Bad GPS accuracy",
-                detail=(
-                    f"accuracy {acc:.1f}m exceeds limit {float(max_accuracy):.1f}m"
-                ),
+                detail=(f"accuracy {acc:.1f}m exceeds limit {float(max_accuracy):.1f}m"),
                 distance_m=distance_m,
             )
 
@@ -124,7 +168,35 @@ class ProximityStrategy:
                 distance_m=distance_m,
             )
 
-        # 3) Distance check — ST_Distance already computed server-side per §8.5 no trust client
+        # 3) Mock provider check per §11.3 (default-allow, only when enabled)
+        if resolve_reject_mock(cfg) and bool(getattr(fix, "is_mock", False)):
+            return ValidationResult(
+                ok=False,
+                code="MOCK_LOCATION",
+                title="Mock location",
+                detail="mock location rejected for this category",
+                distance_m=distance_m,
+            )
+
+        # 4) Speed check per §11.3 (default-allow, only when max configured)
+        max_speed = resolve_max_speed_mps(cfg)
+        if max_speed is not None:
+            speed = getattr(fix, "speed_mps", None)
+            if speed is not None:
+                try:
+                    speed_f = float(speed)
+                except (TypeError, ValueError):
+                    speed_f = None
+                if speed_f is not None and speed_f > float(max_speed):
+                    return ValidationResult(
+                        ok=False,
+                        code="TOO_FAST",
+                        title="Too fast",
+                        detail=(f"speed {speed_f:.1f}m/s exceeds limit {float(max_speed):.1f}m/s"),
+                        distance_m=distance_m,
+                    )
+
+        # 5) Distance check - ST_Distance already computed server-side per §8.5 no trust client
         if distance_m > float(default_radius):
             return ValidationResult(
                 ok=False,

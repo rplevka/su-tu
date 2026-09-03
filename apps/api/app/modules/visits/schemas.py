@@ -21,6 +21,14 @@ class VisitCreateRequest(BaseModel):
     client_uuid: str | None = Field(
         None, description="Client idempotency UUID §13.2 offline replay"
     )
+    # Hardening v1 plumbing per §11.3 (additive, default-allow, §11.1 unchanged).
+    # Old clients omit these fields and keep working.
+    is_mock: bool = Field(
+        False, description="Client mock provider flag §11.3, rejected only when enabled"
+    )
+    speed_mps: float | None = Field(
+        None, ge=0, description="Client speed m/s §11.3, rejected only when over max"
+    )
 
     @field_validator("client_uuid")
     @classmethod
