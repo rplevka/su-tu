@@ -1,11 +1,12 @@
 /**
  * Mobile map per 9.3 + 10 + 13.3 + 13.1 + 9.2 + 11 + 13.2.
- * react-native-maps MapView with plain markers from visible region bbox.
+ * react-native-maps MapView with clustered markers from visible region bbox.
  * Category filter chips. Collected dimming via visitedIds set.
  * Tap marker shows name, distance, collected state, coords plus Collect.
+ * Tap on a cluster zooms in, tap on a POI opens its detail.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import MapView, { Marker, type Region } from "react-native-maps";
 import * as Haptics from "expo-haptics";
@@ -18,6 +19,11 @@ import {
   type PoiFeature,
   type VisitSuccess,
 } from "../lib/api";
+import {
+  clusterPois,
+  nextRegionForCluster,
+  type ClusterItem,
+} from "../lib/clustering";
 import type { MobilePosition } from "../hooks/useLocation";
 
 export const CZ_INITIAL_REGION: Region = {
@@ -84,6 +90,7 @@ export default function MapScreen({
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
+  const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
 
   const selectedId = selected?.properties.id ?? null;
   useEffect(() => {
@@ -92,8 +99,23 @@ export default function MapScreen({
     setCollectOk(false);
   }, [selectedId]);
 
-  const handleRegionComplete = (region: Region) => {
-    onRegionChange(bboxFromRegion(region));
+  const clustered = useMemo(
+    () => clusterPois(pois, region, { visitedIds }),
+    [pois, region, visitedIds],
+  );
+
+  const handleRegionComplete = (next: Region) => {
+    setRegion(next);
+    onRegionChange(bboxFromRegion(next));
+  };
+
+  const handleClusterPress = (cluster: ClusterItem) => {
+    const next = nextRegionForCluster(cluster, region);
+    setRegion(next);
+    onRegionChange(bboxFromRegion(next));
+    if (mapRef.current) {
+      mapRef.current.animateToRegion(next, 300);
+    }
   };
 
   const handleLocatePress = () => {
@@ -223,7 +245,25 @@ export default function MapScreen({
         showsUserLocation={userLocation !== null}
         testID="map-view"
       >
-        {pois.map((poi) => {
+        {clustered.map((item) => {
+          if (item.kind === "cluster") {
+            const cluster = item;
+            return (
+              <Marker
+                key={cluster.id}
+                coordinate={{ latitude: cluster.latitude, longitude: cluster.longitude }}
+                pinColor={cluster.allCollected ? "#15803d" : "#0f172a"}
+                opacity={cluster.allCollected ? 0.6 : 1.0}
+                title={`${cluster.count} places`}
+                description={
+                  cluster.allCollected ? "All collected - tap to zoom in" : "Tap to zoom in"
+                }
+                onPress={() => handleClusterPress(cluster)}
+                testID={`cluster-${cluster.id}`}
+              />
+            );
+          }
+          const poi = item.poi;
           const [lon, lat] = poi.geometry.coordinates;
           const collected = visitedIds.has(poi.properties.id);
           const color = markerColorFor(poi.properties.category_slug);
