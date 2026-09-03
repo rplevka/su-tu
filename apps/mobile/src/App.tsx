@@ -1,7 +1,7 @@
 /**
  * Mobile shell per 9.3 + 9.2 + 11 + 13.2. Bottom tabs Map | List | Profile.
  * Map is primary with Collect flow. List shows same filtered POIs.
- * Profile shows login hint plus stats placeholder.
+ * Profile shows login hint when logged out, live GET /me/stats when logged in.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -20,9 +20,11 @@ import {
   fetchCategories,
   fetchMyVisits,
   fetchPois,
+  fetchStats,
   isBboxUsable,
   type Category,
   type PoiFeature,
+  type StatsResponse,
   type VisitSuccess,
 } from "./lib/api";
 
@@ -38,6 +40,10 @@ export default function App() {
   const [selected, setSelected] = useState<PoiFeature | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [statsUnauthorized, setStatsUnauthorized] = useState(false);
 
   const { position, error: locationError, loading: locating, locate } = useLocation();
 
@@ -100,6 +106,37 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== "profile") return;
+    let cancelled = false;
+    async function loadStats() {
+      setStatsLoading(true);
+      setStatsError(null);
+      try {
+        const data = await fetchStats();
+        if (!cancelled) {
+          setStats(data);
+          setStatsUnauthorized(false);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setStatsUnauthorized(true);
+            setStats(null);
+          } else {
+            setStatsError(e instanceof Error ? e.message : "Failed to load stats");
+          }
+        }
+      } finally {
+        if (!cancelled) setStatsLoading(false);
+      }
+    }
+    loadStats();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   const handleRegionChange = useCallback((nextBbox: string) => {
     setBbox(nextBbox);
@@ -210,11 +247,46 @@ export default function App() {
             <Text style={styles.profileText}>
               Log in to sync visits across web and mobile. Anonymous browsing stays read-only.
             </Text>
-            <View style={styles.statsBox} testID="stats-placeholder">
-              <Text style={styles.statsText}>Loaded: {filteredPois.length} places</Text>
-              <Text style={styles.statsText}>Collected: {collectedCount}</Text>
-              <Text style={styles.statsText}>Stats detail coming in follow-up.</Text>
-            </View>
+            {statsLoading && !stats ? (
+              <View style={styles.statsBox} testID="stats-loading">
+                <Text style={styles.statsText}>Loading stats...</Text>
+              </View>
+            ) : statsUnauthorized ? (
+              <View style={styles.statsBox} testID="login-hint">
+                <Text style={styles.statsText}>Log in to see your stats and history.</Text>
+                <Text style={styles.statsText}>
+                  On this map: {filteredPois.length} loaded, {collectedCount} collected.
+                </Text>
+              </View>
+            ) : statsError && !stats ? (
+              <View style={styles.statsBox} testID="stats-error">
+                <Text style={styles.statsText}>Failed to load stats: {statsError}</Text>
+                <Text style={styles.statsText}>
+                  On this map: {filteredPois.length} loaded, {collectedCount} collected.
+                </Text>
+              </View>
+            ) : stats ? (
+              <View style={styles.statsBox} testID="stats-card">
+                <Text style={styles.statsText} testID="stats-total">
+                  Collected: {stats.collected} / {stats.total_pois}
+                </Text>
+                <Text style={styles.statsText} testID="stats-completion">
+                  Completion: {stats.completion_pct}% complete
+                </Text>
+                {stats.by_category.map((c) => (
+                  <Text key={c.slug} style={styles.statsText} testID={`stat-${c.slug}`}>
+                    {c.name}: {c.collected} / {c.total} ({c.completion_pct}%)
+                  </Text>
+                ))}
+                <Text style={styles.statsText} testID="stats-local">
+                  On this map: {filteredPois.length} loaded, {collectedCount} collected.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.statsBox} testID="stats-loading">
+                <Text style={styles.statsText}>Loading stats...</Text>
+              </View>
+            )}
           </View>
         )}
       </View>

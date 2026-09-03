@@ -59,6 +59,43 @@ export type MyVisit = {
   client_uuid?: string;
 };
 
+export type StatsByCategory = {
+  category_id: number;
+  slug: string;
+  name: string;
+  name_en?: string | null;
+  icon: string;
+  color: string;
+  total: number;
+  total_in_category: number;
+  collected: number;
+  completion_pct: number;
+};
+
+export type StatsResponse = {
+  total: number;
+  total_collected: number;
+  collected: number;
+  total_pois: number;
+  total_published: number;
+  completion_pct: number;
+  completion: number;
+  by_category: StatsByCategory[];
+};
+
+/** GET /me/stats - profile stats per S13.1. Uses SecureStore bearer via apiFetch. */
+export async function fetchStats(): Promise<StatsResponse> {
+  const res = await apiFetch("/me/stats");
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me/stats failed ${res.status} ${t.slice(0, 200)}`);
+  }
+  return (await res.json()) as StatsResponse;
+}
+
 export function getApiBase(): string {
   const envUrl =
     typeof process !== "undefined"
