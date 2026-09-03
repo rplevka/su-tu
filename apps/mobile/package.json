@@ -9,7 +9,7 @@
     "ios": "expo start --ios",
     "build": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test test/read-only.test.js"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "expo": "~52.0.0",
