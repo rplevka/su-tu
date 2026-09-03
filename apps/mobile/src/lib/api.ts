@@ -2,7 +2,10 @@
  * Mobile API client per 13.1 + 10 + 13.3 + 9.2 + 11 + 13.2 + 9.3.
  * Read paths: fetchPois, fetchCategories, fetchMyVisits.
  * Write path: postVisit for collect flow with SecureStore bearer.
- * Auth uses expo-secure-store bearer token.
+ * Auth uses expo-secure-store bearer token with silent refresh - any 401
+ * (except /auth/*) tries one POST /auth/refresh with the stored refresh
+ * token, persists the new access plus refresh pair, then retries once.
+ * Refresh failure clears both tokens and throws unauthorized with no retry.
  * Profile: GET /me via fetchMe (fetchProfile alias), PATCH /me with
  * display_name via patchMe (updateProfile alias), GET /me/export via
  * fetchExport (exportProfile alias), DELETE /me via deleteMe
@@ -267,7 +270,103 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
     ...((init?.headers as Record<string, string>) ?? {}),
   };
   const res = await fetch(url, { ...init, headers });
-  return res;
+  if (res.status !== 401) {
+    return res;
+  }
+  // Never refresh for auth endpoints - preserves login plus register
+  // error shapes and avoids loops on /auth/refresh itself.
+  if (path.startsWith("/auth/")) {
+    return res;
+  }
+  let refresh: string | null = null;
+  try {
+    refresh = await SecureStore.getItemAsync("refresh_token");
+  } catch {
+    return res;
+  }
+  if (!refresh) {
+    return res;
+  }
+  // Silent refresh: one POST /auth/refresh with the stored refresh token.
+  let refreshRes: Response;
+  try {
+    refreshRes = await fetch(`${base}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh, refresh_token: refresh }),
+    });
+  } catch {
+    return res;
+  }
+  if (!refreshRes.ok) {
+    try {
+      await SecureStore.deleteItemAsync("access_token");
+    } catch {
+      // ignore clear failure
+    }
+    try {
+      await SecureStore.deleteItemAsync("refresh_token");
+    } catch {
+      // ignore clear failure
+    }
+    throw new Error("unauthorized");
+  }
+  let newAccess: string | undefined;
+  let newRefresh: string | undefined;
+  try {
+    const data = (await refreshRes.json()) as Record<string, unknown>;
+    newAccess = (data["access_token"] ?? data["access"]) as string | undefined;
+    newRefresh = (data["refresh_token"] ?? data["refresh"]) as string | undefined;
+  } catch {
+    try {
+      await SecureStore.deleteItemAsync("access_token");
+    } catch {
+      // ignore clear failure
+    }
+    try {
+      await SecureStore.deleteItemAsync("refresh_token");
+    } catch {
+      // ignore clear failure
+    }
+    throw new Error("unauthorized");
+  }
+  if (!newAccess || !newRefresh) {
+    try {
+      await SecureStore.deleteItemAsync("access_token");
+    } catch {
+      // ignore clear failure
+    }
+    try {
+      await SecureStore.deleteItemAsync("refresh_token");
+    } catch {
+      // ignore clear failure
+    }
+    throw new Error("unauthorized");
+  }
+  try {
+    await SecureStore.setItemAsync("access_token", newAccess);
+  } catch {
+    // ignore persist failure - still retry with in-memory token
+  }
+  try {
+    await SecureStore.setItemAsync("refresh_token", newRefresh);
+  } catch {
+    // ignore persist failure - still retry with in-memory token
+  }
+  // Retry the original request once with the new access token.
+  const retryHeaders: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${newAccess}`,
+    ...((init?.headers as Record<string, string>) ?? {}),
+  };
+  if (
+    auth["Authorization"] &&
+    retryHeaders["Authorization"] === auth["Authorization"]
+  ) {
+    retryHeaders["Authorization"] = `Bearer ${newAccess}`;
+  }
+  const retryRes = await fetch(url, { ...init, headers: retryHeaders });
+  return retryRes;
 }
 
 export type RegisterResponse = {
