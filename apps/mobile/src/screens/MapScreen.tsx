@@ -1,9 +1,11 @@
 /**
- * Mobile map per 9.3 + 10 + 13.3 + 13.1 + 9.2 + 11 + 13.2.
+ * Mobile map per 9.3 + 10 + 13.3 + 13.1 + 9.2 + 11 + 13.2 + 9.5.
  * react-native-maps MapView with clustered markers from visible region bbox.
  * Category filter chips. Collected dimming via visitedIds set.
  * Tap marker shows name, distance, collected state, coords plus Collect.
  * Tap on a cluster zooms in, tap on a POI opens its detail.
+ * Collect is offline-safe with an idempotent pending queue - network-level
+ * failure enqueues the exact payload and shows Saved offline - will sync.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,8 +19,14 @@ import {
   postVisit,
   type Category,
   type PoiFeature,
+  type PostVisitInput,
   type VisitSuccess,
 } from "../lib/api";
+import {
+  enqueuePendingVisit,
+  loadPendingVisits,
+  removePendingVisit,
+} from "../lib/pendingVisits";
 import {
   clusterPois,
   nextRegionForCluster,
@@ -53,6 +61,50 @@ export function markerColorFor(categorySlug: string, fallback?: string): string 
   if (token?.color) return token.color;
   if (fallback) return fallback;
   return "#1e40af";
+}
+
+/**
+ * Replay queued offline collects with their original client_uuid.
+ * Removes entries on success or on non-retryable 4xx, keeps entries on
+ * 429, 5xx or network failure for a later attempt.
+ */
+export async function flushPendingQueue(): Promise<void> {
+  let queued: PostVisitInput[] = [];
+  try {
+    queued = await loadPendingVisits();
+  } catch {
+    return;
+  }
+  for (const item of queued) {
+    try {
+      await postVisit(item);
+      try {
+        await removePendingVisit(item.client_uuid);
+      } catch {
+        // ignore clear failure
+      }
+    } catch (e) {
+      if (e instanceof VisitApiError) {
+        if (e.status === 429) {
+          continue;
+        }
+        if (e.status >= 500) {
+          continue;
+        }
+        if (e.status >= 400 && e.status < 500) {
+          try {
+            await removePendingVisit(item.client_uuid);
+          } catch {
+            // ignore clear failure
+          }
+          continue;
+        }
+        continue;
+      }
+      // Network-level failure keeps the entry for later.
+      continue;
+    }
+  }
 }
 
 export type MapScreenProps = {
@@ -97,6 +149,12 @@ export default function MapScreen({
     setCollecting(false);
     setCollectMsg(null);
     setCollectOk(false);
+  }, [selectedId]);
+
+  // Replay the pending offline queue on mount with selected set.
+  useEffect(() => {
+    if (selectedId == null) return;
+    void flushPendingQueue();
   }, [selectedId]);
 
   const clustered = useMemo(
@@ -153,25 +211,26 @@ export default function MapScreen({
     setCollecting(true);
     setCollectMsg(null);
     setCollectOk(false);
+    const accuracy = userLocation.accuracy ?? 50;
+    let timestamp: string;
     try {
-      const accuracy = userLocation.accuracy ?? 50;
-      let timestamp: string;
-      try {
-        const d = new Date(userLocation.timestamp);
-        timestamp = Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
-      } catch {
-        timestamp = new Date().toISOString();
-      }
-      const visit = await postVisit({
-        poi_id: selected.properties.id,
-        lat: userLocation.lat,
-        lon: userLocation.lon,
-        accuracy,
-        timestamp,
-        client_uuid: newClientUuid(),
-        is_mock: userLocation.is_mock,
-        speed_mps: userLocation.speed_mps,
-      });
+      const d = new Date(userLocation.timestamp);
+      timestamp = Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+    } catch {
+      timestamp = new Date().toISOString();
+    }
+    const payload: PostVisitInput = {
+      poi_id: selected.properties.id,
+      lat: userLocation.lat,
+      lon: userLocation.lon,
+      accuracy,
+      timestamp,
+      client_uuid: newClientUuid(),
+      is_mock: userLocation.is_mock,
+      speed_mps: userLocation.speed_mps,
+    };
+    try {
+      const visit = await postVisit(payload);
       try {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } catch {
@@ -180,6 +239,12 @@ export default function MapScreen({
       setCollectOk(true);
       setCollectMsg(visit.was_already_collected ? "Already collected." : "Collected.");
       onCollected?.(visit);
+      // Replay the queue on next successful collect.
+      try {
+        await flushPendingQueue();
+      } catch {
+        // keep success message even if replay fails
+      }
     } catch (e) {
       setCollectOk(false);
       if (e instanceof VisitApiError) {
@@ -201,7 +266,13 @@ export default function MapScreen({
           setCollectMsg(e.detail || "Collect failed.");
         }
       } else {
-        setCollectMsg(e instanceof Error ? e.message : "Collect failed.");
+        // Network-level failure enqueues the exact payload that was attempted.
+        try {
+          await enqueuePendingVisit(payload);
+        } catch {
+          // ignore queue persist failure
+        }
+        setCollectMsg("Saved offline - will sync.");
       }
     } finally {
       setCollecting(false);
