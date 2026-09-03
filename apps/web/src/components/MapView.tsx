@@ -4,6 +4,7 @@ import Supercluster from "supercluster";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { PoiFeature } from "../lib/api";
 import { CZ_CENTER, CZ_ZOOM, bboxFromMapBounds, circlePolygon } from "../lib/map";
+import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 
@@ -62,13 +63,14 @@ export function MapView({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const styleUrl =
+    const style = resolveMapStyle(
       (import.meta as unknown as { env: Record<string, string | undefined> }).env
-        ?.VITE_MAP_STYLE || "https://demotiles.maplibre.org/style.json";
+        ?.VITE_MAP_STYLE,
+    );
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: styleUrl,
+      style,
       center: initialCenter,
       zoom: initialZoom,
     });
