@@ -31,6 +31,7 @@ export function MapView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const markersMapRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const clusterRef = useRef<Supercluster>(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     new (Supercluster as unknown as new (opts: any) => Supercluster)({
@@ -41,10 +42,11 @@ export function MapView({
   );
   const poiMapRef = useRef<Map<number, PoiFeature>>(new Map());
   const hasFittedRef = useRef(false);
+  const prevZoomRef = useRef<number | null>(null);
   const visitedIdsRef = useRef<Set<number> | undefined>(visitedIds);
   const selectedIdRef = useRef<number | null>(selectedId);
   const onBoundsChangeRef = useRef(onBoundsChange);
-  const updateClustersRef = useRef<(zoom: number, bounds: maplibregl.LngLatBounds) => void>(() => {});
+  const updateClustersRef = useRef<(zoom: number) => void>(() => {});
 
   useEffect(() => {
     visitedIdsRef.current = visitedIds;
@@ -74,6 +76,8 @@ export function MapView({
     map.addControl(new maplibregl.NavigationControl(), "top-right");
 
     mapRef.current = map;
+    // expose for puppeteer verification per task (panBy/easeTo)
+    (window as unknown as Record<string, unknown>)._map = map;
 
     const handleMoveEnd = () => {
       if (!mapRef.current) return;
@@ -82,8 +86,11 @@ export function MapView({
       const bbox = bboxFromMapBounds(bounds);
       const c = mapRef.current.getCenter();
       onBoundsChangeRef.current(bbox, [c.lng, c.lat], z);
-      // use refs inside updateClusters so stale closure still sees latest visitedIds/selectedId
-      updateClustersRef.current(z, bounds);
+      // Only recluster when zoom integer changes; pan keeps markers moving continuously via map's Marker update on move
+      if (prevZoomRef.current !== z) {
+        prevZoomRef.current = z;
+        updateClustersRef.current(z);
+      }
     };
 
     map.on("load", () => {
@@ -110,16 +117,22 @@ export function MapView({
           paint: { "line-color": "#3b82f6", "line-width": 1, "line-opacity": 0.6 },
         });
       }
+      prevZoomRef.current = Math.floor(map.getZoom());
       handleMoveEnd();
+      // initial clusters with global bbox
+      updateClustersRef.current(prevZoomRef.current);
     });
     map.on("moveend", handleMoveEnd);
 
     return () => {
       // cleanup markers
+      for (const m of markersMapRef.current.values()) m.remove();
+      markersMapRef.current.clear();
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
       map.remove();
       mapRef.current = null;
+      delete (window as unknown as Record<string, unknown>)._map;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -140,9 +153,9 @@ export function MapView({
     (clusterRef.current as any).load(points);
     poiMapRef.current = new Map(pois.map((f) => [f.properties.id, f]));
     if (mapRef.current) {
-      const b = mapRef.current.getBounds();
       const z = Math.floor(mapRef.current.getZoom());
-      updateClustersRef.current(z, b);
+      prevZoomRef.current = z;
+      updateClustersRef.current(z);
     }
     // if first load and pois exist, maybe fit? keep center CZ for now
     if (!hasFittedRef.current && pois.length > 0 && mapRef.current) {
@@ -222,12 +235,11 @@ export function MapView({
     // Parent handles flyTo via prop change; we also can ease?
   }, [userPosition]);
 
-  // When selected or collected state changes, re-render clusters
+  // When selected or collected state changes, re-render clusters (update styles)
   useEffect(() => {
     if (!mapRef.current) return;
-    const b = mapRef.current.getBounds();
     const z = Math.floor(mapRef.current.getZoom());
-    updateClustersRef.current(z, b);
+    updateClustersRef.current(z);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, visitedIds]);
 
@@ -239,21 +251,74 @@ export function MapView({
     mapRef.current.flyTo({ center: [userPosition.lon, userPosition.lat], zoom: 14, essential: true });
   }, [userPosition]);
 
-  function updateClusters(zoom: number, bounds: maplibregl.LngLatBounds) {
+  function updateClusters(zoom: number) {
     if (!mapRef.current) return;
-    const bbox: [number, number, number, number] = [
-      bounds.getWest(),
-      bounds.getSouth(),
-      bounds.getEast(),
-      bounds.getNorth(),
-    ];
+    // Use global bbox so markers persist across pan and move continuously via Marker update on move.
+    // Viewport culling via getClusters(bbox, zoom) caused discrete pop when panning across tile boundaries.
+    // Global bbox keeps all points clustered globally; off-screen markers are positioned outside viewport but still move continuously.
+    // For hobby scale (<5k) this is fine. For larger scale, use buffered viewport (e.g., expand bounds by 50%).
+    const bbox: [number, number, number, number] = [-180, -85, 180, 85];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const clusters: any[] = (clusterRef.current as any).getClusters(bbox, zoom);
-    // clear previous
-    for (const m of markersRef.current) m.remove();
-    markersRef.current = [];
+    // Diff to keep existing markers for continuous movement; only cluster threshold (zoom) causes discrete change
+    const newKeys = new Set<string>();
+    const toCreate: any[] = [];
 
     for (const cluster of clusters) {
+      const isCluster = cluster.properties.cluster as boolean | undefined;
+      const key = isCluster
+        ? `cluster-${cluster.properties.cluster_id as number}`
+        : `poi-${cluster.properties.id as number}`;
+      newKeys.add(key);
+      const existing = markersMapRef.current.get(key);
+      if (existing) {
+        const [lon, lat] = cluster.geometry.coordinates as [number, number];
+        existing.setLngLat([lon, lat]);
+        if (isCluster) {
+          const count = cluster.properties.point_count as number;
+          const abbrev = cluster.properties.point_count_abbreviated as string | number;
+          const el = existing.getElement();
+          const newText = String(abbrev ?? count);
+          if (el.textContent !== newText) el.textContent = newText;
+        } else {
+          const props = cluster.properties as { id: number; category_slug: string; name: string };
+          const isSelected = selectedIdRef.current === props.id;
+          const isCollected = visitedIdsRef.current?.has(props.id) ?? false;
+          const el = existing.getElement();
+          const hasCollected = el.classList.contains("poi-marker--collected");
+          const hasSelected = el.classList.contains("poi-marker--selected");
+          if (hasCollected !== isCollected || hasSelected !== isSelected) {
+            // style changed, recreate marker to update colors/badge
+            existing.remove();
+            markersMapRef.current.delete(key);
+            toCreate.push(cluster);
+          }
+        }
+      } else {
+        toCreate.push(cluster);
+      }
+    }
+
+    // remove old markers not in new set
+    for (const [key, marker] of markersMapRef.current.entries()) {
+      if (!newKeys.has(key)) {
+        marker.remove();
+        markersMapRef.current.delete(key);
+      }
+    }
+
+    for (const cluster of clusters) {
+      const isClusterCheck = cluster.properties.cluster as boolean | undefined;
+      const keyCheck = isClusterCheck
+        ? `cluster-${cluster.properties.cluster_id as number}`
+        : `poi-${cluster.properties.id as number}`;
+      if (!toCreate.some((c) => {
+        const ic = c.properties.cluster as boolean | undefined;
+        const kc = ic ? `cluster-${c.properties.cluster_id as number}` : `poi-${c.properties.id as number}`;
+        return kc === keyCheck;
+      })) {
+        continue;
+      }
       const [lon, lat] = cluster.geometry.coordinates as [number, number];
       const isCluster = cluster.properties.cluster as boolean | undefined;
       if (isCluster) {
@@ -285,7 +350,7 @@ export function MapView({
           mapRef.current?.easeTo({ center: [lon, lat], zoom: expansionZoom, duration: 400 });
         });
         const marker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(mapRef.current);
-        markersRef.current.push(marker);
+        markersMapRef.current.set(keyCheck, marker);
       } else {
         const props = cluster.properties as { id: number; category_slug: string; name: string };
         const poi = poiMapRef.current.get(props.id);
@@ -376,9 +441,11 @@ export function MapView({
           }
         });
         const marker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(mapRef.current);
-        markersRef.current.push(marker);
+        markersMapRef.current.set(keyCheck, marker);
       }
     }
+    // keep array ref in sync for legacy cleanup
+    markersRef.current = Array.from(markersMapRef.current.values());
   }
   // keep ref in sync so handleMoveEnd (created once) always calls latest impl that reads refs
   updateClustersRef.current = updateClusters;

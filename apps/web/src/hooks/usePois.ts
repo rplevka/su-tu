@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchPois, isBboxUsable, type FetchPoisParams } from "../lib/api";
 
 export function usePois(params: FetchPoisParams & { enabled?: boolean }) {
@@ -22,5 +22,6 @@ export function usePois(params: FetchPoisParams & { enabled?: boolean }) {
     gcTime: 10 * 60 * 1000,
     enabled,
     retry: 1,
+    placeholderData: keepPreviousData,
   });
 }
