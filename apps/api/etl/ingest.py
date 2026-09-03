@@ -264,92 +264,90 @@ def candidate_to_dict(c: Candidate) -> dict:
     }
 
 
-async def apply_candidates(candidates: list[Candidate], database_url: str) -> dict:
-    """Write candidates to staging_pois, idempotent via source_id plus ST_DWithin."""
-    from sqlalchemy import text
-    from sqlalchemy.ext.asyncio import create_async_engine
+async def apply_candidates_session(candidates: list[Candidate], session) -> dict:
+    """Write candidates to staging_pois via an existing AsyncSession.
 
-    engine = create_async_engine(database_url, future=True)
+    Same idempotent logic as apply_candidates: skip when source plus
+    source_id exists, else skip nearby within 100m via ST_DWithin unless
+    incoming confidence outranks the stored row (then update).
+    Shared by CLI apply_candidates and POST /admin/ingest/run so the
+    endpoint reuses source_id plus ST_DWithin 100 logic without duplication.
+    Caller owns commit lifecycle; this helper commits once on success.
+    """
+    from sqlalchemy import text
+
     inserted = 0
     skipped_exists = 0
     skipped_nearby = 0
     updated = 0
-    try:
-        async with engine.connect() as conn:
-            for c in sorted(candidates, key=lambda x: x.source_id):
-                wkt = f"SRID=4326;POINT({c.lon} {c.lat})"
-                res = await conn.execute(
-                    text(
-                        "SELECT id, confidence FROM staging_pois "
-                        "WHERE source=:s AND source_id=:sid"
-                    ),
-                    {"s": c.source, "sid": c.source_id},
-                )
-                if res.fetchone() is not None:
-                    skipped_exists += 1
-                    continue
-                res2 = await conn.execute(
-                    text(
-                        "SELECT id, confidence FROM staging_pois "
-                        "WHERE category_slug=:cat AND status='pending' "
-                        "AND ST_DWithin(geom, ST_GeogFromText(:wkt), 100) "
-                        "LIMIT 1"
-                    ),
-                    {"cat": c.category_slug, "wkt": wkt},
-                )
-                near = res2.fetchone()
-                if near is not None:
-                    existing_conf = str(near[1] or "low")
-                    if CONF_RANK.get(existing_conf, 0) >= CONF_RANK.get(c.confidence, 0):
-                        skipped_nearby += 1
-                        continue
-                    await conn.execute(
-                        text(
-                            "UPDATE staging_pois SET name=:n, "
-                            "geom=ST_GeogFromText(:wkt), source=:s, "
-                            "source_id=:sid, source_version=:sv, "
-                            "confidence=:cf, metadata=CAST(:m AS jsonb), "
-                            "reason=:r WHERE id=:i"
-                        ),
-                        {
-                            "n": c.name,
-                            "wkt": wkt,
-                            "s": c.source,
-                            "sid": c.source_id,
-                            "sv": c.source_version,
-                            "cf": c.confidence,
-                            "m": json.dumps(c.metadata),
-                            "r": c.reason,
-                            "i": near[0],
-                        },
-                    )
-                    await conn.commit()
-                    updated += 1
-                    continue
-                await conn.execute(
-                    text(
-                        "INSERT INTO staging_pois (category_slug, name, geom, "
-                        "source, source_id, source_version, confidence, "
-                        "metadata, status, reason) VALUES (:cat, :n, "
-                        "ST_GeogFromText(:wkt), :s, :sid, :sv, :cf, "
-                        "CAST(:m AS jsonb), 'pending', :r)"
-                    ),
-                    {
-                        "cat": c.category_slug,
-                        "n": c.name,
-                        "wkt": wkt,
-                        "s": c.source,
-                        "sid": c.source_id,
-                        "sv": c.source_version,
-                        "cf": c.confidence,
-                        "m": json.dumps(c.metadata),
-                        "r": c.reason,
-                    },
-                )
-                await conn.commit()
-                inserted += 1
-    finally:
-        await engine.dispose()
+    for c in sorted(candidates, key=lambda x: x.source_id):
+        wkt = f"SRID=4326;POINT({c.lon} {c.lat})"
+        res = await session.execute(
+            text("SELECT id, confidence FROM staging_pois WHERE source=:s AND source_id=:sid"),
+            {"s": c.source, "sid": c.source_id},
+        )
+        if res.fetchone() is not None:
+            skipped_exists += 1
+            continue
+        res2 = await session.execute(
+            text(
+                "SELECT id, confidence FROM staging_pois "
+                "WHERE category_slug=:cat AND status='pending' "
+                "AND ST_DWithin(geom, ST_GeogFromText(:wkt), 100) "
+                "LIMIT 1"
+            ),
+            {"cat": c.category_slug, "wkt": wkt},
+        )
+        near = res2.fetchone()
+        if near is not None:
+            existing_conf = str(near[1] or "low")
+            if CONF_RANK.get(existing_conf, 0) >= CONF_RANK.get(c.confidence, 0):
+                skipped_nearby += 1
+                continue
+            await session.execute(
+                text(
+                    "UPDATE staging_pois SET name=:n, "
+                    "geom=ST_GeogFromText(:wkt), source=:s, "
+                    "source_id=:sid, source_version=:sv, "
+                    "confidence=:cf, metadata=CAST(:m AS jsonb), "
+                    "reason=:r WHERE id=:i"
+                ),
+                {
+                    "n": c.name,
+                    "wkt": wkt,
+                    "s": c.source,
+                    "sid": c.source_id,
+                    "sv": c.source_version,
+                    "cf": c.confidence,
+                    "m": json.dumps(c.metadata),
+                    "r": c.reason,
+                    "i": near[0],
+                },
+            )
+            updated += 1
+            continue
+        await session.execute(
+            text(
+                "INSERT INTO staging_pois (category_slug, name, geom, "
+                "source, source_id, source_version, confidence, "
+                "metadata, status, reason) VALUES (:cat, :n, "
+                "ST_GeogFromText(:wkt), :s, :sid, :sv, :cf, "
+                "CAST(:m AS jsonb), 'pending', :r)"
+            ),
+            {
+                "cat": c.category_slug,
+                "n": c.name,
+                "wkt": wkt,
+                "s": c.source,
+                "sid": c.source_id,
+                "sv": c.source_version,
+                "cf": c.confidence,
+                "m": json.dumps(c.metadata),
+                "r": c.reason,
+            },
+        )
+        inserted += 1
+    await session.commit()
     return {
         "inserted": inserted,
         "skipped_exists": skipped_exists,
@@ -357,6 +355,19 @@ async def apply_candidates(candidates: list[Candidate], database_url: str) -> di
         "updated": updated,
         "total": len(candidates),
     }
+
+
+async def apply_candidates(candidates: list[Candidate], database_url: str) -> dict:
+    """Write candidates to staging_pois, idempotent via source_id plus ST_DWithin."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    engine = create_async_engine(database_url, future=True)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with session_factory() as session:
+            return await apply_candidates_session(candidates, session)
+    finally:
+        await engine.dispose()
 
 
 def resolve_database_url(explicit: str | None) -> str:
@@ -374,9 +385,7 @@ def resolve_database_url(explicit: str | None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="su-tu ingestion staging diff per 6.2 6.3 6.4 14"
-    )
+    parser = argparse.ArgumentParser(description="su-tu ingestion staging diff per 6.2 6.3 6.4 14")
     parser.add_argument("--dry-run", action="store_true", help="print diff, no DB write")
     parser.add_argument("--apply", action="store_true", help="write diff to staging_pois")
     parser.add_argument("--limit", type=int, default=None, help="limit fixture records")
