@@ -72,13 +72,108 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   const base = getApiBase();
   // path should start with /
   const url = `${base}${path}`;
+  const auth = authHeader();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...authHeader(),
+    ...auth,
     ...((init?.headers as Record<string, string>) ?? {}),
   };
   const res = await fetch(url, { ...init, headers });
-  return res;
+  if (res.status !== 401) {
+    return res;
+  }
+  // Never refresh for auth endpoints (/auth/login, /auth/register,
+  // /auth/refresh, /auth/logout) - preserves login plus register error
+  // shapes and avoids loops on /auth/refresh itself.
+  if (path.startsWith("/auth/")) {
+    return res;
+  }
+  let refresh: string | null = null;
+  try {
+    refresh = localStorage.getItem("refresh_token");
+  } catch {
+    return res;
+  }
+  if (!refresh) {
+    return res;
+  }
+  // Silent refresh: one POST /auth/refresh with the stored refresh token.
+  let refreshRes: Response;
+  try {
+    refreshRes = await fetch(`${base}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh, refresh_token: refresh }),
+    });
+  } catch {
+    return res;
+  }
+  if (!refreshRes.ok) {
+    try {
+      localStorage.removeItem("access_token");
+    } catch {
+      // ignore clear failure
+    }
+    try {
+      localStorage.removeItem("refresh_token");
+    } catch {
+      // ignore clear failure
+    }
+    throw new Error("unauthorized");
+  }
+  let newAccess: string | undefined;
+  let newRefresh: string | undefined;
+  try {
+    const data = (await refreshRes.json()) as Record<string, unknown>;
+    newAccess = (data["access_token"] ?? data["access"]) as string | undefined;
+    newRefresh = (data["refresh_token"] ?? data["refresh"]) as string | undefined;
+  } catch {
+    try {
+      localStorage.removeItem("access_token");
+    } catch {
+      // ignore clear failure
+    }
+    try {
+      localStorage.removeItem("refresh_token");
+    } catch {
+      // ignore clear failure
+    }
+    throw new Error("unauthorized");
+  }
+  if (!newAccess || !newRefresh) {
+    try {
+      localStorage.removeItem("access_token");
+    } catch {
+      // ignore clear failure
+    }
+    try {
+      localStorage.removeItem("refresh_token");
+    } catch {
+      // ignore clear failure
+    }
+    throw new Error("unauthorized");
+  }
+  try {
+    localStorage.setItem("access_token", newAccess);
+  } catch {
+    // ignore persist failure - still retry with in-memory token
+  }
+  try {
+    localStorage.setItem("refresh_token", newRefresh);
+  } catch {
+    // ignore persist failure - still retry with in-memory token
+  }
+  // Retry the original request once with the new access token.
+  const retryHeaders: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${newAccess}`,
+    ...((init?.headers as Record<string, string>) ?? {}),
+  };
+  if (auth["Authorization"] && retryHeaders["Authorization"] === auth["Authorization"]) {
+    retryHeaders["Authorization"] = `Bearer ${newAccess}`;
+  }
+  const retryRes = await fetch(url, { ...init, headers: retryHeaders });
+  return retryRes;
 }
 
 export async function fetchCategories(): Promise<Category[]> {
