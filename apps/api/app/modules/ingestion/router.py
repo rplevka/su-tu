@@ -3,13 +3,14 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.errors import problem_response
+from app.core.logging import get_request_id_from_request
 from app.core.redis import redis_client
 from app.modules.auth.dependencies import require_admin
 from app.modules.auth.models import User
@@ -121,6 +122,7 @@ async def ingest_status(
 # ---------------------------------------------------------------------------
 @router.post("/ingest/run")
 async def run_ingest(
+    request: Request,
     session: AsyncSession = Depends(get_session),  # noqa: B008
     admin: User = Depends(require_admin),  # noqa: B008
     payload: IngestRunRequest | None = Body(default=None),  # noqa: B008
@@ -133,6 +135,7 @@ async def run_ingest(
     source_version, idempotent via source_id plus ST_DWithin 100.
     """
     effective = payload if payload is not None else IngestRunRequest()
+    request_id = get_request_id_from_request(request)
     try:
         result = await admin_service.run_ingest_pipeline(
             session,
@@ -144,11 +147,23 @@ async def run_ingest(
     except ValueError as e:
         return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
     except Exception as e:
-        logger.exception("ingest run failed")
+        try:
+            logger.exception(
+                "ingest run failed",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": 500,
+                },
+            )
+        except Exception:
+            logger.exception("ingest run failed")
         try:
             from app.core.alerts import send_telegram
 
-            await send_telegram(f"su-tu ingest run failed: {type(e).__name__}: {e}"[:4000])
+            suffix = f" request_id={request_id}" if request_id else ""
+            await send_telegram(f"su-tu ingest run failed: {type(e).__name__}: {e}{suffix}"[:4000])
         except Exception:
             pass
         return problem_response(500, "Internal Server Error", "Ingest run failed", "SERVER_ERROR")
@@ -166,6 +181,7 @@ async def run_ingest(
             "updated": result["updated"],
             "limit": effective.limit,
         },
+        request_id,
     )
     return JSONResponse(
         content={
@@ -187,9 +203,11 @@ async def run_ingest(
 async def patch_staging(
     staging_id: int,
     payload: StagingPatchRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),  # noqa: B008
     admin: User = Depends(require_admin),  # noqa: B008
 ) -> Any:
+    request_id = get_request_id_from_request(request)
     row = await admin_service.get_staging_by_id(session, staging_id)
     if row is None:
         return problem_response(404, "Not Found", f"Staging {staging_id} not found", "NOT_FOUND")
@@ -212,7 +230,11 @@ async def patch_staging(
         await session.refresh(row)
         after = {"status": row.status, "reason": row.reason}
         admin_service.log_admin_action(
-            admin.id, "staging.reject", f"staging:{staging_id}", {"before": before, "after": after}
+            admin.id,
+            "staging.reject",
+            f"staging:{staging_id}",
+            {"before": before, "after": after},
+            request_id,
         )
         return JSONResponse(content={"staging": admin_service.staging_to_dict(row)})
 
@@ -253,7 +275,11 @@ async def patch_staging(
         new_shape = _to_shape(updated.geom)
         after = {"lon": new_shape.x, "lat": new_shape.y, "metadata": updated.metadata_}
         admin_service.log_admin_action(
-            admin_id, "staging.move", f"staging:{staging_id}", {"before": before, "after": after}
+            admin_id,
+            "staging.move",
+            f"staging:{staging_id}",
+            {"before": before, "after": after},
+            request_id,
         )
         return JSONResponse(content={"staging": admin_service.staging_to_dict(updated)})
 
@@ -343,6 +369,7 @@ async def patch_staging(
             "lon": target_lon,
             "lat": target_lat,
         },
+        request_id,
     )
     poi = await admin_service.get_poi_by_id(session, new_poi_id)
     assert poi is not None
@@ -363,9 +390,11 @@ async def patch_staging(
 async def patch_poi(
     poi_id: int,
     payload: PoiAdminPatchRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),  # noqa: B008
     admin: User = Depends(require_admin),  # noqa: B008
 ) -> Any:
+    request_id = get_request_id_from_request(request)
     poi = await admin_service.get_poi_by_id(session, poi_id)
     if poi is None:
         return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")
@@ -437,7 +466,7 @@ async def patch_poi(
         "metadata": poi.metadata_,
     }
     admin_service.log_admin_action(
-        admin_id, "pois.patch", f"poi:{poi_id}", {"before": before, "after": after}
+        admin_id, "pois.patch", f"poi:{poi_id}", {"before": before, "after": after}, request_id
     )
     cat_slug = await admin_service.get_category_slug_by_id(session, poi.category_id)
     return JSONResponse(content={"poi": admin_service.poi_to_dict(poi, cat_slug)})
@@ -450,9 +479,11 @@ async def patch_poi(
 async def patch_category(
     slug: str,
     payload: CategoryAdminPatchRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),  # noqa: B008
     admin: User = Depends(require_admin),  # noqa: B008
 ) -> Any:
+    request_id = get_request_id_from_request(request)
     cat = await admin_service.get_category_by_slug(session, slug)
     if cat is None:
         return problem_response(404, "Not Found", f"Category '{slug}' not found", "NOT_FOUND")
@@ -468,7 +499,11 @@ async def patch_category(
     await session.refresh(cat)
     await _invalidate_poi_cache()
     admin_service.log_admin_action(
-        admin.id, "categories.patch", f"category:{slug}", {"before": before, "after": merged}
+        admin.id,
+        "categories.patch",
+        f"category:{slug}",
+        {"before": before, "after": merged},
+        request_id,
     )
     return JSONResponse(
         content={

@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    # logging v1 (§16) - optional, default info. Choice is documented here
+    # so .env.example needs no change. Accepted: debug, info, warning, error.
+    log_level: str = "info"
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

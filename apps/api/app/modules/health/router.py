@@ -25,8 +25,17 @@ async def _check_db(session: AsyncSession) -> None:
 
 
 @router.get("/health")
-async def health(session: AsyncSession = Depends(get_session)):  # noqa: B008
+async def health(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
     """Liveness plus DB check, 503 with alert when DB is down (§16)."""
+    try:
+        from app.core.logging import get_request_id_from_request
+
+        request_id = get_request_id_from_request(request)
+    except Exception:
+        request_id = None
     try:
         await _check_db(session)
         return {"status": "ok", "service": "su-tu-api", "version": "0.1.0", "db": "up"}
@@ -34,18 +43,39 @@ async def health(session: AsyncSession = Depends(get_session)):  # noqa: B008
         try:
             from app.core.alerts import send_telegram
 
-            await send_telegram(f"su-tu API DB down on GET /health: {type(exc).__name__}")
+            suffix = f" request_id={request_id}" if request_id else ""
+            await send_telegram(f"su-tu API DB down on GET /health: {type(exc).__name__}{suffix}")
         except Exception:
             pass
-        logger.warning("health DB down: %s", type(exc).__name__)
+        try:
+            logger.warning(
+                "health DB down",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": 503,
+                },
+            )
+        except Exception:
+            logger.warning("health DB down: %s", type(exc).__name__)
         return problem_response(
             503, "Service Unavailable", "Database unavailable", "DB_UNAVAILABLE"
         )
 
 
 @router.get("/health/db", tags=["health"])
-async def health_db(session: AsyncSession = Depends(get_session)):  # noqa: B008
+async def health_db(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+):
     """DB plus PostGIS check with fail-open alert (§16)."""
+    try:
+        from app.core.logging import get_request_id_from_request
+
+        request_id = get_request_id_from_request(request)
+    except Exception:
+        request_id = None
     try:
         await _check_db(session)
         try:
@@ -57,10 +87,23 @@ async def health_db(session: AsyncSession = Depends(get_session)):  # noqa: B008
         try:
             from app.core.alerts import send_telegram
 
-            await send_telegram(f"su-tu API DB down on GET /health/db: {type(exc).__name__}")
+            suffix = f" request_id={request_id}" if request_id else ""
+            msg = f"su-tu API DB down on GET /health/db: {type(exc).__name__}{suffix}"
+            await send_telegram(msg)
         except Exception:
             pass
-        logger.warning("health/db DB down: %s", type(exc).__name__)
+        try:
+            logger.warning(
+                "health/db DB down",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": 503,
+                },
+            )
+        except Exception:
+            logger.warning("health/db DB down: %s", type(exc).__name__)
         return problem_response(
             503, "Service Unavailable", "Database unavailable", "DB_UNAVAILABLE"
         )
@@ -76,7 +119,22 @@ async def metrics(request: Request, session: AsyncSession = Depends(get_session)
     route/method/status (cheap in-memory counts in app.state), plus
     staging_pois_total by status/confidence via single GROUP BY and
     visits_total. When DB is down, returns uptime metrics with a comment.
+    Request ID is taken from request.state for log correlation (§16).
     """
+    try:
+        from app.core.logging import get_request_id_from_request
+
+        request_id = get_request_id_from_request(request)
+    except Exception:
+        request_id = None
+    try:
+        method_name = request.method
+    except Exception:
+        method_name = None
+    try:
+        path_name = request.url.path
+    except Exception:
+        path_name = None
     start = getattr(request.app.state, "start_time", None)
     if not isinstance(start, (int, float)):
         start = time.time()
@@ -128,7 +186,18 @@ async def metrics(request: Request, session: AsyncSession = Depends(get_session)
         lines.append("# TYPE visits_total counter")
         lines.append(f"visits_total {visits_total}")
     except Exception as exc:
-        logger.warning("metrics DB unavailable: %s", type(exc).__name__)
+        try:
+            logger.warning(
+                "metrics DB unavailable",
+                extra={
+                    "request_id": request_id,
+                    "method": method_name,
+                    "path": path_name,
+                    "status": 200,
+                },
+            )
+        except Exception:
+            logger.warning("metrics DB unavailable: %s", type(exc).__name__)
         lines.append("# DB unavailable, staging and visits omitted")
         try:
             await session.rollback()

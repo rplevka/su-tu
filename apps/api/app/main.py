@@ -1,6 +1,8 @@
 """FastAPI app factory - lean monolith (§7, §16 observability)."""
 
+import logging
 import time
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,6 +15,7 @@ from app.core.errors import (
     unhandled_exception_handler,
     validation_exception_handler,
 )
+from app.core.logging import request_id_var, resolve_request_id, setup_logging
 from app.modules.auth.dependencies import _Unauthorized, unauthorized_handler
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
@@ -41,21 +44,93 @@ app.add_exception_handler(Exception, unhandled_exception_handler)  # type: ignor
 app.state.start_time = time.time()
 app.state.request_counts: dict[tuple[str, str, str], int] = {}
 
+# Structured JSON logging v1 (§16): stdlib only, no PII. LOG_LEVEL optional, default info.
+setup_logging()
+request_logger = logging.getLogger("su-tu.api")
+
 
 @app.middleware("http")
-async def _count_requests(request: Request, call_next):
+async def _request_id(request: Request, call_next):
+    """Request ID plus JSON log plus metrics count (§16, fail-open).
+
+    Generates uuid4 per request, respects incoming X-Request-ID when it is
+    a valid UUID or 32 chars, else generates. Stores on request.state,
+    echoes X-Request-ID on all responses, logs {request_id, method, path,
+    status} with no PII. Never breaks the request on logging failure.
+    """
+    try:
+        rid = resolve_request_id(request.headers.get("X-Request-ID"))
+    except Exception:
+        rid = str(uuid.uuid4())
+    try:
+        request.state.request_id = rid
+    except Exception:
+        pass
+    token = None
+    try:
+        token = request_id_var.set(rid)
+    except Exception:
+        token = None
     response = None
     try:
         response = await call_next(request)
         return response
+    except Exception:
+        # Fail-open: handlers should have converted to response, but if
+        # something escapes, return minimal 500 with request_id.
+        try:
+            from fastapi.responses import JSONResponse
+
+            response = JSONResponse(
+                status_code=500,
+                content={
+                    "type": "https://su-tu.cz/errors/server_error",
+                    "title": "Internal Server Error",
+                    "detail": "Unexpected error",
+                    "code": "SERVER_ERROR",
+                    "request_id": rid,
+                },
+                media_type="application/problem+json",
+            )
+            return response
+        except Exception:
+            raise
     finally:
         try:
-            status = str(response.status_code) if response is not None else "500"
-            route_obj = request.scope.get("route")
-            route = getattr(route_obj, "path", None) or request.url.path
-            key = (str(route), request.method, status)
-            counts = request.app.state.request_counts
-            counts[key] = counts.get(key, 0) + 1
+            if response is not None:
+                try:
+                    response.headers["X-Request-ID"] = rid
+                except Exception:
+                    pass
+                try:
+                    status = str(response.status_code)
+                    route_obj = request.scope.get("route")
+                    route = getattr(route_obj, "path", None) or request.url.path
+                    key = (str(route), request.method, status)
+                    counts = request.app.state.request_counts
+                    counts[key] = counts.get(key, 0) + 1
+                except Exception:
+                    pass
+                try:
+                    safe_status = response.status_code
+                    if not isinstance(safe_status, int):
+                        safe_status = 500
+                    request_logger.info(
+                        "request",
+                        extra={
+                            "request_id": rid,
+                            "method": request.method,
+                            "path": request.url.path,
+                            "status": safe_status,
+                        },
+                    )
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        try:
+            if token is not None:
+                request_id_var.reset(token)
         except Exception:
             pass
 
