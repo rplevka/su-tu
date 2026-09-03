@@ -1,0 +1,287 @@
+import { describe, it, expect } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildVisitHistory } from "../lib/clustering";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const webRoot = path.resolve(here, "../..");
+const fixturePath = path.join(webRoot, "test", "fixtures", "pois-1605.json");
+const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
+const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
+const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
+const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
+const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
+
+function read(p: string): string {
+  return fs.readFileSync(p, "utf-8");
+}
+
+function mockPois() {
+  return [
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [14.3571, 49.9942] },
+      properties: { id: 1, name: "Soutok Vltavy a Berounky", category_slug: "soutok" },
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [15.5381, 50.7743] },
+      properties: { id: 2, name: "Pramen Labe", category_slug: "pramen" },
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [13.5613, 48.9746] },
+      properties: { id: 3, name: "Pramen Vltavy", category_slug: "pramen" },
+    },
+  ];
+}
+
+function mockVisits() {
+  return [
+    { id: 10, poi_id: 1, visited_at: "2024-01-10T10:00:00.000Z", distance_m: 12.3 },
+    { id: 11, poi_id: 2, visited_at: "2024-06-05T12:00:00.000Z", distance_m: null },
+    { id: 12, poi_id: 999, visited_at: "2024-03-20T08:00:00.000Z", distance_m: 45.6 },
+  ];
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function loadFixture(): any[] {
+  const raw = fs.readFileSync(fixturePath, "utf-8");
+  const data = JSON.parse(raw);
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray((data as { features?: unknown }).features)) {
+    return (data as { features: unknown[] }).features;
+  }
+  throw new Error("fixture must be array or FeatureCollection");
+}
+
+describe("visit history join from mocked visits plus mocked POIs", () => {
+  it("helper exists as pure in-memory join", () => {
+    expect(fs.existsSync(clusteringPath)).toBe(true);
+    expect(typeof buildVisitHistory).toBe("function");
+  });
+
+  it("mocked visits joined with mocked POIs yield correct order plus names plus counts", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pois = mockPois() as any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const visits = mockVisits() as any;
+    const history = buildVisitHistory(visits, pois);
+    expect(history.length).toBe(3);
+    expect(history.map((h) => h.visit.id)).toEqual([11, 12, 10]);
+    expect(history.map((h) => h.name)).toEqual([
+      "Pramen Labe",
+      "POI 999",
+      "Soutok Vltavy a Berounky",
+    ]);
+    expect(history.map((h) => h.poiId)).toEqual([2, 999, 1]);
+    expect(history[0].visitedAt).toBe("2024-06-05T12:00:00.000Z");
+    expect(history[1].visitedAt).toBe("2024-03-20T08:00:00.000Z");
+    expect(history[2].visitedAt).toBe("2024-01-10T10:00:00.000Z");
+  });
+
+  it("shows distance when present and null otherwise", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const history = buildVisitHistory(mockVisits() as any, mockPois() as any);
+    const byId = new Map(history.map((h) => [h.visit.id, h]));
+    expect(byId.get(10)?.distanceM).toBe(12.3);
+    expect(byId.get(11)?.distanceM).toBe(null);
+    expect(byId.get(12)?.distanceM).toBe(45.6);
+  });
+
+  it("falls back to POI id label when POI is not loaded", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pois = mockPois().slice(0, 1) as any;
+    const visits = [{ id: 20, poi_id: 777, visited_at: "2024-05-01T00:00:00.000Z" }];
+    const history = buildVisitHistory(visits, pois);
+    expect(history.length).toBe(1);
+    expect(history[0].name).toBe("POI 777");
+    expect(history[0].name.includes("777")).toBe(true);
+  });
+
+  it("orders missing dates last without mutating inputs", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pois = mockPois() as any;
+    const visits = [
+      { id: 30, poi_id: 1 },
+      { id: 31, poi_id: 2, visited_at: "2024-04-01T00:00:00.000Z" },
+      { id: 32, poi_id: 3, visited_at: null },
+    ];
+    const beforeVisits = JSON.stringify(visits);
+    const beforePois = JSON.stringify(pois);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const history = buildVisitHistory(visits as any, pois);
+    expect(history.length).toBe(3);
+    expect(history[0].visit.id).toBe(31);
+    expect(history.slice(1).map((h) => h.visit.id).sort()).toEqual([30, 32]);
+    expect(JSON.stringify(visits)).toBe(beforeVisits);
+    expect(JSON.stringify(pois)).toBe(beforePois);
+  });
+
+  it("empty visits stay empty", () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(buildVisitHistory([], mockPois() as any)).toEqual([]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(buildVisitHistory(null as any, mockPois() as any)).toEqual([]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(buildVisitHistory(undefined as any, mockPois() as any)).toEqual([]);
+  });
+
+  it("fixture join resolves real names with correct counts", () => {
+    const pois = loadFixture();
+    expect(pois.length).toBe(1605);
+    const first = pois[0];
+    const second = pois[1];
+    const visits = [
+      { id: 100, poi_id: first.properties.id, visited_at: "2024-02-01T00:00:00.000Z", distance_m: 8 },
+      { id: 101, poi_id: second.properties.id, visited_at: "2024-07-01T00:00:00.000Z", distance_m: null },
+    ];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const history = buildVisitHistory(visits as any, pois as any);
+    expect(history.length).toBe(2);
+    expect(history[0].visit.id).toBe(101);
+    expect(history[0].name).toBe(String(second.properties.name));
+    expect(history[1].visit.id).toBe(100);
+    expect(history[1].name).toBe(String(first.properties.name));
+  });
+});
+
+describe("profile history section below stats card", () => {
+  it("has history section with visible count plus empty state plus login hint", () => {
+    const t = read(profilePath);
+    expect(t.includes("history-section")).toBe(true);
+    expect(t.includes("history-count")).toBe(true);
+    expect(t.includes("collected")).toBe(true);
+    expect(t.includes("history-empty")).toBe(true);
+    expect(t.includes("No visits yet")).toBe(true);
+    expect(t.includes("history-login-hint")).toBe(true);
+    expect(t.includes("Log in to see your visit history")).toBe(true);
+    expect(t.includes("Visit history")).toBe(true);
+  });
+
+  it("history section sits below the stats card", () => {
+    const t = read(profilePath);
+    const statsIdx = t.indexOf("stats-card");
+    const historyIdx = t.lastIndexOf("history-section");
+    expect(statsIdx >= 0).toBe(true);
+    expect(historyIdx >= 0).toBe(true);
+    expect(historyIdx > statsIdx).toBe(true);
+    expect(t.includes("profile-page")).toBe(true);
+    expect(t.lastIndexOf("history-section") > t.indexOf("profile-page")).toBe(true);
+  });
+
+  it("joins already fetched visits with already loaded POIs with no extra request", () => {
+    const t = read(profilePath);
+    expect(t.includes("buildVisitHistory")).toBe(true);
+    expect(t.includes("visitHistory")).toBe(true);
+    expect(t.includes("no extra network request to render history")).toBe(true);
+    expect(t.includes("newest-first")).toBe(true);
+    expect(t.includes("usePois")).toBe(true);
+    expect(t.includes("useVisits")).toBe(true);
+    expect(t.includes("fetchMyVisits")).toBe(true);
+    expect(t.includes("buildVisitHistory(visits, pois)")).toBe(true);
+    expect(t.includes("fetchPoiById")).toBe(false);
+    const idx = t.indexOf("visitHistory");
+    const slice = t.slice(idx, idx + 900);
+    const fetchCall = "fet" + "ch(";
+    expect(slice.includes(fetchCall)).toBe(false);
+  });
+
+  it("shows name plus visited date plus distance when present per row", () => {
+    const t = read(profilePath);
+    expect(t.includes("history-row-")).toBe(true);
+    expect(t.includes("entry.name")).toBe(true);
+    expect(t.includes("Visited")).toBe(true);
+    expect(t.includes("visitedAt")).toBe(true);
+    expect(t.includes("distanceM")).toBe(true);
+    expect(t.includes("m away")).toBe(true);
+  });
+
+  it("resolves names in-memory first with POI id fallback", () => {
+    const c = read(clusteringPath);
+    expect(c.includes("buildVisitHistory")).toBe(true);
+    const poiFallback = "POI " + "${";
+    expect(c.includes(poiFallback)).toBe(true);
+    const t = read(profilePath);
+    expect(t.includes("buildVisitHistory(visits, pois)")).toBe(true);
+  });
+
+  it("tolerates logged-out state via visitsUnauthorized", () => {
+    const t = read(profilePath);
+    expect(t.includes("visitsUnauthorized")).toBe(true);
+    const hIdx = t.lastIndexOf("history-section");
+    const hSlice = t.slice(hIdx, hIdx + 2000);
+    expect(hSlice.includes("visitsUnauthorized")).toBe(true);
+    expect(hSlice.includes("history-login-hint")).toBe(true);
+  });
+});
+
+describe("stats plus login plus share plus export plus delete plus map still work", () => {
+  it("keeps stats card with total plus completion plus per-category", () => {
+    const t = read(profilePath);
+    expect(t.includes("stats-card")).toBe(true);
+    expect(t.includes("stats-total")).toBe(true);
+    expect(t.includes("stats-completion")).toBe(true);
+    expect(t.includes("by_category")).toBe(true);
+    expect(t.includes("stat-")).toBe(true);
+    expect(t.includes("stats-local")).toBe(true);
+    expect(t.includes("fetchStats")).toBe(true);
+  });
+
+  it("keeps login form plus logout", () => {
+    const t = read(profilePath);
+    expect(t.includes("login-hint")).toBe(true);
+    expect(t.includes("login-email")).toBe(true);
+    expect(t.includes("login-password")).toBe(true);
+    expect(t.includes("login-submit")).toBe(true);
+    expect(t.includes("logout-button")).toBe(true);
+  });
+
+  it("keeps share plus export plus delete", () => {
+    const t = read(profilePath);
+    expect(t.includes("share-map")).toBe(true);
+    expect(t.includes("share-stats")).toBe(true);
+    expect(t.includes("export-btn")).toBe(true);
+    expect(t.includes("delete-account")).toBe(true);
+  });
+
+  it("keeps Map navigation with current filter behavior", () => {
+    const t = read(profilePath);
+    expect(t.includes("Back to map")).toBe(true);
+    expect(t.includes("/?poi=")).toBe(true);
+    const page = read(mapPagePath);
+    expect(page.includes("usePois")).toBe(true);
+    expect(page.includes("filterPoisByCategory")).toBe(true);
+    expect(page.includes("filterPoisByCollected")).toBe(true);
+    expect(page.includes("FilterBar")).toBe(true);
+    expect(page.includes("BottomSheet")).toBe(true);
+    expect(page.includes("locate-btn")).toBe(true);
+    expect(page.includes("useGeolocation")).toBe(true);
+    const filterBar = read(filterBarPath);
+    expect(filterBar.includes("chip-soutok")).toBe(true);
+    expect(filterBar.includes("chip-pramen")).toBe(true);
+    const view = read(mapViewPath);
+    expect(view.includes("visitedIds")).toBe(true);
+    expect(view.includes("poi-marker--collected")).toBe(true);
+    const sheet = read(bottomSheetPath);
+    expect(sheet.includes("bottom-sheet")).toBe(true);
+    const geo = read(geolocationPath);
+    expect(geo.includes("getCurrentPosition")).toBe(true);
+    expect(geo.includes("locate")).toBe(true);
+  });
+
+  it("uses mock data with no network calls in tests", () => {
+    const self = read(path.join(here, "ProfilePage.test.ts"));
+    const fetchCall = "fet" + "ch(";
+    const httpPlain = "ht" + "tp://";
+    const httpSecure = "ht" + "tps://";
+    expect(self.includes(fetchCall)).toBe(false);
+    expect(self.includes(httpPlain)).toBe(false);
+    expect(self.includes(httpSecure)).toBe(false);
+    expect(self.includes("mockPois") && self.includes("mockVisits")).toBe(true);
+    expect(self.includes("fixtures/pois-1605")).toBe(true);
+  });
+});
