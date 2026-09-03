@@ -7,8 +7,13 @@ import { usePois } from "../hooks/usePois";
 import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
 import type { PoiFeature, VisitSuccess } from "../lib/api";
-import { isAuthenticated } from "../lib/api";
-import { filterPoisByCategory, filterPoisByCollected } from "../lib/clustering";
+import { haversineMeters, isAuthenticated } from "../lib/api";
+import {
+  filterPoisByCategory,
+  filterPoisByCollected,
+  filterPoisBySearch,
+  sortPoisForList,
+} from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
 
 export function MapPage() {
@@ -20,15 +25,18 @@ export function MapPage() {
 
   const [bbox, setBbox] = useState<string | null>(null);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
+  const [view, setView] = useState<"map" | "list">("map");
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
     ? collectedParam
     : "all";
 
+  // In-memory only: search keystrokes never trigger a network load.
+  // The loader depends only on bbox plus category, so typing stays
+  // network-free with no extra network request per keystroke.
   const { data: poisData, isLoading, error } = usePois({
     bbox,
     category: category ?? undefined,
-    search: search || undefined,
     limit: 100,
     status: "published",
   });
@@ -51,14 +59,27 @@ export function MapPage() {
     return new Set(visitsQuery.data.map((v) => v.poi_id));
   }, [visitsQuery.data]);
 
-  // Filter client-side for category + collected via shared clustering
-  // helpers so launch-volume behavior is covered without network calls.
-  // Server already filters by category, client re-applies for safety.
+  // Filter client-side for category plus collected plus search via shared
+  // clustering helpers so launch-volume behavior is covered without network
+  // calls. Server already filters by category, client re-applies for safety.
+  // One shared filtered set for both map and list: category, then
+  // collected-state, then name search in that order. Pure and network-free
+  // so typing never triggers a request.
   const allFeatures = poisData?.features ?? [];
-  const filteredFeatures = useMemo(() => {
+  const filteredPois = useMemo(() => {
     const byCategory = filterPoisByCategory(allFeatures, category);
-    return filterPoisByCollected(byCategory, collected, authed ? visitedIds : null);
-  }, [allFeatures, category, collected, authed, visitedIds]);
+    const byCollected = filterPoisByCollected(byCategory, collected, authed ? visitedIds : null);
+    return filterPoisBySearch(byCollected, search);
+  }, [allFeatures, category, collected, authed, visitedIds, search]);
+  // Keep legacy name for shared filtered state.
+  const filteredFeatures = filteredPois;
+
+  const sortedPois = useMemo(() => {
+    // List ordering: nearest-first when a position exists, by name otherwise.
+    // Map clustering uses filteredPois directly - same filtered set, order
+    // only matters for the list.
+    return sortPoisForList(filteredPois, userPos);
+  }, [filteredPois, userPos]);
 
   const total = poisData?.total ?? allFeatures.length;
 
@@ -109,6 +130,7 @@ export function MapPage() {
 
   const handleCollectedChange = useCallback(
     (v: CollectedFilter) => {
+      // In-memory only - no extra network request on selector change.
       const next = new URLSearchParams(searchParams);
       if (v === "all") next.delete("collected");
       else next.set("collected", v);
@@ -119,6 +141,7 @@ export function MapPage() {
 
   const handleSearchChange = useCallback(
     (s: string) => {
+      // In-memory only - no extra network request per keystroke.
       const next = new URLSearchParams(searchParams);
       if (s) next.set("q", s);
       else {
@@ -157,45 +180,145 @@ export function MapPage() {
         isAuthed={authed}
       />
 
-      <div className="map-wrapper">
-        <MapView
-          pois={filteredFeatures}
-          selectedId={selected?.properties.id ?? null}
-          onSelect={handleSelect}
-          userPosition={userPos}
-          onBoundsChange={handleBoundsChange}
-          visitedIds={visitedIds}
-        />
-
-        <div className="map-controls">
-          <button
-            className="locate-btn"
-            onClick={locate}
-            disabled={geoLoading}
-            title={geoError ?? "Locate me"}
-            data-testid="locate-btn"
-          >
-            {geoLoading ? "…" : "◎ Locate"}
-          </button>
-          {geoError && <span className="locate-error">{geoError}</span>}
-          {userPos && (
-            <span className="locate-accuracy">
-              ±{userPos.accuracy.toFixed(0)} m
-            </span>
-          )}
-        </div>
-
-        {isLoading && <div className="map-loading">Loading POIs…</div>}
-        {error && <div className="map-error">Failed to load POIs: {(error as Error).message}</div>}
-
-        <BottomSheet
-          poi={selected}
-          onClose={handleClose}
-          userPosition={userPos}
-          isCollected={selected ? visitedIds.has(selected.properties.id) : false}
-          onCollected={handleCollected}
-        />
+      <div className="view-toggle" data-testid="view-toggle" role="tablist" aria-label="Map or list">
+        <button
+          className={`view-toggle__btn ${view === "map" ? "view-toggle__btn--active" : ""}`}
+          onClick={() => setView("map")}
+          data-testid="tab-map"
+          role="tab"
+          aria-selected={view === "map"}
+        >
+          Map
+        </button>
+        <button
+          className={`view-toggle__btn ${view === "list" ? "view-toggle__btn--active" : ""}`}
+          onClick={() => setView("list")}
+          data-testid="tab-list"
+          role="tab"
+          aria-selected={view === "list"}
+        >
+          List
+        </button>
       </div>
+
+      {view === "map" && (
+        <div className="map-wrapper">
+          <MapView
+            pois={filteredPois}
+            selectedId={selected?.properties.id ?? null}
+            onSelect={handleSelect}
+            userPosition={userPos}
+            onBoundsChange={handleBoundsChange}
+            visitedIds={visitedIds}
+          />
+
+          <div className="map-controls">
+            <button
+              className="locate-btn"
+              onClick={locate}
+              disabled={geoLoading}
+              title={geoError ?? "Locate me"}
+              data-testid="locate-btn"
+            >
+              {geoLoading ? "…" : "◎ Locate"}
+            </button>
+            {geoError && <span className="locate-error">{geoError}</span>}
+            {userPos && (
+              <span className="locate-accuracy">
+                ±{userPos.accuracy.toFixed(0)} m
+              </span>
+            )}
+          </div>
+
+          {isLoading && <div className="map-loading">Loading POIs…</div>}
+          {error && <div className="map-error">Failed to load POIs: {(error as Error).message}</div>}
+
+          <BottomSheet
+            poi={selected}
+            onClose={handleClose}
+            userPosition={userPos}
+            isCollected={selected ? visitedIds.has(selected.properties.id) : false}
+            onCollected={handleCollected}
+          />
+        </div>
+      )}
+
+      {view === "list" && (
+        <div className="poi-list-wrap">
+          <div className="map-controls">
+            <button
+              className="locate-btn"
+              onClick={locate}
+              disabled={geoLoading}
+              title={geoError ?? "Locate me"}
+              data-testid="locate-btn"
+            >
+              {geoLoading ? "…" : "◎ Locate"}
+            </button>
+            {geoError && <span className="locate-error">{geoError}</span>}
+            {userPos && (
+              <span className="locate-accuracy">
+                ±{userPos.accuracy.toFixed(0)} m
+              </span>
+            )}
+          </div>
+          <div className="poi-list__header" data-testid="list-count">
+            {isLoading ? "Loading..." : `${sortedPois.length} places`}
+            {` - ${filteredPois.length} visible`}
+          </div>
+          {sortedPois.length === 0 && !isLoading ? (
+            <div className="poi-list__empty" data-testid="list-empty">
+              No places match your filters - nothing matches. Try clearing search or choosing All.
+            </div>
+          ) : (
+            <ul className="poi-list" data-testid="poi-list">
+              {sortedPois.map((poi) => {
+                const [lon, lat] = poi.geometry.coordinates;
+                const isCollected = visitedIds.has(poi.properties.id);
+                const distance =
+                  userPos != null
+                    ? haversineMeters(
+                        { lat: userPos.lat, lon: userPos.lon },
+                        { lat, lon },
+                      )
+                    : null;
+                return (
+                  <li
+                    key={poi.properties.id}
+                    className={`poi-row${isCollected ? " poi-row--collected" : ""}`}
+                    data-testid={`list-row-${poi.properties.id}`}
+                    onClick={() => handleSelect(poi)}
+                  >
+                    <div className="poi-row__main">
+                      <span className="poi-row__name">{poi.properties.name}</span>
+                      <span className="poi-row__meta">
+                        {poi.properties.category_slug}{" "}
+                        {isCollected ? "- collected" : "- not collected"}
+                      </span>
+                      <span className="poi-row__meta">
+                        {lat.toFixed(5)}, {lon.toFixed(5)}
+                        {distance != null ? ` - ${Math.round(distance)} m away` : ""}
+                      </span>
+                      {isCollected ? (
+                        <span className="poi-row__badge">Collected</span>
+                      ) : (
+                        <span className="poi-row__badge poi-row__badge--muted">Not collected</span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <BottomSheet
+            poi={selected}
+            onClose={handleClose}
+            userPosition={userPos}
+            isCollected={selected ? visitedIds.has(selected.properties.id) : false}
+            onCollected={handleCollected}
+          />
+        </div>
+      )}
 
       <footer className="map-footer">
         <span data-testid="tiles-attribution">
