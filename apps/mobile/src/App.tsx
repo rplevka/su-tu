@@ -18,9 +18,9 @@ import { haversineMeters } from "@su-tu/shared";
 import MapScreen from "./screens/MapScreen";
 import { useLocation } from "./hooks/useLocation";
 import {
+  fetchAllPois,
   fetchCategories,
   fetchMyVisits,
-  fetchPois,
   fetchStats,
   isBboxUsable,
   login,
@@ -74,13 +74,17 @@ export default function App() {
       setLoading(true);
       setError(null);
       try {
+        // Keep the viewport bbox request when usable (<=2deg per 13.3) and
+        // fall back to global loading otherwise, then page through
+        // limit/offset/total until the full published dataset is in memory.
         const effectiveBbox = bbox && isBboxUsable(bbox) ? bbox : undefined;
-        const data = await fetchPois({
+        const data = await fetchAllPois({
           bbox: effectiveBbox,
           category: activeCategory ?? undefined,
           status: "published",
           limit: 100,
           offset: 0,
+          pageSize: 100,
         });
         if (!cancelled) {
           setPois(data.features ?? []);
