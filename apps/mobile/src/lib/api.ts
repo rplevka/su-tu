@@ -136,6 +136,57 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return res;
 }
 
+/** POST /auth/login - email login per S12. Stores token pair in SecureStore. */
+export async function login(email: string, password: string): Promise<void> {
+  const res = await apiFetch("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`POST /auth/login failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as Record<string, unknown>;
+  const access = (data["access_token"] ?? data["access"]) as string | undefined;
+  const refresh = (data["refresh_token"] ?? data["refresh"]) as string | undefined;
+  if (!access || !refresh) {
+    throw new Error("POST /auth/login failed: missing tokens in response");
+  }
+  await SecureStore.setItemAsync("access_token", access);
+  await SecureStore.setItemAsync("refresh_token", refresh);
+}
+
+/** POST /auth/logout - revokes refresh token then clears SecureStore pair. */
+export async function logout(): Promise<void> {
+  let refresh: string | null = null;
+  try {
+    refresh = await SecureStore.getItemAsync("refresh_token");
+  } catch {
+    refresh = null;
+  }
+  try {
+    if (refresh) {
+      await apiFetch("/auth/logout", {
+        method: "POST",
+        body: JSON.stringify({ refresh, refresh_token: refresh }),
+      });
+    }
+  } catch {
+    // ignore request failure - still clear local tokens below
+  } finally {
+    try {
+      await SecureStore.deleteItemAsync("access_token");
+    } catch {
+      // ignore clear failure
+    }
+    try {
+      await SecureStore.deleteItemAsync("refresh_token");
+    } catch {
+      // ignore clear failure
+    }
+  }
+}
+
 export async function fetchCategories(): Promise<Category[]> {
   const res = await apiFetch("/categories");
   if (!res.ok) {
