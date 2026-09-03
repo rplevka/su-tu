@@ -384,7 +384,6 @@ export function MapView({
         el.style.cursor = "pointer";
         el.style.fontSize = "14px";
         el.style.color = "white";
-        el.style.position = "relative";
         el.title = poi?.properties.name ?? props.name;
         if (isCollected) {
           el.setAttribute("aria-label", `${poi?.properties.name ?? props.name} - collected`);
