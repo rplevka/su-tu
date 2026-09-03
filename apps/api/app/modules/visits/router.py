@@ -26,7 +26,17 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Rate limit helper — §8.5 per user + IP via Redis sliding window, fail-open
 # ---------------------------------------------------------------------------
-async def _is_rate_limited(user_id: int, ip: str) -> bool:
+RATE_LIMIT_WINDOW_S = 60
+RATE_LIMIT_USER_PER_MIN = 30
+RATE_LIMIT_IP_PER_MIN = 60
+
+
+async def _check_rate_limit(user_id: int, ip: str) -> tuple[bool, int]:
+    """Sliding window check per §8.5, fail-open on Redis errors.
+
+    Returns (limited, retry_after_seconds). Retry-after is TTL based
+    with fallback to window size, 0 when not limited.
+    """
     try:
         # short timeout already in redis_client; pipeline for atomic
         pipe = redis_client.pipeline()
@@ -34,21 +44,33 @@ async def _is_rate_limited(user_id: int, ip: str) -> bool:
         k_ip = f"rl:visits:ip:{ip}"
         # INCR + EXPIRE trick — count per 60s window
         pipe.incr(k_user)
-        pipe.expire(k_user, 60)
+        pipe.expire(k_user, RATE_LIMIT_WINDOW_S)
         pipe.incr(k_ip)
-        pipe.expire(k_ip, 60)
+        pipe.expire(k_ip, RATE_LIMIT_WINDOW_S)
         res = await pipe.execute()
         # expect [user_cnt, expire1, ip_cnt, expire2]
         user_cnt = int(res[0]) if res and res[0] is not None else 0
         ip_cnt = int(res[2]) if len(res) > 2 and res[2] is not None else 0
         # generous limits for hobby scale + tests:
         # 30 per minute per user, 60 per minute per IP
-        if user_cnt > 30 or ip_cnt > 60:
-            return True
-        return False
+        if user_cnt > RATE_LIMIT_USER_PER_MIN or ip_cnt > RATE_LIMIT_IP_PER_MIN:
+            retry_after = RATE_LIMIT_WINDOW_S
+            try:
+                ttl = await redis_client.ttl(k_user)
+                if isinstance(ttl, int) and ttl > 0:
+                    retry_after = ttl
+            except Exception:
+                pass
+            return True, retry_after
+        return False, 0
     except Exception:
         # fail-open when redis unavailable (tests with host `redis` not resolvable)
-        return False
+        return False, 0
+
+
+async def _is_rate_limited(user_id: int, ip: str) -> bool:
+    limited, _ = await _check_rate_limit(user_id, ip)
+    return limited
 
 
 def _get_ip(request: Request) -> str:
@@ -118,14 +140,25 @@ async def create_visit(
     #     )
 
     # 4) Rate limiting — per user + IP (§8.5)
+    # Order unchanged: idempotency checks above run before rate limit.
     ip = _get_ip(request)
-    if await _is_rate_limited(current_user.id, ip):
+    limited, retry_after = await _check_rate_limit(current_user.id, ip)
+    if limited:
+        try:
+            rate_rid = get_request_id_from_request(request)
+        except Exception:
+            rate_rid = None
+        rate_headers: dict[str, str] = {"Retry-After": str(retry_after)}
+        if isinstance(rate_rid, str) and rate_rid.strip():
+            rate_headers["X-Request-ID"] = rate_rid.strip()
         return problem_response(
             429,
             "Too Many Requests",
             "Rate limit exceeded for visits, try again later",
             "RATE_LIMITED",
             type_url="https://su-tu.cz/errors/rate_limited",
+            request_id=rate_rid,
+            headers=rate_headers,
         )
 
     # 5) Compute distance server-side (§11.1, §8.5 no trust client)
