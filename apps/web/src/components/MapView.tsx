@@ -4,6 +4,10 @@ import Supercluster from "supercluster";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { PoiFeature } from "../lib/api";
 import { CZ_CENTER, CZ_ZOOM, bboxFromMapBounds, circlePolygon } from "../lib/map";
+import {
+  nextZoomForCluster,
+  toSuperclusterPoints,
+} from "../lib/clustering";
 import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
@@ -139,17 +143,10 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update supercluster when pois change
+  // Update supercluster when pois change - points built via shared
+  // clustering helper so launch-volume behavior is tested without a DOM.
   useEffect(() => {
-    const points: GeoJSON.Feature<GeoJSON.Point, { id: number; category_slug: string; name: string }> [] = pois.map((f) => ({
-      type: "Feature",
-      geometry: f.geometry,
-      properties: {
-        id: f.properties.id,
-        category_slug: f.properties.category_slug,
-        name: f.properties.name,
-      },
-    }));
+    const points = toSuperclusterPoints(pois);
     // load expects array
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (clusterRef.current as any).load(points);
@@ -345,10 +342,19 @@ export function MapView({
         el.style.boxShadow = "0 2px 8px rgba(0,0,0,0.25)";
         el.style.cursor = "pointer";
         el.addEventListener("click", () => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const expansionZoom = (clusterRef.current as any).getClusterExpansionZoom(
-            cluster.properties.cluster_id,
-          ) as number;
+          // Click on a cluster zooms in centered on the cluster.
+          let expansionZoom: number;
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            expansionZoom = (clusterRef.current as any).getClusterExpansionZoom(
+              cluster.properties.cluster_id,
+            ) as number;
+          } catch {
+            expansionZoom = nextZoomForCluster(mapRef.current?.getZoom() ?? 7);
+          }
+          if (!Number.isFinite(expansionZoom)) {
+            expansionZoom = nextZoomForCluster(mapRef.current?.getZoom() ?? 7);
+          }
           mapRef.current?.easeTo({ center: [lon, lat], zoom: expansionZoom, duration: 400 });
         });
         const marker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(mapRef.current);
