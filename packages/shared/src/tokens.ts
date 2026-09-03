@@ -1,4 +1,4 @@
-// Design tokens — shared colors/icons per category (§9.4)
+// Design tokens - shared colors/icons per category (§9.4)
 // Web consumes via tailwind, mobile via style objects. Keep consistent.
 
 export const categoryTokens = {

@@ -1,4 +1,4 @@
-"""Auth phase 1 tests — register/login/refresh/logout + jti revocation (§12, §13.1, §17)."""
+"""Auth phase 1 tests - register/login/refresh/logout + jti revocation (§12, §13.1, §17)."""
 
 import uuid
 
@@ -132,7 +132,7 @@ async def test_refresh_success_and_rotation(client):
     new_access, new_refresh = extract_tokens(data2)
     assert new_access and new_refresh
     assert new_refresh != refresh
-    # old refresh must now be revoked — rotation
+    # old refresh must now be revoked - rotation
     r3 = await client.post("/api/v1/auth/refresh", json={"refresh": refresh})
     assert r3.status_code == 401, r3.text
     assert r3.json()["code"] == "INVALID_TOKEN"

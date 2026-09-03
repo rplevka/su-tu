@@ -1,4 +1,4 @@
-"""Visit service — DB ops, distance, idempotency (§11, §13.2, §14)."""
+"""Visit service - DB ops, distance, idempotency (§11, §13.2, §14)."""
 
 import logging
 from datetime import UTC, datetime
@@ -55,7 +55,7 @@ def log_visit_validation(
 
 
 async def get_poi_with_category(session: AsyncSession, poi_id: int) -> tuple[Poi, Category] | None:
-    """Load POI + its category (for validation config) — §5.2 data-driven."""
+    """Load POI + its category (for validation config) - §5.2 data-driven."""
     stmt = (
         select(Poi, Category).join(Category, Poi.category_id == Category.id).where(Poi.id == poi_id)
     )
@@ -68,7 +68,7 @@ async def get_poi_with_category(session: AsyncSession, poi_id: int) -> tuple[Poi
 
 
 async def compute_distance_m(session: AsyncSession, poi_id: int, lat: float, lon: float) -> float:
-    """Server-computed ST_Distance geography(Point,4326) meters — §11.1, §8.5 no trust client."""
+    """Server-computed ST_Distance geography(Point,4326) meters - §11.1, §8.5 no trust client."""
     wkt = f"SRID=4326;POINT({lon} {lat})"
     # ST_Distance(poi.geom, ST_GeogFromText(wkt))
     stmt = select(
@@ -124,7 +124,7 @@ async def create_visit(
     distance_m: float,
     now: datetime | None = None,
 ) -> Visit:
-    """Insert verified visit — visited_at is server now, fix fields stored."""
+    """Insert verified visit - visited_at is server now, fix fields stored."""
     if now is None:
         now = datetime.now(UTC)
     if now.tzinfo is None:
@@ -133,9 +133,9 @@ async def create_visit(
     if fix_ts.tzinfo is None:
         fix_ts = fix_ts.replace(tzinfo=UTC)
 
-    # fix_geom via ST_GeogFromText — use raw SQL for geography insert
+    # fix_geom via ST_GeogFromText - use raw SQL for geography insert
     # But ORM can handle WKT via geoalchemy2? Use text for explicitness:
-    # Instead, set fix_geom as WKT string and let asyncpg handle via func — we need to set via SQL.
+    # Instead, set fix_geom as WKT string and let asyncpg handle via func - we need to set via SQL.
     # Simplest: create Visit with fix_geom = ST_GeogFromText via execution.
     # However we can also set fix_geom via `func.ST_GeogFromText` expression when inserting.
     # To keep ORM simple, we insert via session.execute with RETURNING.
@@ -194,7 +194,7 @@ async def create_visit(
 
 
 def format_visit_response(visit: Visit, was_already_collected: bool = False) -> dict[str, Any]:
-    """Shape for POST success — Appendix A §13.2."""
+    """Shape for POST success - Appendix A §13.2."""
     visited = visit.visited_at
     if visited is None:
         visited = visit.created_at

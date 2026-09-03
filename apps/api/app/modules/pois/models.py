@@ -1,4 +1,4 @@
-"""POI domain models — single table + category taxonomy (§5, §14 DDL)."""
+"""POI domain models - single table + category taxonomy (§5, §14 DDL)."""
 
 from datetime import datetime
 from typing import Any
@@ -14,7 +14,7 @@ from app.core.db import Base
 
 
 class Category(Base):
-    """Taxonomy entry — data-driven per §5.2. Adding a category is a DB row, not migration."""
+    """Taxonomy entry - data-driven per §5.2. Adding a category is a DB row, not migration."""
 
     __tablename__ = "categories"
     __table_args__ = (
@@ -50,7 +50,7 @@ class Category(Base):
 
 
 class Poi(Base):
-    """Single POI table for all categories — no per-type tables (§14)."""
+    """Single POI table for all categories - no per-type tables (§14)."""
 
     __tablename__ = "pois"
     __table_args__ = (

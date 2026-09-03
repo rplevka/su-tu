@@ -1,4 +1,4 @@
-"""Validation extension point — strategy pattern (§8.3, §11.1, §5.2)."""
+"""Validation extension point - strategy pattern (§8.3, §11.1, §5.2)."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -102,7 +102,7 @@ class ProximityStrategy:
         if hasattr(category, "config") and isinstance(category.config, dict):
             cfg = category.config
 
-        # soutok 50, pramen 30 per §11.1 — category.config holds it
+        # soutok 50, pramen 30 per §11.1 - category.config holds it
         default_radius = cfg.get("default_radius_m")
         if default_radius is None:
             # fallback by slug
@@ -124,7 +124,7 @@ class ProximityStrategy:
         if fix_ts.tzinfo is None:
             fix_ts = fix_ts.replace(tzinfo=UTC)
 
-        # 1) Accuracy check — BEFORE distance per UX (§11.2 poor GPS)
+        # 1) Accuracy check - BEFORE distance per UX (§11.2 poor GPS)
         # Reject fixes reporting high accuracy value (inaccurate)
         try:
             acc = float(fix.accuracy)
@@ -219,7 +219,7 @@ class ProximityStrategy:
         )
 
 
-# Strategy dispatch — §5.2 taxonomy data-driven: category.validation_config.strategy
+# Strategy dispatch - §5.2 taxonomy data-driven: category.validation_config.strategy
 # v1 only proximity, but keep extensible
 proximity_strategy = ProximityStrategy()
 
@@ -230,7 +230,7 @@ strategies: dict[str, ValidationStrategy] = {
 
 
 def get_strategy(category: Any) -> ValidationStrategy:
-    """Resolve strategy from category.config.strategy — defaults to proximity."""
+    """Resolve strategy from category.config.strategy - defaults to proximity."""
     cfg: dict[str, Any] = {}
     if hasattr(category, "config") and isinstance(category.config, dict):
         cfg = category.config
@@ -241,10 +241,10 @@ def get_strategy(category: Any) -> ValidationStrategy:
         if isinstance(vc, dict):
             strat_key = vc.get("strategy")  # type: ignore[assignment]
     if strat_key is None:
-        # No explicit strategy — default proximity per §8.3 / §11
+        # No explicit strategy - default proximity per §8.3 / §11
         return proximity_strategy
     strat = strategies.get(strat_key)
     if strat is None:
-        # Unknown strategy — fallback to proximity for safety
+        # Unknown strategy - fallback to proximity for safety
         return proximity_strategy
     return strat

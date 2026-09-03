@@ -5,7 +5,7 @@ Revision ID: 002_fix_pramen_typo
 Revises: 001_initial_schema
 Create Date: 2026-09-01
 
-Fixes alt_names typo §14 seed — Prameň (Slovak) -> Pramen (Czech).
+Fixes alt_names typo §14 seed - Prameň (Slovak) -> Pramen (Czech).
 Also corrects existing DB if already seeded with typo via 001.
 """
 
@@ -24,7 +24,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     # Update pois alt_names typo for pramen-labe
-    # Idempotent — only affects rows with old value
+    # Idempotent - only affects rows with old value
     op.execute(
         sa.text(
             """

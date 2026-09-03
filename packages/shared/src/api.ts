@@ -1,4 +1,4 @@
-// Typed API client placeholder — shares Zod schemas with API openapi (§18)
+// Typed API client placeholder - shares Zod schemas with API openapi (§18)
 
 // TODO: generate from OpenAPI or hand-write typed fetch wrapper for
 // GET /pois?bbox=, POST /visits, GET /categories, etc. per §13.

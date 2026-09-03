@@ -7,6 +7,6 @@ pnpm install --frozen-lockfile
 pnpm --filter @su-tu/mobile dev # expo start
 ```
 
-Permissions: `NSLocationWhenInUseUsageDescription` — no background tracking (§9.3, §12).
+Permissions: `NSLocationWhenInUseUsageDescription` - no background tracking (§9.3, §12).
 
 Share `packages/shared` for Zod schemas + `haversine` optimistic UI before server check (§9.3).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Python supply chain age gate — §8.6
+Python supply chain age gate - §8.6
 Fails if any version in uv.lock was released <7 days ago (PyPI upload_time).
 
 Usage:
@@ -27,7 +27,7 @@ VER_RE = re.compile(r'version\s*=\s*"([^"]+)"')
 def parse_lock(path: Path):
     text = path.read_text()
     pkgs = []
-    # uv.lock is TOML-ish array of [[package]] — naive parse
+    # uv.lock is TOML-ish array of [[package]] - naive parse
     for block in text.split("[[package]]")[1:]:
         m_name = re.search(r'name\s*=\s*"([^"]+)"', block)
         m_ver = re.search(r'version\s*=\s*"([^"]+)"', block)
@@ -73,13 +73,13 @@ def main():
         if alt.exists():
             lock = alt
         else:
-            print(f"[py-age-gate] no lockfile at {args.lockfile} — skipping (run uv sync first)")
+            print(f"[py-age-gate] no lockfile at {args.lockfile} - skipping (run uv sync first)")
             sys.exit(0)
 
     pkgs = parse_lock(lock)
     print(f"[py-age-gate] checking {len(pkgs)} packages for <{args.days}d age...")
     if not pkgs:
-        print("[py-age-gate] no packages — ok")
+        print("[py-age-gate] no packages - ok")
         sys.exit(0)
 
     cutoff = time.time() - args.days * 24 * 3600

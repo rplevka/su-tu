@@ -1,10 +1,10 @@
-# AGENTS.md — su-tu
+# AGENTS.md - su-tu
 
 This file guides AI agents (opencode, etc.) working in this repo.
 
 ## Source of Truth
 
-- **Design:** `docs/design.md` — read it before any code. It defines goals, domain, extensibility, and constraints. If your change conflicts with it, update the decision log (§21) rather than drifting silently.
+- **Design:** `docs/design.md` - read it before any code. It defines goals, domain, extensibility, and constraints. If your change conflicts with it, update the decision log (§21) rather than drifting silently.
 - **Scope:** Czechia-only v1, hobby scale (~10 users), extensible POI taxonomy. Don't add global scale, payments, or heavy social without a design update.
 
 ## Working Style
@@ -18,7 +18,7 @@ This file guides AI agents (opencode, etc.) working in this repo.
 - **Monorepo:** `pnpm` workspaces (`apps/api`, `apps/web`, `apps/mobile`, `packages/shared`). `minimumReleaseAge: 10080` (7 days) per `§8.6`.
 - **Backend:** Postgres 16 + PostGIS + FastAPI, SQLAlchemy 2.0 + asyncpg, alembic. One lean monolith, modules under `apps/api/app/modules/{auth,pois,visits,users,ingestion}`. Geography `Point(4326)` + `ST_DWithin`.
 - **Frontend:** React Vite + RN Expo. Shared contracts in `packages/shared` (Zod). MapLibre GL.
-- **Auth (v1):** email + password only (Argon2), JWT access 15m + refresh 30d. OAuth is deferred — keep schema fields but don't implement.
+- **Auth (v1):** email + password only (Argon2), JWT access 15m + refresh 30d. OAuth is deferred - keep schema fields but don't implement.
 - **Infra:** Docker Compose. Dev: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` (see `§18.1`). Target: Oracle Always Free VM.
 
 ## Supply Chain (Non-negotiable)
@@ -46,13 +46,14 @@ Telegram bot for alerts (no Sentry). Don't add Sentry without updating `§16`.
 
 ## What Not to Do
 
+- Never use em dashes - use a hyphen instead.
 - Don't implement OAuth, offline packs, or Sentry unless the design says so.
-- Don't create per-type POI tables — use `pois.category_id` + `metadata` JSONB.
-- Don't bake POIs into vector tiles — they are dynamic GeoJSON via `GET /pois?bbox=`.
+- Don't create per-type POI tables - use `pois.category_id` + `metadata` JSONB.
+- Don't bake POIs into vector tiles - they are dynamic GeoJSON via `GET /pois?bbox=`.
 
 ## Git Workflow
 
-Always commit your changes packaged into logical chunks with a meaningful commit message — don't leave work uncommitted or create vague "wip" commits. Each commit should be reviewable and reference the relevant `docs/design.md` section (e.g. `§14 DDL`, `§11 validation`). Use conventional-style messages (`feat:`, `fix:`, `chore:`, `docs:`) and keep lockfiles (`pnpm-lock.yaml`, `apps/api/uv.lock`) in the same commit as the dependency change.
+Always commit your changes packaged into logical chunks with a meaningful commit message - don't leave work uncommitted or create vague "wip" commits. Each commit should be reviewable and reference the relevant `docs/design.md` section (e.g. `§14 DDL`, `§11 validation`). Use conventional-style messages (`feat:`, `fix:`, `chore:`, `docs:`) and keep lockfiles (`pnpm-lock.yaml`, `apps/api/uv.lock`) in the same commit as the dependency change.
 
 ## Feedback
 

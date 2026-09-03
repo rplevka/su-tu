@@ -1,4 +1,4 @@
-"""Redis client (§7 — cache + rate limit)."""
+"""Redis client (§7 - cache + rate limit)."""
 
 import redis.asyncio as redis
 

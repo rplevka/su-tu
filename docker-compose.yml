@@ -1,4 +1,4 @@
-# su-tu — production compose (§15 Infrastructure & DevOps)
+# su-tu - production compose (§15 Infrastructure & DevOps)
 # Dev overlay: docker-compose.dev.yml adds --reload mounts + exposed ports.
 # Usage:
 #   cp .env.example .env
@@ -69,7 +69,7 @@ services:
     depends_on:
       - api
 
-  # Tiles server (optional, disabled by default — use MapTiler Cloud for velocity)
+  # Tiles server (optional, disabled by default - use MapTiler Cloud for velocity)
   # Uncomment to self-host PMTiles via martin + R2 (§10 Map Stack).
   # tiles:
   #   image: ghcr.io/maplibre/martin:latest

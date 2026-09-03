@@ -27,7 +27,7 @@ from app.modules.visits.router import router as visits_router
 app = FastAPI(
     title="su-tu API",
     version="0.1.0",
-    description="Czech sibling to hory.app — soutoky & prameny (§1 Goals).",
+    description="Czech sibling to hory.app - soutoky & prameny (§1 Goals).",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -135,7 +135,7 @@ async def _request_id(request: Request, call_next):
             pass
 
 
-# CORS — web + mobile (§18.1)
+# CORS - web + mobile (§18.1)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,

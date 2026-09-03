@@ -1,4 +1,4 @@
-"""POI service — queries via geography(Point,4326) + GIST (§8, §10, §14)."""
+"""POI service - queries via geography(Point,4326) + GIST (§8, §10, §14)."""
 
 from typing import Any
 
@@ -10,7 +10,7 @@ from app.modules.pois.models import Category, Poi
 
 
 # ---------------------------------------------------------------------------
-# Categories — data-driven taxonomy (§5.2)
+# Categories - data-driven taxonomy (§5.2)
 # ---------------------------------------------------------------------------
 async def list_categories(session: AsyncSession) -> list[Category]:
     result = await session.execute(select(Category).order_by(Category.sort_order, Category.id))
@@ -60,7 +60,7 @@ def parse_bbox(bbox: str) -> tuple[float, float, float, float]:
 
 
 def bbox_wkt(min_lon: float, min_lat: float, max_lon: float, max_lat: float) -> str:
-    """Polygon WKT for geography envelope — uses ST_GeogFromText."""
+    """Polygon WKT for geography envelope - uses ST_GeogFromText."""
     return (
         f"SRID=4326;POLYGON(({min_lon} {min_lat}, {max_lon} {min_lat}, "
         f"{max_lon} {max_lat}, {min_lon} {max_lat}, {min_lon} {min_lat}))"
@@ -68,7 +68,7 @@ def bbox_wkt(min_lon: float, min_lat: float, max_lon: float, max_lat: float) -> 
 
 
 # ---------------------------------------------------------------------------
-# POI helpers — GeoJSON conversion
+# POI helpers - GeoJSON conversion
 # ---------------------------------------------------------------------------
 def _poi_to_feature(  # noqa: E501
     poi: Poi,
@@ -107,7 +107,7 @@ def _poi_to_feature(  # noqa: E501
 
 
 # ---------------------------------------------------------------------------
-# POI listing — filtering, search (ILIKE/pg_trgm), pagination (§13.3)
+# POI listing - filtering, search (ILIKE/pg_trgm), pagination (§13.3)
 # ---------------------------------------------------------------------------
 async def list_pois(
     session: AsyncSession,
@@ -129,7 +129,7 @@ async def list_pois(
     # Build filters
     filters: list[Any] = [Poi.status == status]
 
-    # Category filter by slug — resolve to id
+    # Category filter by slug - resolve to id
     category_id: int | None = None
     category_slug_by_id: dict[int, str] = {}
     if category_slug:
@@ -155,7 +155,7 @@ async def list_pois(
             )
         )
 
-    # BBox filter via PostGIS geography ST_Intersects — uses GIST (§14 ix_pois_geom)
+    # BBox filter via PostGIS geography ST_Intersects - uses GIST (§14 ix_pois_geom)
     bbox_params: tuple[float, float, float, float] | None = None
     wkt: str | None = None
     if bbox is not None:
@@ -165,7 +165,7 @@ async def list_pois(
         # ST_Intersects(geom, ST_GeogFromText(:wkt))
         filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))  # type: ignore[arg-type]
 
-    # We need category_slug for each POI for properties — join or lookup map
+    # We need category_slug for each POI for properties - join or lookup map
     # Build category map for all needed
     if category_id is None:
         cats = await list_categories(session)
@@ -178,14 +178,14 @@ async def list_pois(
         if c:
             category_slug_by_id[c.id] = c.slug
 
-    # Total count — same filters, without limit/offset
+    # Total count - same filters, without limit/offset
     count_stmt = select(func.count()).select_from(Poi).where(  # noqa: E501
         and_(*filters)
     ) if filters else select(func.count()).select_from(Poi)
     total_result = await session.execute(count_stmt)
     total = int(total_result.scalar() or 0)
 
-    # Items query — ordered by id for deterministic pagination
+    # Items query - ordered by id for deterministic pagination
     stmt = select(Poi).where(and_(*filters)).order_by(Poi.id).limit(limit).offset(offset)
     result = await session.execute(stmt)
     pois = list(result.scalars().all())
@@ -262,7 +262,7 @@ async def list_pois_near(
     point_wkt = f"SRID=4326;POINT({lon} {lat})"
     point_geog = func.ST_GeogFromText(point_wkt)
 
-    # ST_DWithin filter — uses GIST
+    # ST_DWithin filter - uses GIST
     filters.append(func.ST_DWithin(Poi.geom, point_geog, radius_m))  # type: ignore[arg-type]
 
     # Category map

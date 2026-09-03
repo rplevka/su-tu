@@ -1,4 +1,4 @@
-"""Auth service — Argon2 + JWT access 15m + refresh 30d with jti revocation (§12)."""
+"""Auth service - Argon2 + JWT access 15m + refresh 30d with jti revocation (§12)."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -33,7 +33,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# JWT helpers §12 — JWT access 15m, refresh 30d rotation, jti stored
+# JWT helpers §12 - JWT access 15m, refresh 30d rotation, jti stored
 # ---------------------------------------------------------------------------
 
 

@@ -1,4 +1,4 @@
-"""Auth schemas — validation per §12, §13.1, §8.4."""
+"""Auth schemas - validation per §12, §13.1, §8.4."""
 
 from datetime import datetime
 

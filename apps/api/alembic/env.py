@@ -1,4 +1,4 @@
-"""Alembic env — async SQLAlchemy (§14)."""
+"""Alembic env - async SQLAlchemy (§14)."""
 
 import asyncio
 from logging.config import fileConfig

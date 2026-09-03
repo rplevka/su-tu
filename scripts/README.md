@@ -1,7 +1,7 @@
 # scripts
 
-- `check-age.mjs` — npm 7-day age gate (§8.6)
-- `check-python-age.py` — Python 7-day age gate (§8.6)
+- `check-age.mjs` - npm 7-day age gate (§8.6)
+- `check-python-age.py` - Python 7-day age gate (§8.6)
 
 Run locally:
 

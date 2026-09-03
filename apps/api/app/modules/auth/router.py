@@ -1,4 +1,4 @@
-"""Auth router — §12, §13.1."""
+"""Auth router - §12, §13.1."""
 
 from datetime import UTC, datetime
 
@@ -112,7 +112,7 @@ async def refresh(
     token = payload.get_token()
     # Also allow Authorization header fallback for refresh token
     # if body token missing, try to read from request? But we have payload only.
-    # We'll handle fallback via separate handling in router if needed — for now require body.
+    # We'll handle fallback via separate handling in router if needed - for now require body.
     if not token:
         return problem_response(
             401, "Unauthorized", "Missing refresh token", "INVALID_TOKEN"

@@ -1,13 +1,13 @@
-# su-tu — Design Document
+# su-tu - Design Document
 
-**Project:** su-tu (from Moravian Czech dialect *su tu* — *"jsem tu"* / *"I am here"*) — Czech sibling to hory.app for collecting river confluences and springs, extensible to churches, caves, etc.
-**Status:** Draft v0.1 — base for all future implementation sessions
+**Project:** su-tu (from Moravian Czech dialect *su tu* - *"jsem tu"* / *"I am here"*) - Czech sibling to hory.app for collecting river confluences and springs, extensible to churches, caves, etc.
+**Status:** Draft v0.1 - base for all future implementation sessions
 **Date:** 2026-09-01
 **Scope at launch:** Czechia only, hikers/geocachers, web + Android + iOS, OSM + DIBAVOD hybrid, minimal social (just collect)
-**Stack decision:** Lean monolith — Postgres + PostGIS + Python/FastAPI, React (Vite) web + React Native (Expo) mobile, OpenStreetMap vector tiles
+**Stack decision:** Lean monolith - Postgres + PostGIS + Python/FastAPI, React (Vite) web + React Native (Expo) mobile, OpenStreetMap vector tiles
 **Author:** brainstorm session 2026-09-01
 
-> This document is the single source of truth for architecture, domain, and constraints. All future implementation sessions are small and isolated — each must reference the relevant section here and not contradict it. Update this file via explicit decision log, not ad-hoc drift.
+> This document is the single source of truth for architecture, domain, and constraints. All future implementation sessions are small and isolated - each must reference the relevant section here and not contradict it. Update this file via explicit decision log, not ad-hoc drift.
 
 ---
 
@@ -31,7 +31,7 @@
 16. [Observability & Ops](#16-observability--ops)
 17. [Testing Strategy](#17-testing-strategy)
 18. [Monorepo & Code Organization](#18-monorepo--code-organization)
-19. [Roadmap — Isolated Sessions](#19-roadmap--isolated-sessions)
+19. [Roadmap - Isolated Sessions](#19-roadmap--isolated-sessions)
 20. [Risks & Mitigations](#20-risks--mitigations)
 21. [Decision Log](#21-decision-log)
 22. [Open Questions](#22-open-questions)
@@ -70,7 +70,7 @@
 
 **hory.app:** ~18k peaks in CZ, mobile GPS verification, offline maps, web for planning, challenges/leaderboards drive retention, native mobile + complementary web (not PWA-only). Validates map-centric, collect-by-proximity loop, and CZ-local success without global day-one.
 
-**Geocaching:** user-generated caches vs our curated POIs — we control quality. Geocaching log variety (found/did-not-find/needs maintenance) informs our `visit` + `status` model but we start with binary collected.
+**Geocaching:** user-generated caches vs our curated POIs - we control quality. Geocaching log variety (found/did-not-find/needs maintenance) informs our `visit` + `status` model but we start with binary collected.
 
 **Lessons applied:** curate by authority (DIBAVOD) not just OSM; offline is expected in valleys but can be Phase 3; premium/challenges monetize later but schema must allow; fair-play GPS check is social contract more than tech for v1.
 
@@ -82,7 +82,7 @@
 
 - **Primary:** Hiker/geocacher (30-55), carries phone, knows mapy.cz, wants new reason to explore valleys. Tolerates 500m detour, wants stats.
 - **Secondary:** Admin/curator (you), needs fast bulk review, move-pin, hide-duplicate.
-- **Future:** Family tourist, school group — needs easier filters and difficulty tiers (not v1).
+- **Future:** Family tourist, school group - needs easier filters and difficulty tiers (not v1).
 
 ### Core User Stories
 
@@ -119,7 +119,7 @@ As an admin I can:
 | Map | Vector tiles, clustering, user location, offline design but not ship | Must-design |
 | Ingestion | Weekly OSM+DIBAVOD sync, confidence scoring, dedup within 100m | Must |
 | Extensible validation | Per-category radius/accuracy/proof config | Must |
-| Offline | Log queue + tile cache — designed, not shipped | Should-design |
+| Offline | Log queue + tile cache - designed, not shipped | Should-design |
 | Social | Schema ready, UI hidden | Should-design |
 | Anti-cheat | Basic checks v1, pluggable hardening v2 | Should-design |
 
@@ -131,11 +131,11 @@ This is the most load-bearing design decision. Do not create per-type tables.
 
 ### 5.1 Concepts
 
-- **Category** — a collectible taxonomy entry (`soutok`, `pramen`, future `kostel`, `jeskyne`, `rozhledna`). Holds presentation + validation config.
-- **POI** — a single collectible point with `category_id`, `geom`, metadata. The only geo truth.
-- **Visit** — a user + POI + timestamp + device fix. Immutable once verified.
-- **Staging POI** — ingested candidate before admin publish.
-- **Region** — CZ kraj/okres derived via PostGIS `ST_Within` against admin boundaries (for filtering, not a separate hierarchy).
+- **Category** - a collectible taxonomy entry (`soutok`, `pramen`, future `kostel`, `jeskyne`, `rozhledna`). Holds presentation + validation config.
+- **POI** - a single collectible point with `category_id`, `geom`, metadata. The only geo truth.
+- **Visit** - a user + POI + timestamp + device fix. Immutable once verified.
+- **Staging POI** - ingested candidate before admin publish.
+- **Region** - CZ kraj/okres derived via PostGIS `ST_Within` against admin boundaries (for filtering, not a separate hierarchy).
 
 ### 5.2 Extensibility Principle
 
@@ -185,7 +185,7 @@ Backend dispatches validation via strategy keyed by `category.validation_config`
 
 | Category | Primary Source | Secondary / Enrichment | License |
 |----------|---------------|------------------------|---------|
-| soutok | DIBAVOD water network (VÚV TGM) shapefiles — official river axes | OSM `waterway=river` intersections for names + snapping | DIBAVOD free for non-commercial with attribution; verify current terms |
+| soutok | DIBAVOD water network (VÚV TGM) shapefiles - official river axes | OSM `waterway=river` intersections for names + snapping | DIBAVOD free for non-commercial with attribution; verify current terms |
 | pramen | OSM `natural=spring`, `man_made=spring` | ČGS hydrogeology, DIBAVOD prameny, `amenity=drinking_water` dedup | ODbL (OSM) |
 
 ### 6.2 Confluence Derivation
@@ -202,9 +202,9 @@ DIBAVOD gives river axes but not explicit confluence points. Algorithm:
 ### 6.3 Spring Ingestion
 
 - Pull OSM via `osmium`/`pyrosm` for `natural=spring` in CZ bbox.
-- Normalize: many `spring` nodes are actually `drinking_water` taps near villages — filter `drinking_water=yes` + `natural=spring` double-tag as spring, bare `amenity=drinking_water` is not.
+- Normalize: many `spring` nodes are actually `drinking_water` taps near villages - filter `drinking_water=yes` + `natural=spring` double-tag as spring, bare `amenity=drinking_water` is not.
 - Merge with ČGS point dataset via spatial join 50m.
-- Confidence scoring; admin review is mandatory — springs have ~20% false positive in OSM (seasonal, culverted).
+- Confidence scoring; admin review is mandatory - springs have ~20% false positive in OSM (seasonal, culverted).
 
 ### 6.4 Pipeline Architecture
 
@@ -222,7 +222,7 @@ DIBAVOD gives river axes but not explicit confluence points. Algorithm:
 
 ### 6.5 Scale Estimate
 
-Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. `pois` table < 5k rows at launch — trivial for PostGIS. Design supports 100k+ without change (partial indexes, tile caching).
+Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. `pois` table < 5k rows at launch - trivial for PostGIS. Design supports 100k+ without change (partial indexes, tile caching).
 
 ### 6.6 Attribution
 
@@ -261,12 +261,12 @@ All components are a **lean monolith**: one API codebase, one DB, one deployment
 
 For testability and future extraction, keep internal cohesion:
 
-- `auth` — register/login/jwt/refresh (OAuth as future extension)
-- `pois` — categories, pois, staging, search, bbox query
-- `visits` — validation strategies, insertion, idempotency
-- `ingestion` — ETL, staging diff, admin publish
-- `users` — profile, stats, GDPR export/delete
-- `tiles` — not a module, external service
+- `auth` - register/login/jwt/refresh (OAuth as future extension)
+- `pois` - categories, pois, staging, search, bbox query
+- `visits` - validation strategies, insertion, idempotency
+- `ingestion` - ETL, staging diff, admin publish
+- `users` - profile, stats, GDPR export/delete
+- `tiles` - not a module, external service
 
 Each module has its own router, service, and tests; they communicate via Python imports, not HTTP.
 
@@ -276,7 +276,7 @@ Each module has its own router, service, and tests; they communicate via Python 
 
 ### 8.1 Stack: Postgres + PostGIS + Python/FastAPI (Chosen)
 
-**Why FastAPI:** Fastest ingestion velocity (GeoPandas ecosystem), auto OpenAPI, great async support, sufficient perf for hobby scale (~10 users) and CZ scope. Go would be second choice if ops simplicity of single binary outweighed data-science speed — it doesn't for this domain. Rust is premature optimization.
+**Why FastAPI:** Fastest ingestion velocity (GeoPandas ecosystem), auto OpenAPI, great async support, sufficient perf for hobby scale (~10 users) and CZ scope. Go would be second choice if ops simplicity of single binary outweighed data-science speed - it doesn't for this domain. Rust is premature optimization.
 
 **PostGIS is non-negotiable:** `geography(Point,4326)` gives correct meters without manual haversine; `GIST` and `ST_DWithin` are required.
 
@@ -313,7 +313,7 @@ strategies: dict[str, ValidationStrategy] = {
 - Rate limit `POST /visits` per user + IP (Redis sliding window).
 - JWT access 15m, refresh 30d rotation, store `jti` to allow revocation.
 - Validate `lat ∈ [-90,90]`, `lon ∈ [-180,180]`, `accuracy > 0`.
-- No trust in client distance — server computes `ST_Distance`.
+- No trust in client distance - server computes `ST_Distance`.
 
 ### 8.6 Supply Chain Security
 
@@ -327,7 +327,7 @@ strategies: dict[str, ValidationStrategy] = {
 
 ### 9.1 Decision: React (Vite) Web + React Native (Expo)
 
-Web and mobile share a monorepo via `pnpm` workspaces. Shared code lives in `packages/shared` (Zod schemas, API client, geo utils, design tokens) — expect ~30% reuse; map screens and UI are platform-specific. Expo provides managed workflow, foreground location, SecureStore, EAS Build and OTA updates.
+Web and mobile share a monorepo via `pnpm` workspaces. Shared code lives in `packages/shared` (Zod schemas, API client, geo utils, design tokens) - expect ~30% reuse; map screens and UI are platform-specific. Expo provides managed workflow, foreground location, SecureStore, EAS Build and OTA updates.
 
 ### 9.2 Web (Vite + React + TypeScript)
 
@@ -340,7 +340,7 @@ Web and mobile share a monorepo via `pnpm` workspaces. Shared code lives in `pac
 ### 9.3 Mobile (Expo)
 
 - **Why Expo:** managed workflow, `expo-location` (foreground), `expo-secure-store` for refresh token, EAS Build + Updates, OTA.
-- **Screens mirror web** but bottom tab: Map | List | Profile. List is second-class — map is primary.
+- **Screens mirror web** but bottom tab: Map | List | Profile. List is second-class - map is primary.
 - **GPS flow:** `requestForegroundPermissionsAsync` with rationale, show accuracy line, enable "Log visit" only when `accuracy < threshold && distance < radius`. Haptics on success.
 - **Permissions copy (for store):** "Location is used to verify you're within X m of a confluence/spring to log a visit. No background tracking."
 - **Share packages:** import `packages/shared` for same Zod schemas, same `haversine` helper for optimistic UI before server check.
@@ -364,13 +364,13 @@ Shared tokens (colors per category, radius, icon sets) in `packages/shared`. Web
 - **Style:** OMT `bright` fork with water emphasis (blue rivers, lighter to highlight soutoky). Contribute style to repo.
 - **Client:** `maplibre-gl` (web) + `maplibre-react-native` (mobile). Avoid `mapbox-gl` (license).
 - **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois?bbox=minLon,minLat,maxLon,maxLat&category=&status=published` → GeoJSON. Cache in Redis keyed by bbox+filters 5m. Cluster client-side with supercluster or server-side via `ST_ClusterDBSCAN` if needed at >10k POIs.
-- **Shading/terrain:** optional hillshade via `dem` source (CUZK DEM) — nice but not v1.
+- **Shading/terrain:** optional hillshade via `dem` source (CUZK DEM) - nice but not v1.
 
 ---
 
 ## 11. GPS Validation & Anti-Cheat
 
-### 11.1 v1 — Honest Hiker Model
+### 11.1 v1 - Honest Hiker Model
 
 Server computes:
 
@@ -383,7 +383,7 @@ SELECT ST_Distance(poi.geom, ST_MakePoint(:lon,:lat)::geography) AS dist
 ```
 
 - `default_radius_m`: soutok 50m, pramen 30m (springs are precise). Configurable per category.
-- `max_accuracy_m`: 50m (reject fixes reporting 200m accuracy — user is indoors). Show "poor GPS" message.
+- `max_accuracy_m`: 50m (reject fixes reporting 200m accuracy - user is indoors). Show "poor GPS" message.
 - `max_age_seconds`: 300 (reject cached fixes).
 - Store `fix.accuracy`, `dist`, `validation_code` on `visits` (even failures in separate `visit_attempts` if you want analytics).
 
@@ -438,7 +438,7 @@ Visits:
   POST /visits                   {poi_id, lat,lon, accuracy,timestamp, client_uuid}
   GET  /visits/me                (history)
   GET  /visits/me?poi_id=        (check if collected)
-  DELETE /visits/{id}            (undo own visit — see Open Question #5; proposed 24h window, not committed for v1)
+  DELETE /visits/{id}            (undo own visit - see Open Question #5; proposed 24h window, not committed for v1)
 
 Users:
   GET  /me                       (profile + stats)
@@ -457,7 +457,7 @@ Admin (role=admin):
 
 ### 13.2 Idempotency
 
-`POST /visits` is idempotent on `(user_id, poi_id)` and on `client_uuid` (offline replay). Second call returns existing visit with `was_already_collected: true` rather than error — friendly for retries.
+`POST /visits` is idempotent on `(user_id, poi_id)` and on `client_uuid` (offline replay). Second call returns existing visit with `was_already_collected: true` rather than error - friendly for retries.
 
 ### 13.3 Filtering & Pagination
 
@@ -590,7 +590,7 @@ CREATE INDEX ON visits USING GIST (fix_geom);
 
 ## 15. Infrastructure & DevOps
 
-- **Hosting (hobby scale):** Oracle Always Free VM (Ampere A1 or similar) for v1 — ~10 users. Single VM runs API (systemd/Docker), Postgres + PostGIS, Redis, Martin tile server. Keep Docker Compose so migrating to a larger VM or Hetzner/Fly later is a config change, not a redesign. Scale vertically first; horizontal only if it blows up.
+- **Hosting (hobby scale):** Oracle Always Free VM (Ampere A1 or similar) for v1 - ~10 users. Single VM runs API (systemd/Docker), Postgres + PostGIS, Redis, Martin tile server. Keep Docker Compose so migrating to a larger VM or Hetzner/Fly later is a config change, not a redesign. Scale vertically first; horizontal only if it blows up.
 - **DB:** Postgres 16 + PostGIS 3.4, daily `pg_basebackup` + WAL + offsite to R2/object storage. Test restore monthly.
 - **Deploy:** Docker Compose (`api`, `db`, `redis`, `tiles`). CI via GitHub Actions: lint+test+build, push image to GHCR, deploy via SSH. EAS Build for mobile.
 - **Domains:** `api.su-tu.cz`, `tiles.su-tu.cz`, `su-tu.cz` (web). TLS via Caddy/Traefik + Let's Encrypt.
@@ -602,7 +602,7 @@ CREATE INDEX ON visits USING GIST (fix_geom);
 
 - **Logging:** structured JSON logs, request_id propagation.
 - **Metrics:** `prometheus` endpoint + Grafana (or lightweight `prom` + `node_exporter` on the Free VM); p95 latency, visit success rate, ingestion confidence distribution.
-- **Error tracking & alerting:** Telegram bot for alerts (existing bot) — API posts to bot on error/exception, DB down, p95 >1s, ingestion failure. No Sentry in v1.
+- **Error tracking & alerting:** Telegram bot for alerts (existing bot) - API posts to bot on error/exception, DB down, p95 >1s, ingestion failure. No Sentry in v1.
 - **Audit:** log admin publish actions with `user_id` + `staging_id` + diff.
 
 ---
@@ -644,7 +644,7 @@ su-tu/
 ```
 
 - **Package manager:** `pnpm` workspaces with `minimumReleaseAge: 10080` (7 days) per §8.6; lockfiles committed, `frozen-lockfile` enforced in CI.
-- **Contracts:** `packages/shared` exports Zod schemas used by both API (via `openapi` generation) and clients — single source of truth for `GpsFix`, `Poi`, `Visit`.
+- **Contracts:** `packages/shared` exports Zod schemas used by both API (via `openapi` generation) and clients - single source of truth for `GpsFix`, `Poi`, `Visit`.
 - **DB migrations:** `alembic` in `apps/api`.
 
 ### 18.1 Developer Setup (Docker-first)
@@ -652,25 +652,25 @@ su-tu/
 Parity with Oracle Free VM; one command for vibe onboarding.
 
 - **Prereqs:** Docker + Compose (required), Node 20+ / pnpm 9+ and uv / Python 3.12 only for local escape hatch.
-- **Start (recommended):** `cp .env.example .env` → `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` — builds `api` (FastAPI `--reload` via volume mount), `web` (Vite HMR), plus `db` (PostGIS 16), `redis`, `tiles`. Endpoints: `http://localhost:8000/docs`, `http://localhost:5173`.
-- **Escape hatch (optional):** run `pnpm dev` / `uv run fastapi dev` locally against the same docker infra (`db`, `redis`) for faster loops — same code, same env.
+- **Start (recommended):** `cp .env.example .env` → `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` - builds `api` (FastAPI `--reload` via volume mount), `web` (Vite HMR), plus `db` (PostGIS 16), `redis`, `tiles`. Endpoints: `http://localhost:8000/docs`, `http://localhost:5173`.
+- **Escape hatch (optional):** run `pnpm dev` / `uv run fastapi dev` locally against the same docker infra (`db`, `redis`) for faster loops - same code, same env.
 - **Lockfiles & age gate:** `pnpm install --frozen-lockfile` and `uv sync --frozen` enforced; §8.6 7-day `minimumReleaseAge` check runs in CI and can be run locally (`pnpm audit`, `pip-audit`).
 
 ---
 
-## 19. Roadmap — Isolated Sessions
+## 19. Roadmap - Isolated Sessions
 
 Each future session must be small, reference its section, and update the decision log if it diverges.
 
 | Phase | Session (isolated) | Section | Deliverable |
 |-------|--------------------|---------|-------------|
-| 0 | ETL spike — prove confluence derivation | §6 | Python notebook + fixture showing 10 confluences from DIBAVOD+OSM |
-| 0 | Schema & seed — categories + pois + visits DDL | §14 | Alembic migration + seed for 5 sample POIs |
-| 1 | Auth — email + password + JWT | §12, §8 | `POST /auth/*` working, web login |
-| 1 | POI read API — bbox+filter+search | §13, §8 | `GET /pois`, `GET /categories`, Redis cache |
-| 1 | Visit write API — validation + idempotency | §11, §8 | `POST /visits` with strategy |
-| 1 | Web map — base tiles + POI layer | §9, §10 | Vite app with MapLibre, clustering, filters, locate |
-| 1 | Mobile map — Expo port of web map | §9 | EAS build, GPS → visit flow |
+| 0 | ETL spike - prove confluence derivation | §6 | Python notebook + fixture showing 10 confluences from DIBAVOD+OSM |
+| 0 | Schema & seed - categories + pois + visits DDL | §14 | Alembic migration + seed for 5 sample POIs |
+| 1 | Auth - email + password + JWT | §12, §8 | `POST /auth/*` working, web login |
+| 1 | POI read API - bbox+filter+search | §13, §8 | `GET /pois`, `GET /categories`, Redis cache |
+| 1 | Visit write API - validation + idempotency | §11, §8 | `POST /visits` with strategy |
+| 1 | Web map - base tiles + POI layer | §9, §10 | Vite app with MapLibre, clustering, filters, locate |
+| 1 | Mobile map - Expo port of web map | §9 | EAS build, GPS → visit flow |
 | 1 | Profile & stats | §8, §9 | `GET /me/stats`, UI |
 | 1 | Admin staging UI | §6 | Review/move/publish screen |
 | 2 | Ingestion automation | §6 | Weekly cron + staging diff |
@@ -703,16 +703,16 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 
 | Date | Decision | Rationale | Reversible? |
 |------|----------|-----------|-------------|
-| 2026-09-01 | Postgres+PostGIS+FastAPI lean monolith | Velocity for ingestion, sufficient for hobby scale + CZ scope | Yes — extract ETL later |
-| 2026-09-01 | React Web (Vite) + RN (Expo) monorepo, shared package | MapLibre maturity, single-language (TypeScript) monorepo | Yes — can add alternative mobile later |
+| 2026-09-01 | Postgres+PostGIS+FastAPI lean monolith | Velocity for ingestion, sufficient for hobby scale + CZ scope | Yes - extract ETL later |
+| 2026-09-01 | React Web (Vite) + RN (Expo) monorepo, shared package | MapLibre maturity, single-language (TypeScript) monorepo | Yes - can add alternative mobile later |
 | 2026-09-01 | Vector tiles PMTiles/R2 or MapTiler, MapLibre GL | OSM compliance, offline-ready, no Google fees | Yes |
-| 2026-09-01 | Single `pois` table with `category_id`, JSONB metadata | Extensibility without migrations | No — foundational |
+| 2026-09-01 | Single `pois` table with `category_id`, JSONB metadata | Extensibility without migrations | No - foundational |
 | 2026-09-01 | Czechia-only, curated ~400+1200 POIs | Focus, data quality over quantity | Expandable |
 | 2026-09-01 | v1 honest-hiker GPS check, pluggable hardening | Ship faster, log for future audit | Additive |
 | 2026-09-01 | No offline maps v1, but idempotent API | Avoid scope creep | Additive |
 | 2026-09-01 | Email + password auth (OAuth deferred) | Minimal v1, easy local dev, OAuth additive later | Additive |
 
-Append new rows when future sessions change direction — do not edit history.
+Append new rows when future sessions change direction - do not edit history.
 
 ---
 
@@ -720,7 +720,7 @@ Append new rows when future sessions change direction — do not edit history.
 
 1. **Branding:** confirm `su-tu` vs `sutok` vs new name before App Store.
 2. **River name authoritative list:** does DIBAVOD or HEIS provide canonical river naming for soutok labels? Check VÚV license for commercial use even if free.
-3. **Radius tuning:** 50/30m is proposal — field test in Bohemian Karst vs flat Labe?
+3. **Radius tuning:** 50/30m is proposal - field test in Bohemian Karst vs flat Labe?
 4. **Admin granularity:** single admin vs role `curator` who can publish but not edit categories?
 5. **Visit undo window:** allow delete within 24h or never? Affects leaderboard integrity later.
 6. **Analytics:** PostHog/self-host vs plausible? GDPR minimal.
@@ -733,7 +733,7 @@ Track answers here; block launch if any remain open on legal/licensing.
 
 ## 23. Appendices
 
-### A. API Example — Log Visit
+### A. API Example - Log Visit
 
 ```http
 POST /api/v1/visits
@@ -788,13 +788,13 @@ export const PoiSchema = z.object({
 
 ### C. References
 
-- hory.app (https://hory.app) — product reference
-- DIBAVOD (http://www.dibavod.cz) — Czech hydro data
-- OSM `natural=spring`, `waterway=river` — tag docs
+- hory.app (https://hory.app) - product reference
+- DIBAVOD (http://www.dibavod.cz) - Czech hydro data
+- OSM `natural=spring`, `waterway=river` - tag docs
 - OpenMapTiles + MapLibre GL + PMTiles
 - PostGIS `geography` docs
 
 ---
 
-**Next step:** Create empty monorepo skeleton (`pnpm-workspace.yaml`, `apps/api`, `apps/web`, `apps/mobile`, `packages/shared`) in next isolated session — Phase 0 ETL spike or Schema & seed. Do not start all phases at once.
+**Next step:** Create empty monorepo skeleton (`pnpm-workspace.yaml`, `apps/api`, `apps/web`, `apps/mobile`, `packages/shared`) in next isolated session - Phase 0 ETL spike or Schema & seed. Do not start all phases at once.
 

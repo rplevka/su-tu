@@ -1,4 +1,4 @@
-"""Users schemas — §13.1 GET/PATCH /me + §4 stats."""
+"""Users schemas - §13.1 GET/PATCH /me + §4 stats."""
 
 from datetime import datetime
 
