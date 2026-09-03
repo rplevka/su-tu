@@ -1,8 +1,12 @@
 """FastAPI app factory - lean monolith (§7, §16 observability)."""
 
+import asyncio
 import logging
+import os
 import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,9 +24,41 @@ from app.modules.auth.dependencies import _Unauthorized, unauthorized_handler
 from app.modules.auth.router import router as auth_router
 from app.modules.health.router import router as health_router
 from app.modules.ingestion.router import router as admin_router
+from app.modules.ingestion.scheduler import start_ingest_scheduler, stop_ingest_scheduler
 from app.modules.pois.router import router as pois_router
 from app.modules.users.router import router as users_router
 from app.modules.visits.router import router as visits_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Start/stop the weekly ingest scheduler (§6.4).
+
+    The task runs only when env INGEST_CRON_ENABLED=true, with interval
+    override from env INGEST_INTERVAL_SECONDS (default 604800 = 1 week).
+    Manual POST /admin/ingest/run is unaffected.
+    """
+    task: asyncio.Task[None] | None = None
+    try:
+        enabled = os.getenv("INGEST_CRON_ENABLED", "").strip().lower() == "true"
+        if enabled:
+            raw_interval = os.getenv("INGEST_INTERVAL_SECONDS", "604800")
+            try:
+                interval = float(str(raw_interval).strip())
+            except (ValueError, AttributeError):
+                interval = 604800.0
+            if interval <= 0:
+                interval = 604800.0
+            task = start_ingest_scheduler(interval_seconds=interval)
+            app.state.ingest_scheduler_task = task
+        yield
+    finally:
+        if task is not None:
+            try:
+                await stop_ingest_scheduler(task)
+            except Exception:
+                pass
+
 
 app = FastAPI(
     title="su-tu API",
@@ -31,6 +67,7 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 # RFC 7807 handlers (§8.4) plus catch-all unhandled alert (§16)
