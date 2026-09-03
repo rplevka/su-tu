@@ -8,6 +8,7 @@ import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
 import type { PoiFeature, VisitSuccess } from "../lib/api";
 import { isAuthenticated } from "../lib/api";
+import { filterPoisByCategory, filterPoisByCollected } from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
 
 export function MapPage() {
@@ -50,14 +51,14 @@ export function MapPage() {
     return new Set(visitsQuery.data.map((v) => v.poi_id));
   }, [visitsQuery.data]);
 
-  // Filter client-side for collected
+  // Filter client-side for category + collected via shared clustering
+  // helpers so launch-volume behavior is covered without network calls.
+  // Server already filters by category, client re-applies for safety.
   const allFeatures = poisData?.features ?? [];
   const filteredFeatures = useMemo(() => {
-    if (collected === "all" || !authed) return allFeatures;
-    if (collected === "collected") return allFeatures.filter((f) => visitedIds.has(f.properties.id));
-    if (collected === "not_collected") return allFeatures.filter((f) => !visitedIds.has(f.properties.id));
-    return allFeatures;
-  }, [allFeatures, collected, authed, visitedIds]);
+    const byCategory = filterPoisByCategory(allFeatures, category);
+    return filterPoisByCollected(byCategory, collected, authed ? visitedIds : null);
+  }, [allFeatures, category, collected, authed, visitedIds]);
 
   const total = poisData?.total ?? allFeatures.length;
 
