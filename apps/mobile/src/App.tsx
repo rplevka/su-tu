@@ -4,6 +4,15 @@
  * Profile shows login hint when logged out, live GET /me/stats when logged in.
  * Search plus collected-state filters are in-memory only on top of the
  * paged full load - no extra network request per keystroke.
+ * Profile management alongside stats plus history: GET /me via fetchMe
+ * (fetchProfile alias) showing display name plus email, PATCH /me with
+ * display_name via patchMe (updateProfile alias) with edit-displayname plus
+ * edit-save plus profile-save and edit-error, GET /me/export via fetchExport
+ * (exportProfile alias) with export-btn plus profile-export surfacing
+ * export-data plus export-result and export-error, DELETE /me via deleteMe
+ * (deleteProfile alias) with delete-account plus profile-delete guarded by
+ * confirmDelete plus delete-confirm plus delete-cancel and delete-error,
+ * each with its own inline error display, local logout clears cached profile.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -28,15 +37,20 @@ import {
   type CollectedFilter,
 } from "./lib/clustering";
 import {
+  deleteMe,
   fetchAllPois,
   fetchCategories,
+  fetchExport,
+  fetchMe,
   fetchMyVisits,
   fetchStats,
   isBboxUsable,
   login,
   logout,
+  patchMe,
   register,
   type Category,
+  type MeResponse,
   type MyVisit,
   type PoiFeature,
   type StatsResponse,
@@ -72,6 +86,19 @@ export default function App() {
   const [registerDisplayName, setRegisterDisplayName] = useState("");
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [registerBusy, setRegisterBusy] = useState(false);
+  const [profile, setProfile] = useState<MeResponse | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  const [exportJson, setExportJson] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const { position, error: locationError, loading: locating, locate } = useLocation();
 
@@ -174,7 +201,29 @@ export default function App() {
         if (!cancelled) setStatsLoading(false);
       }
     }
+    async function loadProfile() {
+      setProfileLoading(true);
+      setProfileError(null);
+      try {
+        // GET /me for the logged-in profile card - display name plus email.
+        const me = await fetchMe();
+        if (!cancelled) {
+          setProfile(me);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setProfile(null);
+          } else {
+            setProfileError(e instanceof Error ? e.message : "Failed to load profile");
+          }
+        }
+      } finally {
+        if (!cancelled) setProfileLoading(false);
+      }
+    }
     loadStats();
+    loadProfile();
     return () => {
       cancelled = true;
     };
@@ -193,6 +242,13 @@ export default function App() {
       setStats(data);
       setStatsUnauthorized(false);
       setStatsError(null);
+      try {
+        const me = await fetchMe();
+        setProfile(me);
+        setProfileError(null);
+      } catch {
+        // keep stats even when GET /me fails - profile card shows its own error
+      }
     } catch (e) {
       setLoginError(e instanceof Error ? e.message : "Login failed");
     } finally {
@@ -212,6 +268,16 @@ export default function App() {
       setStatsError(null);
       setLoginError(null);
       setRegisterError(null);
+      // logout clears the cached profile so the UI returns to logged-out state
+      setProfile(null);
+      setProfileError(null);
+      setEditName("");
+      setEditError(null);
+      setEditSuccess(null);
+      setExportJson(null);
+      setExportError(null);
+      setConfirmDelete(false);
+      setDeleteError(null);
     }
   }, []);
 
@@ -232,6 +298,13 @@ export default function App() {
       setStats(data);
       setStatsUnauthorized(false);
       setStatsError(null);
+      try {
+        const me = await fetchMe();
+        setProfile(me);
+        setProfileError(null);
+      } catch {
+        // keep stats even when GET /me fails - profile card shows its own error
+      }
     } catch (e) {
       // Inline form error without navigation - duplicate-email (409) and
       // validation failures (422) stay on the register form.
@@ -241,6 +314,85 @@ export default function App() {
       setRegisterBusy(false);
     }
   }, [registerEmail, registerPassword, registerDisplayName]);
+
+  const handleSaveDisplayName = useCallback(async () => {
+    // PATCH /me with display_name - inline edit-error stays on the form.
+    const next = editName.trim();
+    if (!next || editBusy) return;
+    setEditBusy(true);
+    setEditError(null);
+    setEditSuccess(null);
+    try {
+      const updated = await patchMe(next);
+      setProfile(updated);
+      setEditSuccess(`Saved as ${updated.display_name}`);
+      setEditName("");
+      setProfileError(null);
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setEditBusy(false);
+    }
+  }, [editName, editBusy]);
+
+  const handleExportProfile = useCallback(async () => {
+    // GET /me/export - surfaces the exported JSON inline via export-data.
+    if (exportBusy) return;
+    setExportBusy(true);
+    setExportError(null);
+    try {
+      const data = await fetchExport();
+      setExportJson(JSON.stringify(data, null, 2));
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : "Export failed");
+    } finally {
+      setExportBusy(false);
+    }
+  }, [exportBusy]);
+
+  const handleDeleteAccount = useCallback(async () => {
+    // DELETE /me guarded by a confirm step - first press arms confirm,
+    // second press deletes then does a local logout clearing cached profile.
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await deleteMe();
+      try {
+        await logout();
+      } finally {
+        setProfile(null);
+        setProfileError(null);
+        setEditName("");
+        setEditError(null);
+        setEditSuccess(null);
+        setExportJson(null);
+        setExportError(null);
+        setConfirmDelete(false);
+        setStats(null);
+        setVisits([]);
+        setVisitedIds(new Set());
+        setVisitsUnauthorized(true);
+        setStatsUnauthorized(true);
+        setStatsError(null);
+        setLoginError(null);
+        setRegisterError(null);
+      }
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : "Delete failed");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [confirmDelete, deleteBusy]);
+
+  const handleCancelDelete = useCallback(() => {
+    setConfirmDelete(false);
+    setDeleteError(null);
+  }, []);
 
   const handleRegionChange = useCallback((nextBbox: string) => {
     setBbox(nextBbox);
@@ -583,6 +735,120 @@ export default function App() {
               </View>
             ) : stats ? (
               <>
+                <View style={styles.statsBox} testID="profile-card">
+                  <Text style={styles.statsText}>Profile info</Text>
+                  {profileLoading && !profile ? (
+                    <Text style={styles.statsText} testID="profile-loading">
+                      Loading profile...
+                    </Text>
+                  ) : null}
+                  {profileError ? (
+                    <Text style={styles.errorText} testID="profile-error">
+                      {profileError}
+                    </Text>
+                  ) : null}
+                  {profile ? (
+                    <>
+                      <Text style={styles.statsText} testID="profile-displayname">
+                        {profile.display_name}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-email">
+                        {profile.email}
+                      </Text>
+                    </>
+                  ) : null}
+                  <TextInput
+                    style={styles.input}
+                    testID="edit-displayname"
+                    accessibilityLabel="display-name"
+                    value={editName}
+                    onChangeText={setEditName}
+                    placeholder="New display name"
+                    autoCapitalize="none"
+                  />
+                  <TouchableOpacity
+                    style={styles.loginButton}
+                    testID="edit-save"
+                    accessibilityLabel="profile-save"
+                    onPress={handleSaveDisplayName}
+                    disabled={editBusy}
+                  >
+                    <Text style={styles.loginButtonText}>
+                      {editBusy ? "Saving..." : "Save name"}
+                    </Text>
+                  </TouchableOpacity>
+                  {editError ? (
+                    <Text style={styles.errorText} testID="edit-error">
+                      {editError}
+                    </Text>
+                  ) : null}
+                  {editSuccess ? (
+                    <Text style={styles.statsText} testID="edit-success">
+                      {editSuccess}
+                    </Text>
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.loginButton}
+                    testID="export-btn"
+                    accessibilityLabel="profile-export"
+                    onPress={handleExportProfile}
+                    disabled={exportBusy}
+                  >
+                    <Text style={styles.loginButtonText}>
+                      {exportBusy ? "Exporting..." : "Export JSON"}
+                    </Text>
+                  </TouchableOpacity>
+                  {exportError ? (
+                    <Text style={styles.errorText} testID="export-error">
+                      {exportError}
+                    </Text>
+                  ) : null}
+                  {exportJson ? (
+                    <Text style={styles.statsText} testID="export-data" accessibilityLabel="export-result">
+                      {exportJson}
+                    </Text>
+                  ) : null}
+                  {!confirmDelete ? (
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="delete-account"
+                      accessibilityLabel="profile-delete"
+                      onPress={handleDeleteAccount}
+                      disabled={deleteBusy}
+                    >
+                      <Text style={styles.loginButtonText}>Delete account</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View testID="delete-confirm-step">
+                      <Text style={styles.statsText} testID="delete-confirm-text">
+                        Delete account permanently? This cannot be undone.
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.loginButton}
+                        testID="delete-confirm"
+                        accessibilityLabel="confirm-delete"
+                        onPress={handleDeleteAccount}
+                        disabled={deleteBusy}
+                      >
+                        <Text style={styles.loginButtonText}>
+                          {deleteBusy ? "Deleting..." : "Confirm delete"}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.loginButton}
+                        testID="delete-cancel"
+                        onPress={handleCancelDelete}
+                      >
+                        <Text style={styles.loginButtonText}>Cancel</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  {deleteError ? (
+                    <Text style={styles.errorText} testID="delete-error">
+                      {deleteError}
+                    </Text>
+                  ) : null}
+                </View>
                 <View style={styles.statsBox} testID="stats-card">
                   <Text style={styles.statsText} testID="stats-total">
                     Collected: {stats.collected} / {stats.total_pois}

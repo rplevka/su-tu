@@ -3,6 +3,12 @@
  * Read paths: fetchPois, fetchCategories, fetchMyVisits.
  * Write path: postVisit for collect flow with SecureStore bearer.
  * Auth uses expo-secure-store bearer token.
+ * Profile: GET /me via fetchMe (fetchProfile alias), PATCH /me with
+ * display_name via patchMe (updateProfile alias), GET /me/export via
+ * fetchExport (exportProfile alias), DELETE /me via deleteMe
+ * (deleteProfile alias). All use SecureStore bearer via apiFetch and throw
+ * inline errors with the first 300 chars of the body. DELETE success lets
+ * logout clear the cached profile for local logout.
  */
 
 import * as SecureStore from "expo-secure-store";
@@ -94,6 +100,134 @@ export async function fetchStats(): Promise<StatsResponse> {
     throw new Error(`GET /me/stats failed ${res.status} ${t.slice(0, 200)}`);
   }
   return (await res.json()) as StatsResponse;
+}
+
+export type MeResponse = {
+  id: number;
+  email: string;
+  display_name: string;
+  role: string;
+  created_at: string | null;
+  is_active: boolean;
+};
+
+export type ProfileResponse = MeResponse;
+
+/** GET /me - current profile per S13.1. Uses SecureStore bearer via apiFetch. */
+export async function fetchMe(): Promise<MeResponse> {
+  const res = await apiFetch("/me");
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as MeResponse;
+}
+
+/** GET /me alias kept for readability - same as fetchMe. */
+export async function fetchProfile(): Promise<ProfileResponse> {
+  const res = await apiFetch("/me");
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as ProfileResponse;
+}
+
+/**
+ * PATCH /me - update display name per S13.1.
+ * Sends display_name with SecureStore bearer via apiFetch.
+ */
+export async function patchMe(display_name: string): Promise<MeResponse> {
+  const res = await apiFetch("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ display_name }),
+  });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /me failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as MeResponse;
+}
+
+/** PATCH /me alias - update display name with SecureStore bearer via apiFetch. */
+export async function updateProfile(display_name: string): Promise<ProfileResponse> {
+  const res = await apiFetch("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ display_name }),
+  });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /me failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as ProfileResponse;
+}
+
+/** GET /me/export - GDPR export per S12 S13.1. Uses SecureStore bearer via apiFetch. */
+export async function fetchExport(): Promise<Record<string, unknown>> {
+  const res = await apiFetch("/me/export");
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me/export failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/** GET /me/export alias with SecureStore bearer via apiFetch. */
+export async function exportProfile(): Promise<Record<string, unknown>> {
+  const res = await apiFetch("/me/export");
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /me/export failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as Record<string, unknown>;
+}
+
+/**
+ * DELETE /me - GDPR hard delete per S12 S13.1.
+ * Uses SecureStore bearer via apiFetch. On success the caller clears the
+ * cached profile with logout() so the app returns to logged-out state.
+ */
+export async function deleteMe(): Promise<{ detail: string; user_id: number }> {
+  const res = await apiFetch("/me", { method: "DELETE" });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`DELETE /me failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as { detail: string; user_id: number };
+}
+
+/** DELETE /me alias with SecureStore bearer via apiFetch. */
+export async function deleteProfile(): Promise<{ detail: string; user_id: number }> {
+  const res = await apiFetch("/me", { method: "DELETE" });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`DELETE /me failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as { detail: string; user_id: number };
 }
 
 export function getApiBase(): string {
