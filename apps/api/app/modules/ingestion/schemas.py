@@ -2,7 +2,29 @@
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class IngestRunRequest(BaseModel):
+    """POST /admin/ingest/run per §6.4 §13.1.
+
+    Same pipeline as etl.ingest CLI: optional limit, source filter,
+    fixture path (default etl/fixtures/sample.json), dry_run flag
+    (default false means apply). Invalid limit or source yields 422.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    limit: int | None = Field(None, ge=1, le=100, description="limit fixture records")
+    source: Literal["dibavod", "osm", "csgs", "all"] = Field(
+        "all", description="filter fixture by source"
+    )
+    fixture: str | None = Field(
+        None, max_length=500, description="fixture path, default etl/fixtures/sample.json"
+    )
+    dry_run: bool = Field(
+        False, alias="dry-run", description="dry-run builds diff without DB write"
+    )
 
 
 class StagingPatchRequest(BaseModel):

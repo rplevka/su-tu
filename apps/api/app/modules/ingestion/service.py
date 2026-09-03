@@ -74,9 +74,7 @@ async def list_staging(
     filters = [StagingPoi.status == status]
     count_stmt = select(func.count()).select_from(StagingPoi).where(*filters)
     total = int((await session.execute(count_stmt)).scalar() or 0)
-    stmt = (
-        select(StagingPoi).where(*filters).order_by(StagingPoi.id).limit(limit).offset(offset)
-    )
+    stmt = select(StagingPoi).where(*filters).order_by(StagingPoi.id).limit(limit).offset(offset)
     rows = list((await session.execute(stmt)).scalars().all())
     return rows, total
 
@@ -100,3 +98,89 @@ async def get_category_slug_by_id(session: AsyncSession, category_id: int) -> st
     result = await session.execute(select(Category.slug).where(Category.id == category_id))
     slug = result.scalar_one_or_none()
     return slug or ""
+
+
+def resolve_ingest_fixture(fixture: str | None):
+    """Resolve fixture path for POST /admin/ingest/run (§6.4).
+
+    Default is etl/fixtures/sample.json. Accepts absolute paths or paths
+    relative to the API root (apps/api). Raises ValueError when missing
+    or not a JSON file so the router can return 422.
+    """
+    from pathlib import Path
+
+    from etl.ingest import default_fixture_path
+
+    if fixture is None or not str(fixture).strip():
+        return default_fixture_path()
+    raw = str(fixture).strip()
+    p = Path(raw)
+    if p.exists() and p.is_file():
+        if p.suffix.lower() != ".json":
+            raise ValueError("fixture must be a .json file")
+        return p
+    api_root = default_fixture_path().parent.parent
+    candidate = api_root / raw
+    if candidate.exists() and candidate.is_file():
+        if candidate.suffix.lower() != ".json":
+            raise ValueError("fixture must be a .json file")
+        return candidate
+    raise ValueError(f"fixture not found: {raw}")
+
+
+async def run_ingest_pipeline(
+    session: AsyncSession,
+    *,
+    limit: int | None,
+    source: str,
+    fixture: str | None,
+    dry_run: bool,
+) -> dict[str, Any]:
+    """Run the same pipeline as the etl.ingest CLI without duplicating scoring.
+
+    Reuses load_raw_fixture plus build_diff (confidence high/medium/low and
+    100m dedup keep-highest) and apply_candidates_session (source_id plus
+    ST_DWithin 100 idempotent write to staging_pois with status pending).
+    Returns mode, stats, confidence, and apply counters.
+    """
+    import json
+
+    from etl.ingest import apply_candidates_session, build_diff, load_raw_fixture
+
+    fixture_path = resolve_ingest_fixture(fixture)
+    try:
+        raw_records = load_raw_fixture(fixture_path, limit, source)
+    except ValueError as e:
+        raise ValueError(str(e)) from e
+    except (OSError, json.JSONDecodeError) as e:
+        raise ValueError(f"invalid fixture {fixture_path.name}: {e}") from e
+    candidates, stats = build_diff(raw_records)
+    high = sum(1 for c in candidates if c.confidence == "high")
+    medium = sum(1 for c in candidates if c.confidence == "medium")
+    low = sum(1 for c in candidates if c.confidence == "low")
+    review = sum(1 for c in candidates if c.requires_review)
+    confidence = {"high": high, "medium": medium, "low": low, "review_required": review}
+    if dry_run:
+        return {
+            "mode": "dry-run",
+            "stats": stats,
+            "confidence": confidence,
+            "inserted": 0,
+            "skipped_exists": 0,
+            "skipped_nearby": 0,
+            "updated": 0,
+            "fixture": fixture_path.name,
+            "source": source,
+        }
+    applied = await apply_candidates_session(candidates, session)
+    return {
+        "mode": "apply",
+        "stats": stats,
+        "confidence": confidence,
+        "inserted": applied["inserted"],
+        "skipped_exists": applied["skipped_exists"],
+        "skipped_nearby": applied["skipped_nearby"],
+        "updated": applied["updated"],
+        "fixture": fixture_path.name,
+        "source": source,
+    }

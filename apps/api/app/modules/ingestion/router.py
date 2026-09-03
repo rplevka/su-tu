@@ -3,7 +3,7 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +16,7 @@ from app.modules.auth.models import User
 from app.modules.ingestion import service as admin_service
 from app.modules.ingestion.schemas import (
     CategoryAdminPatchRequest,
+    IngestRunRequest,
     PoiAdminPatchRequest,
     StagingPatchRequest,
 )
@@ -37,9 +38,7 @@ async def _invalidate_poi_cache() -> None:
             try:
                 cursor = 0
                 while True:
-                    cursor, keys = await redis_client.scan(
-                        cursor=cursor, match=pattern, count=100
-                    )
+                    cursor, keys = await redis_client.scan(cursor=cursor, match=pattern, count=100)
                     if keys:
                         await redis_client.delete(*keys)
                     if cursor == 0:
@@ -85,6 +84,61 @@ async def list_staging(
         return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
     items = [admin_service.staging_to_dict(r) for r in rows]
     return JSONResponse(content={"items": items, "total": total, "limit": limit, "offset": offset})
+
+
+# ---------------------------------------------------------------------------
+# POST /admin/ingest/run - run ETL pipeline into staging (§6.4, §13.1, §14, §16)
+# ---------------------------------------------------------------------------
+@router.post("/ingest/run")
+async def run_ingest(
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+    admin: User = Depends(require_admin),  # noqa: B008
+    payload: IngestRunRequest | None = Body(default=None),  # noqa: B008
+) -> Any:
+    """Run the same pipeline as the etl.ingest CLI without duplicating scoring.
+
+    Optional body {limit, source, fixture, dry_run} defaults to the sample
+    fixture with apply mode. Dry-run builds the diff with no DB write.
+    Apply writes to staging_pois with status pending plus source_id and
+    source_version, idempotent via source_id plus ST_DWithin 100.
+    """
+    effective = payload if payload is not None else IngestRunRequest()
+    try:
+        result = await admin_service.run_ingest_pipeline(
+            session,
+            limit=effective.limit,
+            source=effective.source,
+            fixture=effective.fixture,
+            dry_run=effective.dry_run,
+        )
+    except ValueError as e:
+        return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
+    admin_service.log_admin_action(
+        admin.id,
+        "ingest.run",
+        f"ingest:{result['source']}:{result['fixture']}",
+        {
+            "mode": result["mode"],
+            "stats": result["stats"],
+            "confidence": result["confidence"],
+            "inserted": result["inserted"],
+            "skipped_exists": result["skipped_exists"],
+            "skipped_nearby": result["skipped_nearby"],
+            "updated": result["updated"],
+            "limit": effective.limit,
+        },
+    )
+    return JSONResponse(
+        content={
+            "mode": result["mode"],
+            "stats": result["stats"],
+            "confidence": result["confidence"],
+            "inserted": result["inserted"],
+            "skipped_exists": result["skipped_exists"],
+            "skipped_nearby": result["skipped_nearby"],
+            "updated": result["updated"],
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
