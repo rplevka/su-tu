@@ -8,6 +8,7 @@ import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
 import type { PoiFeature, VisitSuccess } from "../lib/api";
 import { isAuthenticated } from "../lib/api";
+import { getActiveProvider } from "../lib/mapProviders";
 
 export function MapPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -35,6 +36,7 @@ export function MapPage() {
   const invalidateVisits = useInvalidateVisits();
   const { position: userPos, error: geoError, loading: geoLoading, locate } = useGeolocation();
   const authed = isAuthenticated();
+  const activeProvider = getActiveProvider();
 
   const handleCollected = useCallback(
     (_visit: VisitSuccess) => {
@@ -195,8 +197,8 @@ export function MapPage() {
       </div>
 
       <footer className="map-footer">
-        <span>
-          © OpenStreetMap contributors · DIBAVOD · ČGS · Tiles: demotiles per §10
+        <span data-testid="tiles-attribution">
+          {activeProvider.attribution} · DIBAVOD · ČGS
         </span>
         <span>
           POIs: GeoJSON via <code>GET /pois?bbox=</code> clustered with supercluster · filters in URL for sharing
