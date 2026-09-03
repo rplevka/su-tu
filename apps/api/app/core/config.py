@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     max_accuracy_m: int = 50
     max_age_seconds: int = 300
 
+    # observability (§16) - Telegram bot for alerts, empty means disabled fail-open
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

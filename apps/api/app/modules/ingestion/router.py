@@ -143,6 +143,15 @@ async def run_ingest(
         )
     except ValueError as e:
         return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
+    except Exception as e:
+        logger.exception("ingest run failed")
+        try:
+            from app.core.alerts import send_telegram
+
+            await send_telegram(f"su-tu ingest run failed: {type(e).__name__}: {e}"[:4000])
+        except Exception:
+            pass
+        return problem_response(500, "Internal Server Error", "Ingest run failed", "SERVER_ERROR")
     admin_service.log_admin_action(
         admin.id,
         "ingest.run",
