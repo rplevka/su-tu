@@ -1,5 +1,6 @@
 """Visit router — Phase 1 write + history per §11.1, §13.1, §13.2, §8.3, §8.4, §5.2."""
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.errors import problem_response
+from app.core.logging import get_request_id_from_request
 from app.core.redis import redis_client
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
@@ -18,6 +20,7 @@ from app.modules.visits.schemas import VisitCreateRequest
 from app.modules.visits.validation import GpsFix, get_strategy
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -78,16 +81,12 @@ async def create_visit(
     # 1) Idempotency on client_uuid (§13.2 offline replay) — before validation per spec
     #    return existing visit with was_already_collected true (200)
     if payload.client_uuid:
-        existing_uuid = await service.get_visit_by_client_uuid(
-            session, payload.client_uuid
-        )
+        existing_uuid = await service.get_visit_by_client_uuid(session, payload.client_uuid)
         if existing_uuid is not None:
             # If same user, idempotent return; if different user, conflict
             if existing_uuid.user_id == current_user.id:
                 # Return same visit irrespective of poi_id mismatch — idempotent on client_uuid
-                resp = service.format_visit_response(
-                    existing_uuid, was_already_collected=True
-                )
+                resp = service.format_visit_response(existing_uuid, was_already_collected=True)
                 return JSONResponse(content=resp, status_code=200)
             # Collision across users — unlikely but handle as conflict
             return problem_response(
@@ -98,9 +97,7 @@ async def create_visit(
             )
 
     # 2) Idempotency on (user_id, poi_id) — §13.2 second call returns existing
-    existing_up = await service.get_visit_by_user_poi(
-        session, current_user.id, payload.poi_id
-    )
+    existing_up = await service.get_visit_by_user_poi(session, current_user.id, payload.poi_id)
     if existing_up is not None:
         resp = service.format_visit_response(existing_up, was_already_collected=True)
         return JSONResponse(content=resp, status_code=200)
@@ -108,9 +105,7 @@ async def create_visit(
     # 3) Load POI + category (taxonomy data-driven §5.2)
     poi_cat = await service.get_poi_with_category(session, payload.poi_id)
     if poi_cat is None:
-        return problem_response(
-            404, "Not Found", f"POI {payload.poi_id} not found", "NOT_FOUND"
-        )
+        return problem_response(404, "Not Found", f"POI {payload.poi_id} not found", "NOT_FOUND")
     poi, category = poi_cat
 
     # Optional: reject hidden POIs? Keep permissive — only block if pending
@@ -135,34 +130,51 @@ async def create_visit(
 
     # 5) Compute distance server-side (§11.1, §8.5 no trust client)
     try:
-        distance_m = await service.compute_distance_m(
-            session, poi.id, payload.lat, payload.lon
-        )
+        distance_m = await service.compute_distance_m(session, poi.id, payload.lat, payload.lon)
     except Exception as e:
         return problem_response(
             500, "Internal Server Error", f"Distance computation failed: {e}", "SERVER_ERROR"
         )
 
     # 6) Validation dispatch via Category.validation_config.strategy §5.2 §8.3
+    # Hardening v1 plumbing per §11.3: pass is_mock and speed_mps through,
+    # validation returns MOCK_LOCATION or TOO_FAST only when enabled.
     now = datetime.now(UTC)
     fix_ts = payload.timestamp
     # Ensure timezone aware for validation
     if fix_ts.tzinfo is None:
         fix_ts = fix_ts.replace(tzinfo=UTC)
     fix = GpsFix(
-        lat=payload.lat, lon=payload.lon, accuracy=payload.accuracy, timestamp=fix_ts
+        lat=payload.lat,
+        lon=payload.lon,
+        accuracy=payload.accuracy,
+        timestamp=fix_ts,
+        is_mock=bool(payload.is_mock),
+        speed_mps=payload.speed_mps,
     )
     strategy = get_strategy(category)
     result = strategy.validate(fix, poi, category, distance_m, now)
 
+    # Log validation outcome with request_id, no PII per §11.3 §16
+    try:
+        rid = get_request_id_from_request(request)
+    except Exception:
+        rid = None
+    try:
+        service.log_visit_validation(current_user.id, payload.poi_id, result.code, rid)
+    except Exception:
+        pass
+
     if not result.ok:
-        # Map to problem+json with specific codes §11.1 §8.4
+        # Map to problem+json with specific codes §11.1 §11.3 §8.4
         # 400 for each validation failure
         code_map = {
             "TOO_FAR": ("Too far from POI", 400),
             "BAD_ACCURACY": ("Bad GPS accuracy", 400),
             "STALE_FIX": ("Stale GPS fix", 400),
             "INVALID_GPS": ("Invalid GPS fix", 400),
+            "MOCK_LOCATION": ("Mock location", 400),
+            "TOO_FAST": ("Too fast", 400),
         }
         title, status = code_map.get(result.code, (result.title or "Validation failed", 400))
         return problem_response(
@@ -171,6 +183,7 @@ async def create_visit(
             result.detail,
             result.code,
             type_url=f"https://su-tu.cz/errors/{result.code.lower()}",
+            request_id=rid,
         )
 
     # 7) Insert verified visit — visited_at = now, fix fields stored (§14 DDL)
@@ -249,9 +262,7 @@ async def list_my_visits(
         # Not visited — check if POI exists to return 404 vs collected false
         poi_cat = await service.get_poi_with_category(session, poi_id)
         if poi_cat is None:
-            return problem_response(
-                404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND"
-            )
+            return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")
         # Exists but not collected — return collected false (200) for check
         return JSONResponse(
             content={

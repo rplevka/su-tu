@@ -1,5 +1,6 @@
 """Visit service — DB ops, distance, idempotency (§11, §13.2, §14)."""
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,15 +10,54 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
+logger = logging.getLogger(__name__)
 
-async def get_poi_with_category(
-    session: AsyncSession, poi_id: int
-) -> tuple[Poi, Category] | None:
+
+def log_visit_validation(
+    user_id: int,
+    poi_id: int,
+    validation_code: str,
+    request_id: str | None = None,
+) -> None:
+    """Log validation outcome with request_id per §11.3, §16, §8.4.
+
+    Keeps logs free of PII: only user_id, poi_id, validation_code and
+    request_id are recorded. Never log lat, lon, accuracy, timestamps,
+    client_uuid or emails. When request_id is None, falls back to the
+    logging contextvar set by the request_id middleware. Fail-open.
+    """
+    try:
+        rid = request_id
+        if not isinstance(rid, str) or not rid.strip():
+            try:
+                from app.core.logging import get_request_id
+
+                rid = get_request_id()
+            except Exception:
+                rid = None
+        if isinstance(rid, str) and rid.strip():
+            rid = rid.strip()
+        else:
+            rid = None
+    except Exception:
+        rid = None
+    try:
+        logger.info(
+            "visit validation_code=%s user_id=%s poi_id=%s request_id=%s",
+            validation_code,
+            user_id,
+            poi_id,
+            rid,
+            extra={"request_id": rid, "method": None, "path": None, "status": None},
+        )
+    except Exception:
+        pass
+
+
+async def get_poi_with_category(session: AsyncSession, poi_id: int) -> tuple[Poi, Category] | None:
     """Load POI + its category (for validation config) — §5.2 data-driven."""
     stmt = (
-        select(Poi, Category)
-        .join(Category, Poi.category_id == Category.id)
-        .where(Poi.id == poi_id)
+        select(Poi, Category).join(Category, Poi.category_id == Category.id).where(Poi.id == poi_id)
     )
     result = await session.execute(stmt)
     row = result.first()
@@ -27,9 +67,7 @@ async def get_poi_with_category(
     return poi, cat  # type: ignore[return-value]
 
 
-async def compute_distance_m(
-    session: AsyncSession, poi_id: int, lat: float, lon: float
-) -> float:
+async def compute_distance_m(session: AsyncSession, poi_id: int, lat: float, lon: float) -> float:
     """Server-computed ST_Distance geography(Point,4326) meters — §11.1, §8.5 no trust client."""
     wkt = f"SRID=4326;POINT({lon} {lat})"
     # ST_Distance(poi.geom, ST_GeogFromText(wkt))
@@ -43,17 +81,13 @@ async def compute_distance_m(
     return float(dist)
 
 
-async def get_visit_by_user_poi(
-    session: AsyncSession, user_id: int, poi_id: int
-) -> Visit | None:
+async def get_visit_by_user_poi(session: AsyncSession, user_id: int, poi_id: int) -> Visit | None:
     stmt = select(Visit).where(Visit.user_id == user_id, Visit.poi_id == poi_id)
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
 
-async def get_visit_by_client_uuid(
-    session: AsyncSession, client_uuid: str
-) -> Visit | None:
+async def get_visit_by_client_uuid(session: AsyncSession, client_uuid: str) -> Visit | None:
     if not client_uuid:
         return None
     stmt = select(Visit).where(Visit.client_uuid == client_uuid)
@@ -159,9 +193,7 @@ async def create_visit(
     return visit
 
 
-def format_visit_response(
-    visit: Visit, was_already_collected: bool = False
-) -> dict[str, Any]:
+def format_visit_response(visit: Visit, was_already_collected: bool = False) -> dict[str, Any]:
     """Shape for POST success — Appendix A §13.2."""
     visited = visit.visited_at
     if visited is None:
