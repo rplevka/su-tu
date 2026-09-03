@@ -360,9 +360,9 @@ Shared tokens (colors per category, radius, icon sets) in `packages/shared`. Web
 
 ## 10. Map Stack
 
-- **Base tiles:** OpenMapTiles vector tiles, hosted either (a) self-host on Hetzner + `martin`/`tegola` serving PMTiles from R2 (cheapest, ~€5-10/mo), or (b) MapTiler Cloud SaaS for velocity. Use **PMTiles on R2** for MVP if self-hosting not scary; else MapTiler.
-- **Style:** OMT `bright` fork with water emphasis (blue rivers, lighter to highlight soutoky). Contribute style to repo.
-- **Client:** `maplibre-gl` (web) + `maplibre-react-native` (mobile). Avoid `mapbox-gl` (license).
+- **Base tiles:** OSM Standard raster by default for v1 velocity (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) with visible OSM attribution per OSMF tile policy. Providers are swappable through a small registry: `osm` (no key), `mapycz-outdoor` (Mapy.com REST tiles, requires API key), plus full style override via `VITE_MAP_STYLE`. Vector PMTiles self-host stays deferred until traffic or styling needs it.
+- **Style:** MapLibre v8 raster styles built in code from the active provider. No checked-in bright fork for v1. Custom water emphasis can return as a provider later.
+- **Client:** `maplibre-gl` on web with raster sources. On mobile render base tiles through URL templates so the same provider ids work there too. Avoid `mapbox-gl` (license).
 - **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois?bbox=minLon,minLat,maxLon,maxLat&category=&status=published` → GeoJSON. Cache in Redis keyed by bbox+filters 5m. Cluster client-side with supercluster or server-side via `ST_ClusterDBSCAN` if needed at >10k POIs.
 - **Shading/terrain:** optional hillshade via `dem` source (CUZK DEM) - nice but not v1.
 
@@ -711,6 +711,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-09-01 | v1 honest-hiker GPS check, pluggable hardening | Ship faster, log for future audit | Additive |
 | 2026-09-01 | No offline maps v1, but idempotent API | Avoid scope creep | Additive |
 | 2026-09-01 | Email + password auth (OAuth deferred) | Minimal v1, easy local dev, OAuth additive later | Additive |
+| 2026-09-03 | OSM raster default with swappable provider registry (osm plus mapycz outdoor plus custom style), vector PMTiles deferred | Velocity for hobby scale, OSM policy fits current traffic, hikers value mapy.cz tourist rendering, registry keeps future vector additive | Yes |
 
 Append new rows when future sessions change direction - do not edit history.
 
