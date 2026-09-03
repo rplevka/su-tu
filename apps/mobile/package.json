@@ -7,9 +7,9 @@
     "dev": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "build": "echo \"mobile scaffold — TODO: expo export (requires react-native-web)\" && exit 0",
+    "build": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "node --test test/read-only.test.js"
   },
   "dependencies": {
     "expo": "~52.0.0",

@@ -1,0 +1,270 @@
+/**
+ * Mobile map read-only parity per 9.3 + 10 + 13.3 + 13.1 + 9.2.
+ * react-native-maps MapView with plain markers from visible region bbox.
+ * Category filter chips. Collected dimming via visitedIds set.
+ * Tap marker shows name, distance, collected state, coords. No Collect yet.
+ */
+
+import { useRef } from "react";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import MapView, { Marker, type Region } from "react-native-maps";
+import { categoryTokens, haversineMeters } from "@su-tu/shared";
+import type { Category, PoiFeature } from "../lib/api";
+import type { MobilePosition } from "../hooks/useLocation";
+
+export const CZ_INITIAL_REGION: Region = {
+  latitude: 49.8,
+  longitude: 15.5,
+  latitudeDelta: 3.5,
+  longitudeDelta: 6.0,
+};
+
+/** Convert visible region to bbox string minLon,minLat,maxLon,maxLat per 13.3. */
+export function bboxFromRegion(region: Region): string {
+  const minLat = region.latitude - region.latitudeDelta / 2;
+  const maxLat = region.latitude + region.latitudeDelta / 2;
+  const minLon = region.longitude - region.longitudeDelta / 2;
+  const maxLon = region.longitude + region.longitudeDelta / 2;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  return [
+    clamp(minLon, -180, 180).toFixed(5),
+    clamp(minLat, -90, 90).toFixed(5),
+    clamp(maxLon, -180, 180).toFixed(5),
+    clamp(maxLat, -90, 90).toFixed(5),
+  ].join(",");
+}
+
+export function markerColorFor(categorySlug: string, fallback?: string): string {
+  const token = (categoryTokens as Record<string, { color: string }>)[categorySlug];
+  if (token?.color) return token.color;
+  if (fallback) return fallback;
+  return "#1e40af";
+}
+
+export type MapScreenProps = {
+  pois: PoiFeature[];
+  categories: Category[];
+  activeCategory: string | null;
+  onCategoryChange: (slug: string | null) => void;
+  visitedIds: Set<number>;
+  userLocation: MobilePosition | null;
+  selected: PoiFeature | null;
+  onSelect: (poi: PoiFeature | null) => void;
+  onRegionChange: (bbox: string) => void;
+  locating: boolean;
+  onLocate: () => void;
+  locationError: string | null;
+};
+
+export default function MapScreen({
+  pois,
+  categories,
+  activeCategory,
+  onCategoryChange,
+  visitedIds,
+  userLocation,
+  selected,
+  onSelect,
+  onRegionChange,
+  locating,
+  onLocate,
+  locationError,
+}: MapScreenProps) {
+  const mapRef = useRef<MapView | null>(null);
+
+  const handleRegionComplete = (region: Region) => {
+    onRegionChange(bboxFromRegion(region));
+  };
+
+  const handleLocatePress = () => {
+    onLocate();
+    if (userLocation && mapRef.current) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: userLocation.lat,
+          longitude: userLocation.lon,
+          latitudeDelta: 0.05,
+          longitudeDelta: 0.05,
+        },
+        500,
+      );
+    }
+  };
+
+  const selectedDistance =
+    selected && userLocation
+      ? haversineMeters(
+          { lat: userLocation.lat, lon: userLocation.lon },
+          {
+            lat: selected.geometry.coordinates[1],
+            lon: selected.geometry.coordinates[0],
+          },
+        )
+      : null;
+
+  const selectedCollected = selected ? visitedIds.has(selected.properties.id) : false;
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.chipsRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <TouchableOpacity
+            style={[styles.chip, activeCategory === null && styles.chipActive]}
+            onPress={() => onCategoryChange(null)}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.chipText, activeCategory === null && styles.chipTextActive]}>
+              All
+            </Text>
+          </TouchableOpacity>
+          {categories.map((c) => {
+            const active = activeCategory === c.slug;
+            return (
+              <TouchableOpacity
+                key={c.slug}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => onCategoryChange(active ? null : c.slug)}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.name}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <MapView
+        ref={mapRef}
+        style={styles.map}
+        initialRegion={CZ_INITIAL_REGION}
+        onRegionChangeComplete={handleRegionComplete}
+        showsUserLocation={userLocation !== null}
+        testID="map-view"
+      >
+        {pois.map((poi) => {
+          const [lon, lat] = poi.geometry.coordinates;
+          const collected = visitedIds.has(poi.properties.id);
+          const color = markerColorFor(poi.properties.category_slug);
+          return (
+            <Marker
+              key={poi.properties.id}
+              coordinate={{ latitude: lat, longitude: lon }}
+              pinColor={color}
+              opacity={collected ? 0.45 : 1.0}
+              title={poi.properties.name}
+              description={collected ? "Collected" : "Not collected"}
+              onPress={() => onSelect(poi)}
+              testID={`marker-${poi.properties.id}`}
+            />
+          );
+        })}
+      </MapView>
+
+      {userLocation?.accuracy != null && (
+        <View style={styles.accuracyBadge} testID="accuracy-badge">
+          <Text style={styles.accuracyText}>
+            GPS +- {Math.round(userLocation.accuracy)} m
+          </Text>
+        </View>
+      )}
+
+      <TouchableOpacity
+        style={styles.locateButton}
+        onPress={handleLocatePress}
+        accessibilityRole="button"
+        testID="locate-button"
+      >
+        <Text style={styles.locateText}>{locating ? "Locating..." : "Locate me"}</Text>
+      </TouchableOpacity>
+
+      {locationError && (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{locationError}</Text>
+        </View>
+      )}
+
+      {selected && (
+        <View style={styles.detailCard} testID="poi-detail">
+          <Text style={styles.detailName}>{selected.properties.name}</Text>
+          <Text style={styles.detailMeta}>
+            {selected.properties.category_slug} {selectedCollected ? "- collected" : "- not collected"}
+          </Text>
+          <Text style={styles.detailMeta} testID="poi-coords">
+            {selected.geometry.coordinates[1].toFixed(5)}, {selected.geometry.coordinates[0].toFixed(5)}
+          </Text>
+          {selectedDistance != null && (
+            <Text style={styles.detailMeta} testID="poi-distance">
+              {Math.round(selectedDistance)} m away
+              {userLocation?.accuracy != null
+                ? ` (GPS +- ${Math.round(userLocation.accuracy)} m)`
+                : ""}
+            </Text>
+          )}
+          <TouchableOpacity onPress={() => onSelect(null)} accessibilityRole="button">
+            <Text style={styles.detailClose}>Close</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  chipsRow: { paddingVertical: 8, paddingHorizontal: 8, backgroundColor: "#fff" },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: "#f1f5f9",
+    marginRight: 8,
+  },
+  chipActive: { backgroundColor: "#1e40af" },
+  chipText: { color: "#334155", fontSize: 13 },
+  chipTextActive: { color: "#fff", fontWeight: "600" },
+  map: { flex: 1 },
+  accuracyBadge: {
+    position: "absolute",
+    top: 56,
+    left: 12,
+    backgroundColor: "rgba(255,255,255,0.95)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  accuracyText: { fontSize: 12, color: "#334155" },
+  locateButton: {
+    position: "absolute",
+    right: 12,
+    bottom: 140,
+    backgroundColor: "#fff",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    elevation: 2,
+  },
+  locateText: { color: "#1e40af", fontWeight: "600" },
+  errorBox: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    bottom: 110,
+    backgroundColor: "#fef2f2",
+    padding: 8,
+    borderRadius: 8,
+  },
+  errorText: { color: "#b91c1c", fontSize: 12 },
+  detailCard: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    bottom: 12,
+    backgroundColor: "#fff",
+    padding: 12,
+    borderRadius: 12,
+    elevation: 3,
+  },
+  detailName: { fontSize: 16, fontWeight: "600" },
+  detailMeta: { fontSize: 13, color: "#475569", marginTop: 2 },
+  detailClose: { color: "#1e40af", marginTop: 8, fontWeight: "600" },
+});
