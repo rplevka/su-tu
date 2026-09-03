@@ -410,6 +410,72 @@ export function haversineMeters(
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
+export type StagingItem = {
+  id: number;
+  category_slug: string;
+  name: string;
+  lon: number;
+  lat: number;
+  geometry?: { type: "Point"; coordinates: [number, number] };
+  source: string;
+  source_id?: string | null;
+  source_version?: string | null;
+  confidence: string;
+  metadata?: Record<string, unknown> | null;
+  status: string;
+  reason?: string | null;
+  created_at?: string | null;
+};
+
+export type StagingListResponse = {
+  items: StagingItem[];
+  total: number;
+  limit?: number;
+  offset?: number;
+};
+
+export type StagingReviewAction = "approve" | "reject";
+
+/** GET /admin/staging?status=&limit=&offset= - admin staging review list (§6.4, §13.1). */
+export async function listStaging(
+  status = "pending",
+  limit = 20,
+  offset = 0,
+): Promise<StagingListResponse> {
+  const q = new URLSearchParams();
+  if (status) q.set("status", status);
+  if (limit != null) q.set("limit", String(limit));
+  if (offset != null) q.set("offset", String(offset));
+  const suffix = q.toString() ? `?${q.toString()}` : "";
+  const res = await apiFetch(`/admin/staging${suffix}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /admin/staging failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as StagingListResponse;
+  return data;
+}
+
+/** PATCH /admin/staging/{id} - approve publishes, reject hides (§6.4, §13.1). */
+export async function reviewStaging(
+  id: number,
+  action: StagingReviewAction,
+): Promise<unknown> {
+  const res = await apiFetch(`/admin/staging/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ action }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /admin/staging/${id} failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  try {
+    return (await res.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 /** Check if bbox string is valid and within 2deg limit (§13.3). Returns true if usable. */
 export function isBboxUsable(bbox: string | null | undefined): boolean {
   if (!bbox) return false;
