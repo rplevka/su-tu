@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
-import type { PoiFeature, VisitSuccess } from "../lib/api";
+import type { PoiFeature, PostVisitInput, VisitSuccess } from "../lib/api";
 import { VisitApiError, haversineMeters, mapyCzUrl, postVisit } from "../lib/api";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
+import {
+  enqueuePendingVisit,
+  loadPendingVisits,
+  removePendingVisit,
+} from "../lib/pendingVisits";
 
 type BottomSheetProps = {
   poi: PoiFeature | null;
@@ -31,31 +36,44 @@ export function BottomSheet({
     setCollectOk(false);
   }, [poiId]);
 
+  // Replay the pending offline queue on mount with poi set.
+  useEffect(() => {
+    if (poiId == null) return;
+    void flushPendingQueue();
+  }, [poiId]);
+
   const handleCollect = async () => {
     if (!poi || !userPosition || collecting || isCollected) return;
     setCollecting(true);
     setCollectMsg(null);
     setCollectOk(false);
+    const clientUuid =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `uuid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const payload: PostVisitInput = {
+      poi_id: poi.properties.id,
+      lat: userPosition.lat,
+      lon: userPosition.lon,
+      accuracy: userPosition.accuracy,
+      timestamp: new Date().toISOString(),
+      client_uuid: clientUuid,
+      is_mock: userPosition.is_mock,
+      speed_mps: userPosition.speed_mps,
+    };
     try {
-      const clientUuid =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `uuid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-      const visit = await postVisit({
-        poi_id: poi.properties.id,
-        lat: userPosition.lat,
-        lon: userPosition.lon,
-        accuracy: userPosition.accuracy,
-        timestamp: new Date().toISOString(),
-        client_uuid: clientUuid,
-        is_mock: userPosition.is_mock,
-        speed_mps: userPosition.speed_mps,
-      });
+      const visit = await postVisit(payload);
       setCollectOk(true);
       setCollectMsg(
         visit.was_already_collected ? "Already collected." : "Collected.",
       );
       onCollected?.(visit);
+      // Replay the queue on next successful collect.
+      try {
+        await flushPendingQueue();
+      } catch {
+        // keep success message even if replay fails
+      }
     } catch (e) {
       setCollectOk(false);
       if (e instanceof VisitApiError) {
@@ -79,7 +97,13 @@ export function BottomSheet({
           setCollectMsg(e.detail || "Collect failed.");
         }
       } else {
-        setCollectMsg(e instanceof Error ? e.message : "Collect failed.");
+        // Network-level failure enqueues the exact payload that was attempted.
+        try {
+          enqueuePendingVisit(payload);
+        } catch {
+          // ignore queue persist failure
+        }
+        setCollectMsg("Saved offline - will sync.");
       }
     } finally {
       setCollecting(false);
@@ -265,4 +289,35 @@ export function BottomSheet({
       </div>
     </div>
   );
+}
+
+/**
+ * Replay queued offline collects with their original client_uuid.
+ * Removes entries on success or on non-retryable 4xx, keeps entries on
+ * 429, 5xx or network failure for a later attempt.
+ */
+export async function flushPendingQueue(): Promise<void> {
+  const queued = loadPendingVisits();
+  for (const item of queued) {
+    try {
+      await postVisit(item);
+      removePendingVisit(item.client_uuid);
+    } catch (e) {
+      if (e instanceof VisitApiError) {
+        if (e.status === 429) {
+          continue;
+        }
+        if (e.status >= 500) {
+          continue;
+        }
+        if (e.status >= 400 && e.status < 500) {
+          removePendingVisit(item.client_uuid);
+          continue;
+        }
+        continue;
+      }
+      // Network-level failure keeps the entry for later.
+      continue;
+    }
+  }
 }
