@@ -15,5 +15,5 @@
 # }
 
 :80 {
-  respond "su-tu infra placeholder — see infra/caddy/Caddyfile" 200
+  respond "su-tu infra placeholder - see infra/caddy/Caddyfile" 200
 }

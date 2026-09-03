@@ -1,4 +1,4 @@
-# martin config placeholder — PMTiles self-host (§10 Map Stack)
+# martin config placeholder - PMTiles self-host (§10 Map Stack)
 # For MVP you may use MapTiler Cloud instead of self-hosting.
 # Uncomment `tiles` service in docker-compose.yml to enable.
 #
@@ -13,6 +13,6 @@
 #     tables:
 #       pois:
 
-# placeholder — no sources configured yet
+# placeholder - no sources configured yet
 postgres:
   connection_string: ${DATABASE_URL}

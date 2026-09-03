@@ -1,4 +1,4 @@
-"""POI router — Phase 1 read API per §13.1, §13.3, §5, §8, §10, §14."""
+"""POI router - Phase 1 read API per §13.1, §13.3, §5, §8, §10, §14."""
 
 import hashlib
 import json
@@ -17,7 +17,7 @@ from app.modules.pois import service
 
 router = APIRouter()
 
-# 5m cache per §10 — keyed by query
+# 5m cache per §10 - keyed by query
 CACHE_TTL_SECONDS = 300
 
 # In-memory fallback when Redis unavailable (e.g., local tests with host `redis` not resolvable).
@@ -26,7 +26,7 @@ _memory_cache: dict[str, tuple[Any, float]] = {}
 
 
 # ---------------------------------------------------------------------------
-# Redis helpers — graceful fallback if Redis unavailable (§10 cache)
+# Redis helpers - graceful fallback if Redis unavailable (§10 cache)
 # ---------------------------------------------------------------------------
 async def _cache_get(key: str) -> Any | None:  # noqa: ANN401
     # Memory first for fast path (avoids DNS timeout when host `redis` unreachable locally)
@@ -62,14 +62,14 @@ def _memory_cache_clear() -> None:
 
 
 def _cache_key(prefix: str, params: dict[str, Any]) -> str:
-    # Deterministic key — sorted params, hash for length safety
+    # Deterministic key - sorted params, hash for length safety
     raw = "&".join(f"{k}={params[k]}" for k in sorted(params) if params[k] is not None)
     h = hashlib.sha256(raw.encode()).hexdigest()[:16]
     return f"{prefix}:{h}:{raw}"
 
 
 # ---------------------------------------------------------------------------
-# Categories — §13.1 GET /categories, GET /categories/{slug}
+# Categories - §13.1 GET /categories, GET /categories/{slug}
 # ---------------------------------------------------------------------------
 @router.get("/categories")
 async def list_categories(session: AsyncSession = Depends(get_session)):  # noqa: B008
@@ -93,7 +93,7 @@ async def list_categories(session: AsyncSession = Depends(get_session)):  # noqa
         }
         for c in cats
     ]
-    # categories rarely change — cache 5m as well (§10)
+    # categories rarely change - cache 5m as well (§10)
     await _cache_set(key, payload)
     return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
 
@@ -118,7 +118,7 @@ async def get_category(slug: str, session: AsyncSession = Depends(get_session)):
 
 
 # ---------------------------------------------------------------------------
-# POIs — §13.1, §13.3, §10
+# POIs - §13.1, §13.3, §10
 # ---------------------------------------------------------------------------
 @router.get("/pois")
 async def list_pois(

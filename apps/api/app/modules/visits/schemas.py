@@ -1,4 +1,4 @@
-"""Visit schemas — §13.1 POST /visits, GET /visits/me (§11.1 validation)."""
+"""Visit schemas - §13.1 POST /visits, GET /visits/me (§11.1 validation)."""
 
 from datetime import datetime
 from typing import Any
@@ -38,7 +38,7 @@ class VisitCreateRequest(BaseModel):
         v = v.strip()
         if not v:
             return None
-        # Basic UUID shape check — allow any string but prefer UUID format
+        # Basic UUID shape check - allow any string but prefer UUID format
         # If contains hyphen and length 36, try strict check, else accept
         if len(v) < 4:
             raise ValueError("client_uuid too short")
@@ -46,7 +46,7 @@ class VisitCreateRequest(BaseModel):
 
 
 class VisitResponse(BaseModel):
-    """POST success per Appendix A — idempotent 200 with was_already_collected."""
+    """POST success per Appendix A - idempotent 200 with was_already_collected."""
 
     id: int
     poi_id: int
@@ -70,7 +70,7 @@ class VisitHistoryItem(BaseModel):
     model_config = {"from_attributes": True}
 
 
-# For GET with poi_id check — explicit collected flag for usability
+# For GET with poi_id check - explicit collected flag for usability
 class VisitCheckResponse(BaseModel):
     collected: bool
     visit: dict[str, Any] | None = None

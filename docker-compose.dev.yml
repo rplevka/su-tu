@@ -1,4 +1,4 @@
-# su-tu — development overlay (§18.1 Developer Setup)
+# su-tu - development overlay (§18.1 Developer Setup)
 # Enables FastAPI --reload and Vite HMR via volume mounts.
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build

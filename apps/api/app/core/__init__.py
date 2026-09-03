@@ -1,1 +1,1 @@
-"""core — config, db, redis, errors."""
+"""core - config, db, redis, errors."""

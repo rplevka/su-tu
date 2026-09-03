@@ -1,1 +1,1 @@
-"""auth — register/login/jwt/refresh (§12). OAuth deferred."""
+"""auth - register/login/jwt/refresh (§12). OAuth deferred."""

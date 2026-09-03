@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""Initial schema per §14 DDL Sketch — single pois table + PostGIS.
+"""Initial schema per §14 DDL Sketch - single pois table + PostGIS.
 
 Revision ID: 001_initial_schema
 Revises:
@@ -24,7 +24,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Extensions — must be first for geography/GIN trigram
+    # Extensions - must be first for geography/GIN trigram
     op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
 
@@ -61,7 +61,7 @@ def upgrade() -> None:
         sa.CheckConstraint("slug ~ '^[a-z0-9-]+$'", name="categories_slug_check"),
     )
 
-    # POIs — single table for all categories (§14)
+    # POIs - single table for all categories (§14)
     op.create_table(
         "pois",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
@@ -127,7 +127,7 @@ def upgrade() -> None:
         "ix_pois_alt_names", "pois", ["alt_names"], unique=False, postgresql_using="gin"
     )
 
-    # Staging — ingestion candidates before publish (§6.4)
+    # Staging - ingestion candidates before publish (§6.4)
     op.create_table(
         "staging_pois",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
@@ -222,7 +222,7 @@ def upgrade() -> None:
         ),
     )
 
-    # Visits — immutable log (§11, §14)
+    # Visits - immutable log (§11, §14)
     op.create_table(
         "visits",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
@@ -271,8 +271,8 @@ def upgrade() -> None:
         "ix_visits_fix_geom", "visits", ["fix_geom"], unique=False, postgresql_using="gist"
     )
 
-    # Seed categories — soutok + pramen with full config per §5.3
-    # §5.2 extensibility: new category = data row, not migration — these two bootstrap the taxonomy.
+    # Seed categories - soutok + pramen with full config per §5.3
+    # §5.2 extensibility: new category = data row, not migration - these two bootstrap the taxonomy.
     op.execute(
         sa.text(
             """
@@ -319,7 +319,7 @@ def upgrade() -> None:
         )
     )
 
-    # Seed 5 sample POIs (2 soutok + 3 pramen) — realistic CZ coords, status=published, confidence
+    # Seed 5 sample POIs (2 soutok + 3 pramen) - realistic CZ coords, status=published, confidence
     op.execute(
         sa.text(
             """
@@ -330,7 +330,7 @@ def upgrade() -> None:
               'soutok-vltava-berounka',
               'Soutok Vltavy a Berounky',
               ARRAY['Soutok Vltavy s Berounkou'],
-              'Soutok Vltavy a Berounky u Lahovic, Praha — významná pražská soutoková lokalita.',
+              'Soutok Vltavy a Berounky u Lahovic, Praha - významná pražská soutoková lokalita.',
               ST_GeogFromText('SRID=4326;POINT(14.3571 49.9942)'),
               NULL, 'dibavod', 'dibavod:soutok:vltava-berounka', NULL, 'high', 'published',
               '{"river_a": "Vltava", "river_b": "Berounka", "strahler_order": 5}'::jsonb
@@ -340,7 +340,7 @@ def upgrade() -> None:
               'soutok-labe-vltava',
               'Soutok Labe a Vltavy',
               ARRAY['Mělnický soutok'],
-              'Soutok Labe a Vltavy u Mělníka — největší český soutok.',
+              'Soutok Labe a Vltavy u Mělníka - největší český soutok.',
               ST_GeogFromText('SRID=4326;POINT(14.4745 50.3489)'),
               NULL, 'dibavod', 'dibavod:soutok:labe-vltava', NULL, 'high', 'published',
               '{"river_a": "Labe", "river_b": "Vltava", "strahler_order": 7}'::jsonb

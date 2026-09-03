@@ -11,10 +11,10 @@ class Settings(BaseSettings):
     secret_key: str = "change-me-in-production-use-openssl-rand-hex-32"
     cors_origins: str = "http://localhost:5173,http://localhost:19006"
 
-    # db (§14 — PostGIS)
+    # db (§14 - PostGIS)
     database_url: str = "postgresql+asyncpg://su_tu:su_tu_dev_password@localhost:5432/su_tu"
 
-    # redis (§7 — cache + rate limit)
+    # redis (§7 - cache + rate limit)
     redis_url: str = "redis://localhost:6379/0"
 
     # auth (§12)

@@ -1,4 +1,4 @@
-"""Auth domain models — users + refresh tokens (§14 DDL)."""
+"""Auth domain models - users + refresh tokens (§14 DDL)."""
 
 from datetime import datetime
 

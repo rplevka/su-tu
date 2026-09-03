@@ -1,4 +1,4 @@
-"""Auth dependencies — get_current_user via Bearer access token (§12)."""
+"""Auth dependencies - get_current_user via Bearer access token (§12)."""
 
 from fastapi import Depends, HTTPException, Request
 from jose import JWTError

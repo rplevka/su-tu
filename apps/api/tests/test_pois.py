@@ -1,4 +1,4 @@
-"""POI read API tests — §13.1, §13.3, §5, §8, §10, §14 (§17 pytest+httpx)."""
+"""POI read API tests - §13.1, §13.3, §5, §8, §10, §14 (§17 pytest+httpx)."""
 
 
 import pytest
@@ -27,7 +27,7 @@ async def clear_cache():
 
 
 # ---------------------------------------------------------------------------
-# Categories — §13.1, §5.2 data-driven
+# Categories - §13.1, §5.2 data-driven
 # ---------------------------------------------------------------------------
 async def test_categories_list(client: AsyncClient):
     await clear_cache()
@@ -36,7 +36,7 @@ async def test_categories_list(client: AsyncClient):
     data = r.json()
     assert isinstance(data, list)
     assert len(data) == 2
-    # §5.2 taxonomy data-driven — 2 seeded categories
+    # §5.2 taxonomy data-driven - 2 seeded categories
     slugs = {c["slug"] for c in data}
     assert slugs == {"soutok", "pramen"}
     for c in data:
@@ -91,7 +91,7 @@ async def test_categories_404(client: AsyncClient):
 
 
 # ---------------------------------------------------------------------------
-# POIs — bbox valid/invalid (§8.5, §13.3)
+# POIs - bbox valid/invalid (§8.5, §13.3)
 # ---------------------------------------------------------------------------
 async def test_pois_list_defaults(client: AsyncClient):
     await clear_cache()
@@ -265,7 +265,7 @@ async def test_pois_search_name(client: AsyncClient):
     assert r.status_code == 200
     assert r.json()["total"] == 3
 
-    # alt_names search — pramen-labe has alt_names "Pramen Labe" ...  # noqa: E501
+    # alt_names search - pramen-labe has alt_names "Pramen Labe" ...  # noqa: E501
     # But our search uses ILIKE which will handle exact string; seed alt_names for soutok-labe is "Mělnický soutok"  # noqa: E501
     r = await client.get("/api/v1/pois?search=Mělnický")
     assert r.status_code == 200, r.text
@@ -410,7 +410,7 @@ async def test_pois_near_cache_hit(client: AsyncClient):
 
 
 # ---------------------------------------------------------------------------
-# Near endpoint — §13.1 GET /pois/near?lat=&lon=&radius_m=
+# Near endpoint - §13.1 GET /pois/near?lat=&lon=&radius_m=
 # ---------------------------------------------------------------------------
 async def test_pois_near_basic(client: AsyncClient):
     await clear_cache()
@@ -492,7 +492,7 @@ async def test_pois_near_pagination_and_search(client: AsyncClient):
 
 
 # ---------------------------------------------------------------------------
-# Keep existing tests passing — health + schema counts
+# Keep existing tests passing - health + schema counts
 # ---------------------------------------------------------------------------
 async def test_health_still_passes(client):
     r = await client.get("/api/v1/health")

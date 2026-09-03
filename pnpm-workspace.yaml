@@ -2,7 +2,7 @@ packages:
   - "apps/*"
   - "packages/*"
 
-# Build scripts — esbuild is required for vite/esbuild (§8.6 allow list)
+# Build scripts - esbuild is required for vite/esbuild (§8.6 allow list)
 allowBuilds:
   esbuild: true
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * NPM supply chain age gate — §8.6
+ * NPM supply chain age gate - §8.6
  * Fails if any package in pnpm-lock.yaml was released <7 days ago.
  * Verifies minimumReleaseAge:10080 transitively.
  *
@@ -31,7 +31,7 @@ function parseArgs() {
 
 function extractPackages(lockText) {
   // pnpm-lock.yaml v9: packages like `pkg@1.2.3:` keys
-  // naive regex — good enough for scaffolding, refine if needed
+  // naive regex - good enough for scaffolding, refine if needed
   const pkgs = new Set();
   for (const line of lockText.split("\n")) {
     const m = line.match(/^\s{2}['"]?([^'"\s:]+)@([^'"\s:]+)['"]?:/);
@@ -76,14 +76,14 @@ async function main() {
   const maxAgeMs = days * 24 * 60 * 60 * 1000;
   const p = path.resolve(lockfile);
   if (!fs.existsSync(p)) {
-    console.log(`[age-gate] no lockfile at ${lockfile} — skipping (run pnpm install first)`);
+    console.log(`[age-gate] no lockfile at ${lockfile} - skipping (run pnpm install first)`);
     process.exit(0);
   }
   const text = fs.readFileSync(p, "utf-8");
   const pkgs = extractPackages(text);
   console.log(`[age-gate] checking ${pkgs.length} packages for <${days}d age...`);
   if (pkgs.length === 0) {
-    console.log("[age-gate] no packages found — ok");
+    console.log("[age-gate] no packages found - ok");
     process.exit(0);
   }
   // limit concurrency

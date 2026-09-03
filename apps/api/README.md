@@ -8,7 +8,7 @@ FastAPI + Postgres/PostGIS + SQLAlchemy 2.0 + asyncpg lean monolith (§7, §8).
 app/
   core/       # config, db, redis, errors (RFC 7807)
   modules/
-    auth/     # register/login/jwt/refresh — local only v1 (§12)
+    auth/     # register/login/jwt/refresh - local only v1 (§12)
     pois/     # categories, pois, staging, bbox query (§5, §14)
     visits/   # validation strategies, idempotency (§11)
     users/    # profile, stats, GDPR export/delete
@@ -16,7 +16,7 @@ app/
     health/   # liveness probe
   main.py     # FastAPI app factory
 etl/          # ingestion CLI entrypoint (same repo, separate process)
-alembic/      # migrations — DDL per §14
+alembic/      # migrations - DDL per §14
 tests/        # pytest + httpx + testcontainers
 ```
 

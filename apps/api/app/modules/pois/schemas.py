@@ -1,4 +1,4 @@
-"""POI schemas per §13.1, §13.3, §5.2 — data-driven categories, GeoJSON."""
+"""POI schemas per §13.1, §13.3, §5.2 - data-driven categories, GeoJSON."""
 
 from typing import Any
 
@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 
 # ---------------------------------------------------------------------------
-# Categories — §5.2, §13.1: [{id,slug,name,name_en,icon,color,sort_order,config,is_enabled}]
+# Categories - §5.2, §13.1: [{id,slug,name,name_en,icon,color,sort_order,config,is_enabled}]
 # ---------------------------------------------------------------------------
 class CategoryOut(BaseModel):
     id: int
@@ -23,7 +23,7 @@ class CategoryOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# POIs — GeoJSON FeatureCollection (§10: dynamic GeoJSON via GET /pois?bbox=)
+# POIs - GeoJSON FeatureCollection (§10: dynamic GeoJSON via GET /pois?bbox=)
 # ---------------------------------------------------------------------------
 class PoiProperties(BaseModel):
     id: int

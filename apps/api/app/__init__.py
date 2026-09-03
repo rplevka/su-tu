@@ -1,1 +1,1 @@
-"""su-tu API — lean monolith (§7)."""
+"""su-tu API - lean monolith (§7)."""

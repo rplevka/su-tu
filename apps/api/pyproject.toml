@@ -1,7 +1,7 @@
 [project]
 name = "su-tu-api"
 version = "0.1.0"
-description = "su-tu API — FastAPI + PostGIS lean monolith (§7, §8)"
+description = "su-tu API - FastAPI + PostGIS lean monolith (§7, §8)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# ETL extras per §6 — GeoPandas stack (install separately for ingestion)
+# ETL extras per §6 - GeoPandas stack (install separately for ingestion)
 etl = [
   "geopandas>=1.0",
   "pyproj>=3.7",
@@ -60,7 +60,7 @@ packages = ["app"]
 
 [tool.uv]
 package = true
-# Supply chain age gate §8.6 — constrain packages that were <7d old at scaffold (Sep 1 2026)
+# Supply chain age gate §8.6 - constrain packages that were <7d old at scaffold (Sep 1 2026)
 # so uv.lock passes `scripts/check-python-age.py`. Remove upper bounds once packages age.
 constraint-dependencies = [
   "click<8.5.0",

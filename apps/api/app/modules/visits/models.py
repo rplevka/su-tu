@@ -1,4 +1,4 @@
-"""Visit domain model — immutable log (§14 DDL, §11 validation)."""
+"""Visit domain model - immutable log (§14 DDL, §11 validation)."""
 
 from datetime import datetime
 

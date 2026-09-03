@@ -1,1 +1,1 @@
-"""visits — validation strategies, idempotency (§11)."""
+"""visits - validation strategies, idempotency (§11)."""

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // §13 API Design + §11 GPS Validation + Appendix B Shared Package Example
-// Single source of truth for contracts — used by API (openapi), web, mobile (§18).
+// Single source of truth for contracts - used by API (openapi), web, mobile (§18).
 
 export const GpsFixSchema = z.object({
   lat: z.number().min(-90).max(90),

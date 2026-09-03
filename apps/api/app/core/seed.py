@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""Idempotent seed for Phase 0 — categories + sample POIs (§5.3, §14).
+"""Idempotent seed for Phase 0 - categories + sample POIs (§5.3, §14).
 
 Usage:
     uv run python -m app.core.seed
@@ -22,7 +22,7 @@ from app.modules.auth.models import RefreshToken, User  # noqa: F401 - ensure ta
 from app.modules.pois.models import Category, Poi, StagingPoi  # noqa: F401
 from app.modules.visits.models import Visit  # noqa: F401
 
-# §5.3 full config JSONB per category — matches migration seed
+# §5.3 full config JSONB per category - matches migration seed
 CATEGORIES: list[dict[str, Any]] = [
     {
         "slug": "soutok",
@@ -80,14 +80,14 @@ CATEGORIES: list[dict[str, Any]] = [
     },
 ]
 
-# 5 sample POIs — 2 soutok + 3 pramen, realistic CZ coords (§14)
+# 5 sample POIs - 2 soutok + 3 pramen, realistic CZ coords (§14)
 POIS: list[dict[str, Any]] = [
     {
         "category_slug": "soutok",
         "slug": "soutok-vltava-berounka",
         "name": "Soutok Vltavy a Berounky",
         "alt_names": ["Soutok Vltavy s Berounkou"],
-        "description": "Soutok Vltavy a Berounky u Lahovic, Praha — významná pražská soutoková lokalita.",  # noqa: E501
+        "description": "Soutok Vltavy a Berounky u Lahovic, Praha - významná pražská soutoková lokalita.",  # noqa: E501
         "lon": 14.3571,
         "lat": 49.9942,
         "source": "dibavod",
@@ -101,7 +101,7 @@ POIS: list[dict[str, Any]] = [
         "slug": "soutok-labe-vltava",
         "name": "Soutok Labe a Vltavy",
         "alt_names": ["Mělnický soutok"],
-        "description": "Soutok Labe a Vltavy u Mělníka — největší český soutok.",
+        "description": "Soutok Labe a Vltavy u Mělníka - největší český soutok.",
         "lon": 14.4745,
         "lat": 50.3489,
         "source": "dibavod",
@@ -225,7 +225,7 @@ async def seed(session: AsyncSession | None = None) -> None:
 
 
 async def main() -> None:
-    # Ensure tables exist — if running against a fresh DB without alembic, create via Base.metadata
+    # Ensure tables exist - if running against a fresh DB without alembic, create via Base.metadata
     # In normal dev via alembic this is no-op (tables already exist)
     async with engine.begin() as conn:
         # Create PostGIS extension if missing (requires superuser in some setups; ignore failure)

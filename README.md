@@ -1,8 +1,8 @@
 # su-tu
 
-*su tu* — Moravian Czech dialect for *jsem tu* / *I am here*.
+*su tu* - Moravian Czech dialect for *jsem tu* / *I am here*.
 
-Czech app for collecting river confluences (*soutoky*) and springs (*prameny*) — geocaching for valleys. Extensible to churches, caves, lookouts, etc. Go to the point (30–50 m), log with GPS, collect it.
+Czech app for collecting river confluences (*soutoky*) and springs (*prameny*) - geocaching for valleys. Extensible to churches, caves, lookouts, etc. Go to the point (30–50 m), log with GPS, collect it.
 
 Hobby project for ~10 users. Two friends, vibe coding.
 
@@ -13,7 +13,7 @@ Hobby project for ~10 users. Two friends, vibe coding.
 - **Maps:** OpenStreetMap vector tiles (PMTiles), MapLibre GL
 - **Infra:** Docker Compose, Oracle Always Free VM target (portable)
 
-See [`docs/design.md`](docs/design.md) — single source of truth for architecture, domain, and constraints.
+See [`docs/design.md`](docs/design.md) - single source of truth for architecture, domain, and constraints.
 
 ## Quick Start (Docker-first)
 
@@ -53,8 +53,8 @@ docs/design.md
 
 ## Roadmap
 
-Small isolated sessions per `docs/design.md §19` — schema → auth → POI APIs → map → mobile → admin. Each session references its section and updates the decision log if it diverges.
+Small isolated sessions per `docs/design.md §19` - schema → auth → POI APIs → map → mobile → admin. Each session references its section and updates the decision log if it diverges.
 
 ## Status
 
-Draft v0.1 — design complete, no implementation yet.
+Draft v0.1 - design complete, no implementation yet.

@@ -1,4 +1,4 @@
-// Shared eslint base — extend in web/mobile
+// Shared eslint base - extend in web/mobile
 export default {
-  // placeholder — fill with @typescript-eslint + prettier when needed
+  // placeholder - fill with @typescript-eslint + prettier when needed
 };

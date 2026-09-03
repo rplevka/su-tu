@@ -1,4 +1,4 @@
-"""Visit write API tests — §11.1, §13.1, §13.2, §8.3, §8.4, §5.2 (§17 pytest+httpx)."""
+"""Visit write API tests - §11.1, §13.1, §13.2, §8.3, §8.4, §5.2 (§17 pytest+httpx)."""
 
 import datetime
 import uuid
@@ -69,7 +69,7 @@ async def test_visits_auth_required_get(client: AsyncClient):
 
 
 # ---------------------------------------------------------------------------
-# Success — soutok 50m, pramen 30m data-driven (§5.2, §11.1)
+# Success - soutok 50m, pramen 30m data-driven (§5.2, §11.1)
 # ---------------------------------------------------------------------------
 async def test_visit_success_soutok(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
@@ -114,7 +114,7 @@ async def test_visit_success_pramen(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Too far — ST_Distance > category.default_radius_m
+# Too far - ST_Distance > category.default_radius_m
 # ---------------------------------------------------------------------------
 async def test_visit_too_far_soutok(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
@@ -161,7 +161,7 @@ async def test_visit_too_far_pramen(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Bad accuracy — accuracy > max_accuracy_m (50)
+# Bad accuracy - accuracy > max_accuracy_m (50)
 # ---------------------------------------------------------------------------
 async def test_visit_bad_accuracy(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
@@ -185,7 +185,7 @@ async def test_visit_bad_accuracy(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Stale fix — abs(now - fix.timestamp) > max_age_seconds (300)
+# Stale fix - abs(now - fix.timestamp) > max_age_seconds (300)
 # ---------------------------------------------------------------------------
 async def test_visit_stale_fix_old(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
@@ -228,7 +228,7 @@ async def test_visit_stale_fix_future(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Idempotent retry — same (user_id, poi_id) returns 200 was_already_collected true
+# Idempotent retry - same (user_id, poi_id) returns 200 was_already_collected true
 # ---------------------------------------------------------------------------
 async def test_visit_idempotent_same_poi(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
@@ -271,7 +271,7 @@ async def test_visit_idempotent_same_poi(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Client_uuid replay — same uuid returns same visit (offline queue §13.2)
+# Client_uuid replay - same uuid returns same visit (offline queue §13.2)
 # ---------------------------------------------------------------------------
 async def test_visit_client_uuid_replay(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
@@ -315,7 +315,7 @@ async def test_visit_client_uuid_replay(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Validation — lat/lon ranges §8.5 => 422, poi not found => 404
+# Validation - lat/lon ranges §8.5 => 422, poi not found => 404
 # ---------------------------------------------------------------------------
 async def test_visit_invalid_lat_lon(client: AsyncClient):
     access, _ = await _register_and_login(client)
@@ -361,7 +361,7 @@ async def test_visit_poi_not_found(client: AsyncClient):
 
 
 # ---------------------------------------------------------------------------
-# GET /visits/me — history + check collected
+# GET /visits/me - history + check collected
 # ---------------------------------------------------------------------------
 async def test_visits_me_history_and_check(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
@@ -406,7 +406,7 @@ async def test_visits_me_history_and_check(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Keep existing tests passing — health + schema + pois
+# Keep existing tests passing - health + schema + pois
 # ---------------------------------------------------------------------------
 async def test_keep_schema_seeded(client, db_session):
     result = await db_session.execute(text("SELECT count(*) FROM categories"))

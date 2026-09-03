@@ -1,4 +1,4 @@
-"""Test setup — pytest + httpx + testcontainers (§17)."""
+"""Test setup - pytest + httpx + testcontainers (§17)."""
 
 import os
 
@@ -10,7 +10,7 @@ from sqlalchemy.pool import NullPool
 from app.core.db import get_session
 from app.main import app
 
-# Test DB override — use localhost when running pytest locally (§18.1)
+# Test DB override - use localhost when running pytest locally (§18.1)
 # .env has DATABASE_URL pointing to `db` (docker host); tests need localhost.
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",

@@ -2,7 +2,7 @@
   "name": "su-tu",
   "private": true,
   "version": "0.1.0",
-  "description": "su-tu — Czech app for collecting soutoky and prameny",
+  "description": "su-tu - Czech app for collecting soutoky and prameny",
   "packageManager": "pnpm@11.25.0",
   "type": "module",
   "engines": {

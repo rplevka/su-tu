@@ -1,4 +1,4 @@
-"""Users router — GET/PATCH /me + stats/export/delete (§13.1, §4, §12)."""
+"""Users router - GET/PATCH /me + stats/export/delete (§13.1, §4, §12)."""
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -46,7 +46,7 @@ async def export_me(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ):
-    # GDPR export per §13.1 — user + visits
+    # GDPR export per §13.1 - user + visits
     result = await session.execute(
         select(Visit).where(Visit.user_id == current_user.id).order_by(Visit.visited_at)
     )
@@ -83,7 +83,7 @@ async def delete_me(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ):
-    # GDPR delete per §13.1, §12 — hard delete PII, cascade visits + refresh tokens
+    # GDPR delete per §13.1, §12 - hard delete PII, cascade visits + refresh tokens
     user_id = current_user.id
     # Delete refresh tokens first (cascade would also handle)
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))

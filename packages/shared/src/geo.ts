@@ -1,4 +1,4 @@
-// Shared geo utils — haversine for optimistic UI before server check (§9.3, §10)
+// Shared geo utils - haversine for optimistic UI before server check (§9.3, §10)
 // Server is source of truth via PostGIS ST_Distance geography (§11), this is client-side only.
 
 export function haversineMeters(
@@ -20,7 +20,7 @@ export function bboxFromCenter(
   center: { lat: number; lon: number },
   radiusM: number,
 ): [number, number, number, number] {
-  // [minLon, minLat, maxLon, maxLat] — naive equirectangular, good enough for CZ bbox helper
+  // [minLon, minLat, maxLon, maxLat] - naive equirectangular, good enough for CZ bbox helper
   const degLat = radiusM / 111320;
   const degLon = radiusM / (111320 * Math.cos((center.lat * Math.PI) / 180));
   return [

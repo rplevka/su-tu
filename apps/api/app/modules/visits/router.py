@@ -1,4 +1,4 @@
-"""Visit router — Phase 1 write + history per §11.1, §13.1, §13.2, §8.3, §8.4, §5.2."""
+"""Visit router - Phase 1 write + history per §11.1, §13.1, §13.2, §8.3, §8.4, §5.2."""
 
 import logging
 from datetime import UTC, datetime
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# Rate limit helper — §8.5 per user + IP via Redis sliding window, fail-open
+# Rate limit helper - §8.5 per user + IP via Redis sliding window, fail-open
 # ---------------------------------------------------------------------------
 RATE_LIMIT_WINDOW_S = 60
 RATE_LIMIT_USER_PER_MIN = 30
@@ -42,7 +42,7 @@ async def _check_rate_limit(user_id: int, ip: str) -> tuple[bool, int]:
         pipe = redis_client.pipeline()
         k_user = f"rl:visits:user:{user_id}"
         k_ip = f"rl:visits:ip:{ip}"
-        # INCR + EXPIRE trick — count per 60s window
+        # INCR + EXPIRE trick - count per 60s window
         pipe.incr(k_user)
         pipe.expire(k_user, RATE_LIMIT_WINDOW_S)
         pipe.incr(k_ip)
@@ -90,7 +90,7 @@ def _get_ip(request: Request) -> str:
 
 
 # ---------------------------------------------------------------------------
-# POST /visits — server-validated collect + idempotent §11.1 §13.2
+# POST /visits - server-validated collect + idempotent §11.1 §13.2
 # ---------------------------------------------------------------------------
 @router.post("")
 @router.post("/")
@@ -100,17 +100,17 @@ async def create_visit(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> Any:
-    # 1) Idempotency on client_uuid (§13.2 offline replay) — before validation per spec
+    # 1) Idempotency on client_uuid (§13.2 offline replay) - before validation per spec
     #    return existing visit with was_already_collected true (200)
     if payload.client_uuid:
         existing_uuid = await service.get_visit_by_client_uuid(session, payload.client_uuid)
         if existing_uuid is not None:
             # If same user, idempotent return; if different user, conflict
             if existing_uuid.user_id == current_user.id:
-                # Return same visit irrespective of poi_id mismatch — idempotent on client_uuid
+                # Return same visit irrespective of poi_id mismatch - idempotent on client_uuid
                 resp = service.format_visit_response(existing_uuid, was_already_collected=True)
                 return JSONResponse(content=resp, status_code=200)
-            # Collision across users — unlikely but handle as conflict
+            # Collision across users - unlikely but handle as conflict
             return problem_response(
                 409,
                 "Conflict",
@@ -118,7 +118,7 @@ async def create_visit(
                 "CLIENT_UUID_CONFLICT",
             )
 
-    # 2) Idempotency on (user_id, poi_id) — §13.2 second call returns existing
+    # 2) Idempotency on (user_id, poi_id) - §13.2 second call returns existing
     existing_up = await service.get_visit_by_user_poi(session, current_user.id, payload.poi_id)
     if existing_up is not None:
         resp = service.format_visit_response(existing_up, was_already_collected=True)
@@ -130,7 +130,7 @@ async def create_visit(
         return problem_response(404, "Not Found", f"POI {payload.poi_id} not found", "NOT_FOUND")
     poi, category = poi_cat
 
-    # Optional: reject hidden POIs? Keep permissive — only block if pending
+    # Optional: reject hidden POIs? Keep permissive - only block if pending
     # but we enforce published for consistency with map filter §5.4
     # If status != published, treat as not found for non-admins
     # For now allow any status; uncomment to enforce:
@@ -139,7 +139,7 @@ async def create_visit(
     #         404, "Not Found", f"POI {payload.poi_id} not available", "NOT_FOUND"
     #     )
 
-    # 4) Rate limiting — per user + IP (§8.5)
+    # 4) Rate limiting - per user + IP (§8.5)
     # Order unchanged: idempotency checks above run before rate limit.
     ip = _get_ip(request)
     limited, retry_after = await _check_rate_limit(current_user.id, ip)
@@ -219,7 +219,7 @@ async def create_visit(
             request_id=rid,
         )
 
-    # 7) Insert verified visit — visited_at = now, fix fields stored (§14 DDL)
+    # 7) Insert verified visit - visited_at = now, fix fields stored (§14 DDL)
     try:
         visit = await service.create_visit(
             session,
@@ -234,7 +234,7 @@ async def create_visit(
             now=now,
         )
     except IntegrityError:
-        # Race on unique constraints — fetch existing and return idempotent
+        # Race on unique constraints - fetch existing and return idempotent
         await session.rollback()
         # Try client_uuid first, then user+poi
         if payload.client_uuid:
@@ -256,7 +256,7 @@ async def create_visit(
 
 
 # ---------------------------------------------------------------------------
-# GET /visits/me — history + check collected §13.1
+# GET /visits/me - history + check collected §13.1
 # Supports: /visits/me and /visits/me?poi_id= for check
 # Auth required via Bearer access 15m §12
 # ---------------------------------------------------------------------------
@@ -272,7 +272,7 @@ async def list_my_visits(
         visits = await service.list_visits_for_user(session, current_user.id, poi_id=poi_id)
         if visits:
             v = visits[0]
-            # Return collected=true with visit details — include both shapes for compat
+            # Return collected=true with visit details - include both shapes for compat
             ts = v.visited_at.isoformat() if v.visited_at else None
             # For check endpoint, return object with collected flag
             return JSONResponse(
@@ -292,11 +292,11 @@ async def list_my_visits(
                     "visited_at": ts,
                 }
             )
-        # Not visited — check if POI exists to return 404 vs collected false
+        # Not visited - check if POI exists to return 404 vs collected false
         poi_cat = await service.get_poi_with_category(session, poi_id)
         if poi_cat is None:
             return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")
-        # Exists but not collected — return collected false (200) for check
+        # Exists but not collected - return collected false (200) for check
         return JSONResponse(
             content={
                 "collected": False,
@@ -309,7 +309,7 @@ async def list_my_visits(
             }
         )
 
-    # History — no poi_id filter: return list of visits
+    # History - no poi_id filter: return list of visits
     visits = await service.list_visits_for_user(session, current_user.id)
     # Shape: list of visits; keep compatibility with object wrapper
     # Tests for history may expect raw list or object with visits.
