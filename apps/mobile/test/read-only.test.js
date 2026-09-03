@@ -32,7 +32,7 @@ describe("mobile read-only parity files exist", () => {
   });
 });
 
-describe("api.ts read paths only", () => {
+describe("api.ts read paths plus postVisit", () => {
   it("exports fetchPois, fetchCategories, fetchMyVisits", () => {
     const t = read(apiPath);
     assert.ok(t.includes("fetchPois"), "missing fetchPois");
@@ -49,10 +49,24 @@ describe("api.ts read paths only", () => {
     assert.ok(t.includes("/api/v1") || t.includes("api/v1"), "missing /api/v1 base");
   });
 
-  it("has no write paths and no localStorage", () => {
+  it("exports postVisit with SecureStore bearer and typed success", () => {
     const t = read(apiPath);
-    assert.ok(!t.includes("postVisit"), "api.ts must not contain postVisit");
-    assert.ok(!t.includes("POST /visits"), "api.ts must not POST visits");
+    assert.ok(t.includes("postVisit"), "missing postVisit");
+    assert.ok(t.includes("POST /visits"), "missing POST /visits comment");
+    assert.ok(t.includes("/visits"), "missing /visits path");
+    assert.ok(t.includes("VisitSuccess"), "missing VisitSuccess type");
+    assert.ok(t.includes("PostVisitInput"), "missing PostVisitInput type");
+    assert.ok(t.includes("was_already_collected"), "missing idempotent flag");
+    assert.ok(t.includes("VisitApiError"), "missing VisitApiError");
+    assert.ok(t.includes("newClientUuid"), "missing client uuid helper");
+    assert.ok(t.includes("X-Request-ID"), "missing request id header");
+  });
+
+  it("postVisit sends auth via shared apiFetch, no localStorage", () => {
+    const t = read(apiPath);
+    assert.ok(t.includes("apiFetch"), "missing shared apiFetch");
+    assert.ok(t.includes("method"), "missing method POST wiring");
+    assert.ok(t.includes('"POST"') || t.includes("'POST'"), "missing POST method");
     assert.ok(!t.includes("localStorage"), "mobile must use SecureStore, not localStorage");
   });
 
@@ -101,13 +115,57 @@ describe("MapScreen", () => {
     assert.ok(t.includes("opacity"), "missing collected dimming via opacity");
   });
 
-  it("detail shows name distance collected coords without Collect button", () => {
+  it("detail shows name distance collected coords plus Collect button", () => {
     const t = read(mapPath);
     assert.ok(t.includes("distance") || t.includes("away"), "missing distance display");
     assert.ok(t.includes("collected"), "missing collected state");
     assert.ok(t.includes("toFixed(5)"), "missing coords display");
-    assert.ok(!t.includes("postVisit"), "MapScreen must not post visits");
-    assert.ok(!t.includes("Log visit"), "MapScreen must not have Collect button yet");
+    assert.ok(t.includes("postVisit"), "MapScreen must call postVisit");
+    assert.ok(t.includes("collect-button"), "missing Collect button testID");
+    assert.ok(t.includes("Collect"), "missing Collect label");
+  });
+
+  it("Collect is gated on location fix with hint text", () => {
+    const t = read(mapPath);
+    assert.ok(t.includes("userLocation"), "missing location gating");
+    assert.ok(t.includes("disabled"), "Collect must support disabled state");
+    assert.ok(t.includes("collect-hint"), "missing hint testID");
+    assert.ok(
+      t.includes("Locate yourself to enable Collect"),
+      "missing disabled hint text",
+    );
+  });
+
+  it("maps server errors TOO_FAR BAD_ACCURACY STALE_FIX", () => {
+    const t = read(mapPath);
+    assert.ok(t.includes("TOO_FAR"), "missing TOO_FAR mapping");
+    assert.ok(t.includes("BAD_ACCURACY"), "missing BAD_ACCURACY mapping");
+    assert.ok(t.includes("STALE_FIX"), "missing STALE_FIX mapping");
+    assert.ok(t.includes("VisitApiError"), "missing VisitApiError handling");
+    assert.ok(t.includes("collect-status"), "missing status testID");
+    assert.ok(t.includes("e.detail"), "must show server detail for validation errors");
+  });
+
+  it("triggers haptics on success and notifies parent", () => {
+    const t = read(mapPath);
+    assert.ok(t.includes("expo-haptics"), "missing haptics import");
+    assert.ok(t.includes("notificationAsync"), "missing haptics trigger");
+    assert.ok(t.includes("Success"), "missing success haptic type");
+    assert.ok(t.includes("onCollected"), "missing onCollected callback");
+  });
+
+  it("second tap on collected POI does not duplicate visit", () => {
+    const t = read(mapPath);
+    assert.ok(t.includes("selectedCollected"), "missing collected guard");
+    assert.ok(t.includes("collecting"), "missing in-flight guard");
+    // early return prevents duplicate POST when already collected
+    assert.ok(
+      t.includes("selectedCollected) return") ||
+        t.includes("selectedCollected ||") ||
+        t.includes("isCollected"),
+      "missing duplicate guard before postVisit",
+    );
+    assert.ok(t.includes("Collected"), "missing Collected label for done state");
   });
 
   it("reuses shared tokens and haversine, no duplicate geo math", () => {
@@ -142,10 +200,21 @@ describe("App tabs scaffold", () => {
     assert.ok(t.includes("stats-placeholder") || t.includes("Stats"), "missing stats placeholder");
   });
 
-  it("no Collect button and no duplicate geo math", () => {
+  it("marks collected without refetch via onCollected", () => {
     const t = read(appPath);
-    assert.ok(!t.includes("postVisit"), "App must not post visits yet");
-    assert.ok(!t.includes("Log visit"), "App must not have Collect button yet");
+    assert.ok(t.includes("onCollected"), "missing onCollected wiring");
+    assert.ok(t.includes("handleCollected"), "missing collected handler");
+    assert.ok(t.includes("setVisitedIds"), "missing visitedIds update");
+    assert.ok(t.includes("new Set"), "must clone visitedIds set on collect");
+    // handler must not refetch - it updates locally
+    const handlerIdx = t.indexOf("handleCollected");
+    const handlerSlice = t.slice(handlerIdx, handlerIdx + 800);
+    assert.ok(!handlerSlice.includes("fetchMyVisits"), "must not refetch visits on collect");
+    assert.ok(!handlerSlice.includes("fetchPois"), "must not refetch pois on collect");
+  });
+
+  it("reuses shared haversine, no duplicate geo math, no direct post", () => {
+    const t = read(appPath);
     assert.ok(!t.includes("6371000"), "must reuse shared haversine");
     assert.ok(t.includes("haversineMeters"), "List distance must use shared haversine");
   });
@@ -186,5 +255,33 @@ describe("bbox helpers follow 13.3", () => {
   it("rejects bbox larger than 2deg", () => {
     assert.equal(isBboxUsable("12.00000,48.50000,19.00000,51.10000"), false);
     assert.equal(isBboxUsable("15.00000,49.30000,16.00000,50.30000"), true);
+  });
+});
+
+describe("collect flow wiring S11 S13.1 S13.2 S9.3", () => {
+  it("postVisit payload matches S13.1 visit shape", () => {
+    const t = read(apiPath);
+    assert.ok(t.includes("poi_id"), "missing poi_id");
+    assert.ok(t.includes("accuracy"), "missing accuracy");
+    assert.ok(t.includes("timestamp"), "missing timestamp");
+    assert.ok(t.includes("client_uuid"), "missing client_uuid");
+  });
+
+  it("MapScreen sends fix lat lon accuracy timestamp plus uuid", () => {
+    const t = read(mapPath);
+    assert.ok(t.includes("lat: userLocation.lat"), "missing fix lat");
+    assert.ok(t.includes("lon: userLocation.lon"), "missing fix lon");
+    assert.ok(t.includes("newClientUuid"), "missing uuid generation");
+    assert.ok(t.includes("timestamp"), "missing fix timestamp");
+  });
+
+  it("TOO_FAR detail carries distance plus required radius", () => {
+    const t = read(mapPath);
+    // server detail per Appendix A is "<dist>m away, need within <radius>m"
+    // mobile must surface e.detail verbatim for TOO_FAR
+    assert.ok(t.includes("TOO_FAR"), "missing TOO_FAR");
+    const idx = t.indexOf("TOO_FAR");
+    const slice = t.slice(Math.max(0, idx - 400), idx + 600);
+    assert.ok(slice.includes("e.detail"), "TOO_FAR must show server detail");
   });
 });

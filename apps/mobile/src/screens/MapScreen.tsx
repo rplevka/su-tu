@@ -1,15 +1,23 @@
 /**
- * Mobile map read-only parity per 9.3 + 10 + 13.3 + 13.1 + 9.2.
+ * Mobile map per 9.3 + 10 + 13.3 + 13.1 + 9.2 + 11 + 13.2.
  * react-native-maps MapView with plain markers from visible region bbox.
  * Category filter chips. Collected dimming via visitedIds set.
- * Tap marker shows name, distance, collected state, coords. No Collect yet.
+ * Tap marker shows name, distance, collected state, coords plus Collect.
  */
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import MapView, { Marker, type Region } from "react-native-maps";
+import * as Haptics from "expo-haptics";
 import { categoryTokens, haversineMeters } from "@su-tu/shared";
-import type { Category, PoiFeature } from "../lib/api";
+import {
+  VisitApiError,
+  newClientUuid,
+  postVisit,
+  type Category,
+  type PoiFeature,
+  type VisitSuccess,
+} from "../lib/api";
 import type { MobilePosition } from "../hooks/useLocation";
 
 export const CZ_INITIAL_REGION: Region = {
@@ -54,6 +62,7 @@ export type MapScreenProps = {
   locating: boolean;
   onLocate: () => void;
   locationError: string | null;
+  onCollected?: (visit: VisitSuccess) => void;
 };
 
 export default function MapScreen({
@@ -69,8 +78,19 @@ export default function MapScreen({
   locating,
   onLocate,
   locationError,
+  onCollected,
 }: MapScreenProps) {
   const mapRef = useRef<MapView | null>(null);
+  const [collecting, setCollecting] = useState(false);
+  const [collectMsg, setCollectMsg] = useState<string | null>(null);
+  const [collectOk, setCollectOk] = useState(false);
+
+  const selectedId = selected?.properties.id ?? null;
+  useEffect(() => {
+    setCollecting(false);
+    setCollectMsg(null);
+    setCollectOk(false);
+  }, [selectedId]);
 
   const handleRegionComplete = (region: Region) => {
     onRegionChange(bboxFromRegion(region));
@@ -103,6 +123,62 @@ export default function MapScreen({
       : null;
 
   const selectedCollected = selected ? visitedIds.has(selected.properties.id) : false;
+
+  const collectDisabled = selectedCollected || collecting || userLocation == null;
+
+  const handleCollect = async () => {
+    if (!selected || !userLocation || collecting || selectedCollected) return;
+    setCollecting(true);
+    setCollectMsg(null);
+    setCollectOk(false);
+    try {
+      const accuracy = userLocation.accuracy ?? 50;
+      let timestamp: string;
+      try {
+        const d = new Date(userLocation.timestamp);
+        timestamp = Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+      } catch {
+        timestamp = new Date().toISOString();
+      }
+      const visit = await postVisit({
+        poi_id: selected.properties.id,
+        lat: userLocation.lat,
+        lon: userLocation.lon,
+        accuracy,
+        timestamp,
+        client_uuid: newClientUuid(),
+      });
+      try {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {
+        // haptics is best-effort on device
+      }
+      setCollectOk(true);
+      setCollectMsg(visit.was_already_collected ? "Already collected." : "Collected.");
+      onCollected?.(visit);
+    } catch (e) {
+      setCollectOk(false);
+      if (e instanceof VisitApiError) {
+        if (e.status === 401) {
+          setCollectMsg("Please log in to collect.");
+        } else if (e.status === 429) {
+          const wait = e.retryAfter != null ? ` Wait ${e.retryAfter} s.` : "";
+          setCollectMsg(`Rate limited.${wait} Try again later.`);
+        } else if (
+          e.status === 400 &&
+          (e.code === "TOO_FAR" || e.code === "BAD_ACCURACY" || e.code === "STALE_FIX")
+        ) {
+          setCollectMsg(e.detail);
+        } else {
+          setCollectMsg(e.detail || "Collect failed.");
+        }
+      } else {
+        setCollectMsg(e instanceof Error ? e.message : "Collect failed.");
+      }
+    } finally {
+      setCollecting(false);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -200,6 +276,33 @@ export default function MapScreen({
                 : ""}
             </Text>
           )}
+          <TouchableOpacity
+            style={[styles.collectButton, collectDisabled && styles.collectButtonDisabled]}
+            onPress={handleCollect}
+            disabled={collectDisabled}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: collectDisabled }}
+            testID="collect-button"
+          >
+            <Text
+              style={[styles.collectText, collectDisabled && styles.collectTextDisabled]}
+            >
+              {selectedCollected ? "Collected" : collecting ? "Collecting..." : "Collect"}
+            </Text>
+          </TouchableOpacity>
+          {collectMsg && (
+            <Text
+              style={[styles.collectStatus, collectOk ? styles.collectOk : styles.collectError]}
+              testID="collect-status"
+            >
+              {collectMsg}
+            </Text>
+          )}
+          {!userLocation && !selectedCollected && (
+            <Text style={styles.collectHint} testID="collect-hint">
+              Locate yourself to enable Collect.
+            </Text>
+          )}
           <TouchableOpacity onPress={() => onSelect(null)} accessibilityRole="button">
             <Text style={styles.detailClose}>Close</Text>
           </TouchableOpacity>
@@ -267,4 +370,18 @@ const styles = StyleSheet.create({
   detailName: { fontSize: 16, fontWeight: "600" },
   detailMeta: { fontSize: 13, color: "#475569", marginTop: 2 },
   detailClose: { color: "#1e40af", marginTop: 8, fontWeight: "600" },
+  collectButton: {
+    marginTop: 10,
+    backgroundColor: "#1e40af",
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  collectButtonDisabled: { backgroundColor: "#cbd5e1" },
+  collectText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  collectTextDisabled: { color: "#475569" },
+  collectStatus: { fontSize: 13, marginTop: 8 },
+  collectOk: { color: "#15803d" },
+  collectError: { color: "#b91c1c" },
+  collectHint: { fontSize: 12, color: "#64748b", marginTop: 6 },
 });
