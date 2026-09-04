@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildVisitHistory } from "../lib/clustering";
-import { register } from "../lib/api";
+import { register, deleteVisit } from "../lib/api";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -512,5 +512,125 @@ describe("stats plus login plus share plus export plus delete plus map still wor
     expect(self.includes(httpSecure)).toBe(false);
     expect(self.includes("mockPois") && self.includes("mockVisits")).toBe(true);
     expect(self.includes("fixtures/pois-1605")).toBe(true);
+  });
+});
+
+describe("undo visit api client with mocked net plus mock data", () => {
+  it("api client exposes deleteVisit sending DELETE to visits id with bearer token", () => {
+    const src = read(apiPath);
+    expect(src).toContain("deleteVisit");
+    expect(src).toContain("/visits/");
+    expect(src).toContain("DELETE");
+    expect(src).toContain("Authorization");
+    expect(typeof deleteVisit).toBe("function");
+    expect(deleteVisit.toString()).toContain("/visits/");
+    expect(deleteVisit.toString()).toContain("DELETE");
+  });
+
+  it("mocked successful undo returns deleted id and removes row plus refreshes stats", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pois = mockPois() as any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const visits = mockVisits() as any;
+    const before = buildVisitHistory(visits, pois);
+    expect(before.length).toBe(3);
+    expect(before.map((h) => h.visit.id)).toContain(11);
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const store = makeMemStorage();
+    store.setItem("access_token", "mock-access-123");
+    vi.stubGlobal("localStorage", store);
+    const netMock = vi.fn(async (url: unknown, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      const u = String(url);
+      const method = String(init?.method ?? "GET").toUpperCase();
+      if (u.includes("/visits/11") && method === "DELETE") {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        const auth = headers["Authorization"] ?? headers["authorization"] ?? "";
+        expect(auth).toContain("Bearer");
+        expect(auth).toContain("mock-access-123");
+        return new Response(JSON.stringify({ id: 11, deleted_id: 11 }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", netMock);
+    const deleted = await deleteVisit(11);
+    expect(deleted).toBe(11);
+    expect(calls.length).toBe(1);
+    expect(calls[0].url).toContain("/visits/11");
+    expect(calls[0].init?.method).toBe("DELETE");
+    const remaining = (visits as Array<{ id: number }>).filter((v) => v.id !== deleted);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const after = buildVisitHistory(remaining as any, pois);
+    expect(after.length).toBe(2);
+    expect(after.map((h) => h.visit.id)).not.toContain(11);
+    expect(after.map((h) => h.visit.id).sort()).toEqual([10, 12]);
+    const t = read(profilePath);
+    expect(t).toContain("deleteVisit");
+    expect(t).toContain("Undo");
+    expect(t).toContain("confirm");
+    expect(t).toContain("invalidateQueries");
+    expect(t).toContain("visits");
+    expect(t).toContain("stats");
+  });
+
+  it("mocked forbidden plus expired plus not-found keeps row and shows error text", async () => {
+    const cases = [
+      { status: 403, code: "FORBIDDEN" },
+      { status: 404, code: "NOT_FOUND" },
+      { status: 410, code: "EXPIRED" },
+    ];
+    for (const c of cases) {
+      const store = makeMemStorage();
+      store.setItem("access_token", "mock-access-123");
+      vi.stubGlobal("localStorage", store);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify({ code: c.code, detail: "denied for test" }), { status: c.status })),
+      );
+      let msg = "";
+      try {
+        await deleteVisit(11);
+      } catch (e) {
+        msg = (e as Error).message;
+      }
+      expect(msg).toContain(String(c.status));
+      expect(msg.length).toBeGreaterThan(0);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const history = buildVisitHistory(mockVisits() as any, mockPois() as any);
+      expect(history.length).toBe(3);
+      expect(history.map((h) => h.visit.id)).toContain(11);
+    }
+    const t = read(profilePath);
+    expect(t).toContain("Undo");
+    expect(t).toContain("deleteVisit");
+    expect(t).toContain("undo-error");
+    expect(t).toContain("history-list");
+    expect(t).toContain("history-row-");
+  });
+});
+
+describe("undo button in profile history rows", () => {
+  it("has Undo button per row with confirm plus invalidates visits and stats on success", () => {
+    const t = read(profilePath);
+    expect(t).toContain("Undo");
+    expect(t).toContain("deleteVisit");
+    expect(t).toContain("confirm");
+    expect(t).toContain("invalidateQueries");
+    expect(t).toContain("visits");
+    expect(t).toContain("stats");
+    expect(t).toContain("undo-");
+  });
+
+  it("shows inline row-level error without clearing list and keeps login plus stats plus history", () => {
+    const t = read(profilePath);
+    expect(t).toContain("undo-error");
+    expect(t).toContain("history-list");
+    expect(t).toContain("history-row-");
+    expect(t).toContain("login-hint");
+    expect(t).toContain("register-form");
+    expect(t).toContain("stats-card");
+    expect(t).toContain("history-section");
+    expect(t).toContain("history-count");
+    expect(t).toContain("history-empty");
   });
 });

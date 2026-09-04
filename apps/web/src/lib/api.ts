@@ -567,6 +567,28 @@ export async function postVisit(input: PostVisitInput): Promise<VisitSuccess> {
   throw new VisitApiError(res.status, problem, { retryAfter });
 }
 
+ /**
+  * DELETE /visits/{id} - undo own recent visit per §13.1.
+  * Sends DELETE with the stored bearer token via apiFetch, returns the
+  * deleted id on 200, throws an Error containing status plus body snippet
+  * on failure (403 forbidden, 404 not-found, 410 expired).
+  */
+export async function deleteVisit(visitId: number): Promise<number> {
+  const res = await apiFetch(`/visits/${visitId}`, { method: "DELETE" });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`DELETE /visits/${visitId} failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  try {
+    const data = (await res.json()) as { id?: unknown; deleted_id?: unknown };
+    if (typeof data.deleted_id === "number") return data.deleted_id;
+    if (typeof data.id === "number") return data.id;
+  } catch {
+    // empty body - fall through to visitId
+  }
+  return visitId;
+}
+
 export type RegisterResponse = {
   id: number;
   email: string;
