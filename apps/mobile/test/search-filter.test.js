@@ -10,6 +10,8 @@ const fixturePath = path.join(here, "fixtures", "pois-1605.json");
 const clusteringPath = path.join(mobileRoot, "src", "lib", "clustering.ts");
 const appPath = path.join(mobileRoot, "src", "App.tsx");
 const mapPath = path.join(mobileRoot, "src", "screens", "MapScreen.tsx");
+const sharedEnPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
+const sharedCsPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "cs.ts");
 
 function read(p) {
   return fs.readFileSync(p, "utf-8");
@@ -238,6 +240,8 @@ describe("distance-sorted list plus empty state", () => {
 
   it("List tab renders same filtered set sorted with count plus empty state", () => {
     const t = read(appPath);
+    const en = read(sharedEnPath);
+    const cs = read(sharedCsPath);
     assert.ok(t.includes("sortedPois"), "List must render sorted filtered set");
     assert.ok(t.includes("sortPoisForList"), "List ordering must use sort helper");
     assert.ok(t.includes("filteredPois"), "must keep shared filtered state");
@@ -245,9 +249,12 @@ describe("distance-sorted list plus empty state", () => {
     assert.ok(t.includes("data={sortedPois}"), "FlatList must render sorted set");
     assert.ok(t.includes("pois={filteredPois}"), "Map must render same filtered set");
     assert.ok(t.includes("list-count"), "missing list-count with visible count");
-    assert.ok(t.includes("places"), "count must show places");
+    assert.ok(t.includes("map.places"), "count must use map.places i18n key");
+    assert.ok(en.includes("places"), "en dict must keep places count text");
     assert.ok(t.includes("list-empty"), "missing list-empty empty state");
-    assert.ok(t.includes("No places match"), "missing empty-state message");
+    assert.ok(t.includes("map.listEmpty"), "empty state must use map.listEmpty i18n key");
+    assert.ok(en.includes("No places match"), "en dict must keep empty-state message");
+    assert.ok(cs.includes("Filtrum"), "cs dict must translate empty-state message");
     assert.ok(t.includes("haversineMeters"), "distance must reuse shared haversine");
   });
 });
@@ -255,27 +262,35 @@ describe("distance-sorted list plus empty state", () => {
 describe("search plus collected UI stays in memory with no extra request", () => {
   it("has search field plus All versus Collected versus Not-collected selector", () => {
     const t = read(appPath);
+    const en = read(sharedEnPath);
+    const cs = read(sharedCsPath);
     assert.ok(t.includes("search-input"), "missing search-input testID");
     assert.ok(t.includes("filter-search"), "missing filter-search label");
     assert.ok(t.includes("TextInput"), "search must be a TextInput");
-    assert.ok(t.includes("Search name"), "missing search placeholder");
+    assert.ok(t.includes("filter.searchPlaceholder"), "search must use filter.searchPlaceholder i18n key");
+    assert.ok(en.includes("Search name"), "en dict must keep search placeholder");
     assert.ok(t.includes("filter-all"), "missing filter-all selector");
     assert.ok(t.includes("filter-collected"), "missing filter-collected selector");
     assert.ok(t.includes("filter-not-collected"), "missing filter-not-collected selector");
-    assert.ok(t.includes("Collected"), "missing Collected label");
-    assert.ok(t.includes("Not collected"), "missing Not collected label");
+    assert.ok(t.includes("filter.collected"), "must use filter.collected i18n key");
+    assert.ok(t.includes("filter.notCollected"), "must use filter.notCollected i18n key");
+    assert.ok(en.includes("Not collected"), "en dict must keep Not collected label");
+    assert.ok(cs.includes("Nesebrane"), "cs dict must translate Not collected label");
     assert.ok(t.includes("filter-count"), "missing visible count");
     assert.ok(t.includes("filter-bar"), "missing shared filter bar");
+    assert.ok(t.includes("lang-toggle"), "missing CS/EN language toggle");
   });
 
   it("combines search plus collected plus category in memory", () => {
     const t = read(appPath);
+    const en = read(sharedEnPath);
     assert.ok(t.includes("filterPoisByCategory"), "must combine category chips");
     assert.ok(t.includes("filterPoisByCollected"), "must combine collected selector");
     assert.ok(t.includes("filterPoisBySearch"), "must combine name search");
     assert.ok(t.includes("collectedFilter"), "missing collected filter state");
     assert.ok(t.includes("visitsUnauthorized"), "must tolerate logged-out visits");
-    assert.ok(t.includes("currently showing all"), "missing logged-out fallback hint");
+    assert.ok(t.includes("filter.loginHint"), "logged-out hint must use filter.loginHint i18n key");
+    assert.ok(en.includes("currently showing all"), "en dict must keep logged-out fallback hint");
   });
 
   it("typing never triggers a paged load", () => {

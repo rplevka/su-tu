@@ -28,9 +28,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { haversineMeters } from "@su-tu/shared";
+import { haversineMeters, t as tr, type Locale } from "@su-tu/shared";
 import MapScreen from "./screens/MapScreen";
 import { useLocation } from "./hooks/useLocation";
+import { getInitialLocale, loadStoredLocale, persistLocale } from "./lib/locale";
 import {
   buildVisitHistory,
   filterPoisByCategory,
@@ -64,6 +65,25 @@ import {
 type Tab = "map" | "list" | "profile";
 
 export default function App() {
+  const [locale, setLocaleState] = useState<Locale>(() => getInitialLocale());
+  const t = useCallback(
+    (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
+      tr(locale, key, params),
+    [locale],
+  );
+  const setLocale = useCallback((l: Locale) => {
+    setLocaleState(l);
+    void persistLocale(l);
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    loadStoredLocale().then((stored) => {
+      if (!cancelled && stored) setLocaleState(stored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [activeTab, setActiveTab] = useState<Tab>("map");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -335,7 +355,7 @@ export default function App() {
     try {
       const updated = await patchMe(next);
       setProfile(updated);
-      setEditSuccess(`Saved as ${updated.display_name}`);
+      setEditSuccess(t("auth.savedAs", { name: updated.display_name }));
       setEditName("");
       setProfileError(null);
     } catch (e) {
@@ -343,7 +363,7 @@ export default function App() {
     } finally {
       setEditBusy(false);
     }
-  }, [editName, editBusy]);
+  }, [editName, editBusy, t]);
 
   const handleExportProfile = useCallback(async () => {
     // GET /me/export - surfaces the exported JSON inline via export-data.
@@ -569,17 +589,26 @@ export default function App() {
           <View style={styles.rowMain}>
             <Text style={styles.rowName}>{item.properties.name}</Text>
             <Text style={styles.rowMeta}>
-              {item.properties.category_slug} {collected ? "- collected" : "- not collected"}
+              {item.properties.category_slug === "soutok"
+                ? t("filter.soutok")
+                : item.properties.category_slug === "pramen"
+                  ? t("filter.pramen")
+                  : item.properties.category_slug}{" "}
+              {collected
+                ? `- ${t("detail.collectedBadge").toLowerCase()}`
+                : `- ${t("detail.notCollectedBadge").toLowerCase()}`}
             </Text>
             <Text style={styles.rowMeta}>
               {lat.toFixed(5)}, {lon.toFixed(5)}
-              {distance != null ? ` - ${Math.round(distance)} m away` : ""}
+              {distance != null
+                ? ` - ${t("map.mAway", { count: Math.round(distance) })}`
+                : ""}
             </Text>
           </View>
         </TouchableOpacity>
       );
     },
-    [position, visitedIds],
+    [position, visitedIds, t],
   );
 
   return (
@@ -592,11 +621,43 @@ export default function App() {
             accessibilityLabel="filter-search"
             value={search}
             onChangeText={handleSearchChange}
-            placeholder="Search name..."
+            placeholder={t("filter.searchPlaceholder")}
             autoCapitalize="none"
             autoCorrect={false}
             clearButtonMode="while-editing"
           />
+          <View style={styles.langRow} testID="lang-toggle">
+            <TouchableOpacity
+              style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
+              onPress={() => setLocale("cs")}
+              accessibilityRole="button"
+              testID="lang-cs"
+            >
+              <Text
+                style={[
+                  styles.filterChipText,
+                  locale === "cs" && styles.filterChipTextActive,
+                ]}
+              >
+                CS
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
+              onPress={() => setLocale("en")}
+              accessibilityRole="button"
+              testID="lang-en"
+            >
+              <Text
+                style={[
+                  styles.filterChipText,
+                  locale === "en" && styles.filterChipTextActive,
+                ]}
+              >
+                EN
+              </Text>
+            </TouchableOpacity>
+          </View>
           <View style={styles.filterRow}>
             <View style={styles.filterChips} accessibilityLabel="Collected">
               <TouchableOpacity
@@ -611,7 +672,7 @@ export default function App() {
                     collectedFilter === "all" && styles.filterChipTextActive,
                   ]}
                 >
-                  All
+                  {t("filter.all")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -630,7 +691,7 @@ export default function App() {
                     collectedFilter === "collected" && styles.filterChipTextActive,
                   ]}
                 >
-                  Collected
+                  {t("filter.collected")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -649,7 +710,7 @@ export default function App() {
                     collectedFilter === "not_collected" && styles.filterChipTextActive,
                   ]}
                 >
-                  Not collected
+                  {t("filter.notCollected")}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -659,7 +720,7 @@ export default function App() {
           </View>
           {visitsUnauthorized && collectedFilter !== "all" && (
             <Text style={styles.filterHint} testID="filter-hint">
-              Login to filter by collected state - currently showing all.
+              {t("filter.loginHint")}
             </Text>
           )}
         </View>
@@ -680,21 +741,21 @@ export default function App() {
             onLocate={locate}
             locationError={locationError}
             onCollected={handleCollected}
+            locale={locale}
           />
         )}
 
         {activeTab === "list" && (
           <View style={styles.listWrap}>
             <Text style={styles.listHeader} testID="list-count">
-              {loading ? "Loading..." : `${sortedPois.length} places`}
+              {loading
+                ? t("map.loading")
+                : t("map.places", { count: sortedPois.length })}
               {error ? ` - ${error}` : ""}
             </Text>
             {sortedPois.length === 0 && !loading ? (
               <View style={styles.emptyBox} testID="list-empty">
-                <Text style={styles.emptyText}>
-                  No places match your filters - nothing matches. Try clearing search or
-                  choosing All.
-                </Text>
+                <Text style={styles.emptyText}>{t("map.listEmpty")}</Text>
               </View>
             ) : (
               <FlatList
@@ -709,26 +770,43 @@ export default function App() {
 
         {activeTab === "profile" && (
           <View style={styles.profileWrap} testID="profile-screen">
-            <Text style={styles.profileTitle}>Profile</Text>
-            <Text style={styles.profileText}>
-              Log in to sync visits across web and mobile. Anonymous browsing stays read-only.
-            </Text>
+            <Text style={styles.profileTitle}>{t("profile.title")}</Text>
+            <View style={styles.langRow} testID="lang-toggle-profile">
+              <TouchableOpacity
+                style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
+                onPress={() => setLocale("cs")}
+                testID="lang-cs-profile"
+              >
+                <Text style={styles.filterChipText}>CS</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
+                onPress={() => setLocale("en")}
+                testID="lang-en-profile"
+              >
+                <Text style={styles.filterChipText}>EN</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.profileText}>{t("auth.syncHint")}</Text>
             {statsLoading && !stats ? (
               <View style={styles.statsBox} testID="stats-loading">
-                <Text style={styles.statsText}>Loading stats...</Text>
+                <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
               </View>
             ) : statsUnauthorized ? (
               <View style={styles.statsBox} testID="login-hint">
-                <Text style={styles.statsText}>Log in to see your stats and history.</Text>
+                <Text style={styles.statsText}>{t("auth.loginHint")}</Text>
                 <Text style={styles.statsText}>
-                  On this map: {filteredPois.length} loaded, {collectedCount} collected.
+                  {t("profile.onThisMap", {
+                    loaded: filteredPois.length,
+                    collected: collectedCount,
+                  })}
                 </Text>
                 <TextInput
                   style={styles.input}
                   testID="login-email"
                   value={email}
                   onChangeText={setEmail}
-                  placeholder="Email"
+                  placeholder={t("auth.email")}
                   autoCapitalize="none"
                   keyboardType="email-address"
                 />
@@ -737,7 +815,7 @@ export default function App() {
                   testID="login-password"
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="Password"
+                  placeholder={t("auth.password")}
                   secureTextEntry
                 />
                 <TouchableOpacity
@@ -747,7 +825,7 @@ export default function App() {
                   disabled={loginBusy}
                 >
                   <Text style={styles.loginButtonText}>
-                    {loginBusy ? "Logging in..." : "Log in"}
+                    {loginBusy ? t("auth.loggingIn") : t("auth.loginAction")}
                   </Text>
                 </TouchableOpacity>
                 {loginError ? (
@@ -756,16 +834,16 @@ export default function App() {
                   </Text>
                 ) : null}
                 <View style={styles.registerBox} testID="register-form">
-                  <Text style={styles.registerTitle}>Create account</Text>
+                  <Text style={styles.registerTitle}>{t("auth.registerTitle")}</Text>
                   <Text style={styles.statsText} testID="register-hint">
-                    Create an account to track stats and history.
+                    {t("auth.registerHint")}
                   </Text>
                   <TextInput
                     style={styles.input}
                     testID="register-email"
                     value={registerEmail}
                     onChangeText={setRegisterEmail}
-                    placeholder="Email"
+                    placeholder={t("auth.email")}
                     autoCapitalize="none"
                     keyboardType="email-address"
                   />
@@ -774,7 +852,7 @@ export default function App() {
                     testID="register-password"
                     value={registerPassword}
                     onChangeText={setRegisterPassword}
-                    placeholder="Password"
+                    placeholder={t("auth.password")}
                     secureTextEntry
                   />
                   <TextInput
@@ -783,7 +861,7 @@ export default function App() {
                     accessibilityLabel="display-name"
                     value={registerDisplayName}
                     onChangeText={setRegisterDisplayName}
-                    placeholder="display name"
+                    placeholder={t("auth.displayName")}
                   />
                   <TouchableOpacity
                     style={styles.loginButton}
@@ -792,7 +870,7 @@ export default function App() {
                     disabled={registerBusy}
                   >
                     <Text style={styles.loginButtonText}>
-                      {registerBusy ? "Registering..." : "Register"}
+                      {registerBusy ? t("auth.registering") : t("auth.register")}
                     </Text>
                   </TouchableOpacity>
                   {registerError ? (
@@ -804,9 +882,14 @@ export default function App() {
               </View>
             ) : statsError && !stats ? (
               <View style={styles.statsBox} testID="stats-error">
-                <Text style={styles.statsText}>Failed to load stats: {statsError}</Text>
                 <Text style={styles.statsText}>
-                  On this map: {filteredPois.length} loaded, {collectedCount} collected.
+                  {t("profile.statsFailed", { message: statsError })}
+                </Text>
+                <Text style={styles.statsText}>
+                  {t("profile.onThisMap", {
+                    loaded: filteredPois.length,
+                    collected: collectedCount,
+                  })}
                 </Text>
               </View>
             ) : stats ? (
@@ -815,7 +898,7 @@ export default function App() {
                   <Text style={styles.statsText}>Profile info</Text>
                   {profileLoading && !profile ? (
                     <Text style={styles.statsText} testID="profile-loading">
-                      Loading profile...
+                      {t("profile.loading")}
                     </Text>
                   ) : null}
                   {profileError ? (
@@ -839,7 +922,7 @@ export default function App() {
                     accessibilityLabel="display-name"
                     value={editName}
                     onChangeText={setEditName}
-                    placeholder="New display name"
+                    placeholder={t("auth.newDisplayName")}
                     autoCapitalize="none"
                   />
                   <TouchableOpacity
@@ -850,7 +933,7 @@ export default function App() {
                     disabled={editBusy}
                   >
                     <Text style={styles.loginButtonText}>
-                      {editBusy ? "Saving..." : "Save name"}
+                      {editBusy ? t("auth.saving") : t("auth.saveName")}
                     </Text>
                   </TouchableOpacity>
                   {editError ? (
@@ -871,7 +954,7 @@ export default function App() {
                     disabled={exportBusy}
                   >
                     <Text style={styles.loginButtonText}>
-                      {exportBusy ? "Exporting..." : "Export JSON"}
+                      {exportBusy ? t("profile.exporting") : t("profile.exportJson")}
                     </Text>
                   </TouchableOpacity>
                   {exportError ? (
@@ -892,12 +975,12 @@ export default function App() {
                       onPress={handleDeleteAccount}
                       disabled={deleteBusy}
                     >
-                      <Text style={styles.loginButtonText}>Delete account</Text>
+                      <Text style={styles.loginButtonText}>{t("profile.deleteAccount")}</Text>
                     </TouchableOpacity>
                   ) : (
                     <View testID="delete-confirm-step">
                       <Text style={styles.statsText} testID="delete-confirm-text">
-                        Delete account permanently? This cannot be undone.
+                        {t("profile.deleteConfirmText")}
                       </Text>
                       <TouchableOpacity
                         style={styles.loginButton}
@@ -907,7 +990,7 @@ export default function App() {
                         disabled={deleteBusy}
                       >
                         <Text style={styles.loginButtonText}>
-                          {deleteBusy ? "Deleting..." : "Confirm delete"}
+                          {deleteBusy ? t("profile.deleting") : t("profile.confirmDelete")}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -915,7 +998,7 @@ export default function App() {
                         testID="delete-cancel"
                         onPress={handleCancelDelete}
                       >
-                        <Text style={styles.loginButtonText}>Cancel</Text>
+                        <Text style={styles.loginButtonText}>{t("profile.cancel")}</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -927,18 +1010,25 @@ export default function App() {
                 </View>
                 <View style={styles.statsBox} testID="stats-card">
                   <Text style={styles.statsText} testID="stats-total">
-                    Collected: {stats.collected} / {stats.total_pois}
+                    {t("profile.collectedTotal", {
+                      collected: stats.collected,
+                      total: stats.total_pois,
+                    })}
                   </Text>
                   <Text style={styles.statsText} testID="stats-completion">
-                    Completion: {stats.completion_pct}% complete
+                    {t("profile.completion", { pct: stats.completion_pct })}
                   </Text>
                   {stats.by_category.map((c) => (
                     <Text key={c.slug} style={styles.statsText} testID={`stat-${c.slug}`}>
-                      {c.name}: {c.collected} / {c.total} ({c.completion_pct}%)
+                      {(locale === "en" && c.name_en ? c.name_en : c.name)}: {c.collected} /{" "}
+                      {c.total} ({c.completion_pct}%)
                     </Text>
                   ))}
                   <Text style={styles.statsText} testID="stats-local">
-                    On this map: {filteredPois.length} loaded, {collectedCount} collected.
+                    {t("profile.onThisMap", {
+                      loaded: filteredPois.length,
+                      collected: collectedCount,
+                    })}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -946,28 +1036,28 @@ export default function App() {
                   testID="logout-button"
                   onPress={handleLogout}
                 >
-                  <Text style={styles.loginButtonText}>Log out</Text>
+                  <Text style={styles.loginButtonText}>{t("nav.logout")}</Text>
                 </TouchableOpacity>
               </>
             ) : (
               <View style={styles.statsBox} testID="stats-loading">
-                <Text style={styles.statsText}>Loading stats...</Text>
+                <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
               </View>
             )}
             <View style={styles.statsBox} testID="history-section">
-              <Text style={styles.statsText}>Visit history</Text>
+              <Text style={styles.statsText}>{t("profile.historySimple")}</Text>
               {visitsUnauthorized ? (
                 <Text style={styles.statsText} testID="history-login-hint">
-                  Log in to see your visit history.
+                  {t("profile.loginForHistory")}
                 </Text>
               ) : (
                 <>
                   <Text style={styles.statsText} testID="history-count">
-                    History: {visitHistory.length} collected
+                    {t("profile.historyCount", { count: visitHistory.length })}
                   </Text>
                   {visitHistory.length === 0 ? (
                     <Text style={styles.statsText} testID="history-empty">
-                      No visits yet - collect a POI to start your history.
+                      {t("profile.historyEmptyShort")}
                     </Text>
                   ) : (
                     visitHistory.map((entry) => (
@@ -977,8 +1067,12 @@ export default function App() {
                       >
                         <Text style={styles.statsText}>{entry.name}</Text>
                         <Text style={styles.statsText}>
-                          {entry.visitedAt ? `Visited: ${entry.visitedAt}` : "Visited date unknown"}
-                          {entry.distanceM != null ? ` - ${Math.round(entry.distanceM)} m away` : ""}
+                          {entry.visitedAt
+                            ? t("profile.visited", { date: entry.visitedAt })
+                            : t("profile.visitedUnknown")}
+                          {entry.distanceM != null
+                            ? ` - ${t("map.mAway", { count: Math.round(entry.distanceM) })}`
+                            : ""}
                         </Text>
                         {confirmUndoId !== entry.visit.id ? (
                           <TouchableOpacity
@@ -988,7 +1082,7 @@ export default function App() {
                             onPress={() => handleUndoVisit(entry.visit.id)}
                             disabled={undoBusyId === entry.visit.id}
                           >
-                            <Text style={styles.loginButtonText}>Undo</Text>
+                            <Text style={styles.loginButtonText}>{t("profile.undo")}</Text>
                           </TouchableOpacity>
                         ) : (
                           <View testID={`undo-confirm-step-${entry.visit.id}`}>
@@ -996,7 +1090,7 @@ export default function App() {
                               style={styles.statsText}
                               testID={`undo-confirm-text-${entry.visit.id}`}
                             >
-                              Undo this visit? This removes it from history.
+                              {t("profile.undoConfirmText")}
                             </Text>
                             <TouchableOpacity
                               style={styles.loginButton}
@@ -1006,7 +1100,9 @@ export default function App() {
                               disabled={undoBusyId === entry.visit.id}
                             >
                               <Text style={styles.loginButtonText}>
-                                {undoBusyId === entry.visit.id ? "Undoing..." : "Confirm undo"}
+                                {undoBusyId === entry.visit.id
+                                  ? t("profile.undoing")
+                                  : t("profile.confirmUndo")}
                               </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
@@ -1015,7 +1111,7 @@ export default function App() {
                               accessibilityLabel={`history-undo-cancel-${entry.visit.id}`}
                               onPress={() => handleCancelUndo(entry.visit.id)}
                             >
-                              <Text style={styles.loginButtonText}>Cancel</Text>
+                              <Text style={styles.loginButtonText}>{t("profile.cancel")}</Text>
                             </TouchableOpacity>
                           </View>
                         )}
@@ -1045,7 +1141,9 @@ export default function App() {
           accessibilityRole="button"
           testID="tab-map"
         >
-          <Text style={[styles.tabText, activeTab === "map" && styles.tabTextActive]}>Map</Text>
+          <Text style={[styles.tabText, activeTab === "map" && styles.tabTextActive]}>
+            {t("nav.map")}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === "list" && styles.tabActive]}
@@ -1053,7 +1151,9 @@ export default function App() {
           accessibilityRole="button"
           testID="tab-list"
         >
-          <Text style={[styles.tabText, activeTab === "list" && styles.tabTextActive]}>List</Text>
+          <Text style={[styles.tabText, activeTab === "list" && styles.tabTextActive]}>
+            {t("nav.list")}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === "profile" && styles.tabActive]}
@@ -1062,7 +1162,7 @@ export default function App() {
           testID="tab-profile"
         >
           <Text style={[styles.tabText, activeTab === "profile" && styles.tabTextActive]}>
-            Profile
+            {t("nav.profile")}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1097,6 +1197,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: 8,
   },
+  langRow: { flexDirection: "row", alignItems: "center", marginTop: 8 },
   filterChips: { flexDirection: "row", flex: 1 },
   filterChip: {
     paddingHorizontal: 10,

@@ -11,6 +11,8 @@ const apiPath = path.join(mobileRoot, "src", "lib", "api.ts");
 const clusteringPath = path.join(mobileRoot, "src", "lib", "clustering.ts");
 const mapPath = path.join(mobileRoot, "src", "screens", "MapScreen.tsx");
 const fixturePath = path.join(here, "fixtures", "pois-1605.json");
+const sharedEnPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
+const sharedCsPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "cs.ts");
 
 function read(p) {
   return fs.readFileSync(p, "utf-8");
@@ -151,17 +153,26 @@ describe("visit history join from mocked visits plus mocked POIs", () => {
 describe("profile history section below stats card", () => {
   it("has history section with visible count plus empty state plus login hint", () => {
     const t = read(appPath);
+    const en = read(sharedEnPath);
+    const cs = read(sharedCsPath);
     assert.ok(t.includes("history-section"), "missing history-section testID");
     assert.ok(t.includes("history-count"), "missing history-count with visible count");
     assert.ok(t.includes("collected"), "count must mention collected");
     assert.ok(t.includes("history-empty"), "missing history-empty empty state");
-    assert.ok(t.includes("No visits yet"), "missing empty-state message");
+    assert.ok(t.includes("profile.historyEmptyShort"), "empty state must use profile.historyEmptyShort i18n key");
+    assert.ok(en.includes("No visits yet"), "en dict must keep empty-state message");
     assert.ok(t.includes("history-login-hint"), "missing history login hint");
     assert.ok(
-      t.includes("Log in to see your visit history"),
-      "missing logged-out history hint text",
+      t.includes("profile.loginForHistory"),
+      "logged-out hint must use profile.loginForHistory i18n key",
     );
-    assert.ok(t.includes("Visit history"), "missing history title");
+    assert.ok(
+      en.includes("Log in to see your visit history"),
+      "en dict must keep logged-out history hint text",
+    );
+    assert.ok(t.includes("profile.historySimple"), "title must use profile.historySimple i18n key");
+    assert.ok(en.includes("Visit history"), "en dict must keep history title");
+    assert.ok(cs.includes("Historie navstev"), "cs dict must translate history title");
   });
 
   it("history section sits below the stats card", () => {
@@ -196,12 +207,14 @@ describe("profile history section below stats card", () => {
 
   it("shows name plus visited date plus distance when present per row", () => {
     const t = read(appPath);
+    const en = read(sharedEnPath);
     assert.ok(t.includes("history-row-"), "missing per-row history-row- testID");
     assert.ok(t.includes("entry.name"), "row must show joined POI name");
-    assert.ok(t.includes("Visited"), "row must show visited date");
+    assert.ok(t.includes("profile.visited"), "row must use profile.visited i18n key");
+    assert.ok(en.includes("Visited"), "en dict must keep visited date text");
     assert.ok(t.includes("visitedAt"), "row must use visitedAt");
     assert.ok(t.includes("distanceM"), "row must use distanceM");
-    assert.ok(t.includes("m away"), "row must show distance when present");
+    assert.ok(t.includes("map.mAway"), "row must use map.mAway i18n key");
   });
 
   it("resolves names in-memory first with POI id fallback", () => {
@@ -403,11 +416,13 @@ describe("profile history undo button with confirm plus reload", () => {
 
   it("asks for confirm before calling delete", () => {
     const t = read(appPath);
+    const en = read(sharedEnPath);
     assert.ok(t.includes("deleteVisit"), "must call deleteVisit");
     assert.ok(t.includes("confirmUndoId"), "must track confirm per visit");
     assert.ok(t.includes("undo-confirm"), "missing confirm step testID");
     assert.ok(t.includes("undo-cancel"), "missing cancel step testID");
-    assert.ok(t.includes("Confirm undo"), "missing confirm button text");
+    assert.ok(t.includes("profile.confirmUndo"), "confirm must use profile.confirmUndo i18n key");
+    assert.ok(en.includes("Confirm undo"), "en dict must keep confirm button text");
     assert.ok(t.includes("handleCancelUndo") || t.includes("handleUndoVisit"), "must have undo handler");
   });
 

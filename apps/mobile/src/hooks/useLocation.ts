@@ -6,6 +6,8 @@
 
 import { useCallback, useState } from "react";
 import * as Location from "expo-location";
+import { t as translate } from "@su-tu/shared";
+import { getInitialLocale } from "../lib/locale";
 
 export type MobilePosition = {
   lat: number;
@@ -26,13 +28,14 @@ export function useLocation() {
   const [permission, setPermission] = useState<string | null>(null);
 
   const locate = useCallback(async () => {
+    const locale = getInitialLocale();
     setLoading(true);
     setError(null);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       setPermission(status);
       if (status !== "granted") {
-        setError("Location permission denied. Enable it to see distance to POIs.");
+        setError(translate(locale, "geo.permissionDenied"));
         setLoading(false);
         return;
       }
@@ -48,7 +51,7 @@ export function useLocation() {
         speed_mps: fix.coords.speed ?? null,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to get location");
+      setError(e instanceof Error ? e.message : translate(locale, "geo.failed"));
     } finally {
       setLoading(false);
     }

@@ -12,7 +12,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import MapView, { Circle, Marker, type Region } from "react-native-maps";
 import * as Haptics from "expo-haptics";
-import { categoryTokens, haversineMeters } from "@su-tu/shared";
+import { categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
+import type { Locale } from "@su-tu/shared";
 import {
   VisitApiError,
   newClientUuid,
@@ -121,6 +122,7 @@ export type MapScreenProps = {
   onLocate: () => void;
   locationError: string | null;
   onCollected?: (visit: VisitSuccess) => void;
+  locale?: Locale;
 };
 
 export default function MapScreen({
@@ -137,7 +139,10 @@ export default function MapScreen({
   onLocate,
   locationError,
   onCollected,
+  locale = "cs",
 }: MapScreenProps) {
+  const t = (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
+    tr(locale, key, params);
   const mapRef = useRef<MapView | null>(null);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
@@ -251,7 +256,9 @@ export default function MapScreen({
         // haptics is best-effort on device
       }
       setCollectOk(true);
-      setCollectMsg(visit.was_already_collected ? "Already collected." : "Collected.");
+      setCollectMsg(
+        visit.was_already_collected ? t("detail.alreadyCollected") : t("detail.collectedOk"),
+      );
       onCollected?.(visit);
       // Replay the queue on next successful collect.
       try {
@@ -263,10 +270,13 @@ export default function MapScreen({
       setCollectOk(false);
       if (e instanceof VisitApiError) {
         if (e.status === 401) {
-          setCollectMsg("Please log in to collect.");
+          setCollectMsg(t("detail.loginToCollect"));
         } else if (e.status === 429) {
-          const wait = e.retryAfter != null ? ` Wait ${e.retryAfter} s.` : "";
-          setCollectMsg(`Rate limited.${wait} Try again later.`);
+          setCollectMsg(
+            e.retryAfter != null
+              ? t("detail.rateLimitedWait", { seconds: e.retryAfter })
+              : t("detail.rateLimited"),
+          );
         } else if (
           e.status === 400 &&
           (e.code === "TOO_FAR" ||
@@ -277,7 +287,7 @@ export default function MapScreen({
         ) {
           setCollectMsg(e.detail);
         } else {
-          setCollectMsg(e.detail || "Collect failed.");
+          setCollectMsg(e.detail || t("detail.collectFailed"));
         }
       } else {
         // Network-level failure enqueues the exact payload that was attempted.
@@ -286,7 +296,7 @@ export default function MapScreen({
         } catch {
           // ignore queue persist failure
         }
-        setCollectMsg("Saved offline - will sync.");
+        setCollectMsg(t("detail.savedOffline"));
       }
     } finally {
       setCollecting(false);
@@ -303,7 +313,7 @@ export default function MapScreen({
             accessibilityRole="button"
           >
             <Text style={[styles.chipText, activeCategory === null && styles.chipTextActive]}>
-              All
+              {t("filter.all")}
             </Text>
           </TouchableOpacity>
           {categories.map((c) => {
@@ -315,7 +325,9 @@ export default function MapScreen({
                 onPress={() => onCategoryChange(active ? null : c.slug)}
                 accessibilityRole="button"
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.name}</Text>
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {locale === "en" && c.name_en ? c.name_en : c.name}
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -339,9 +351,9 @@ export default function MapScreen({
                 coordinate={{ latitude: cluster.latitude, longitude: cluster.longitude }}
                 pinColor={cluster.allCollected ? "#15803d" : "#0f172a"}
                 opacity={cluster.allCollected ? 0.6 : 1.0}
-                title={`${cluster.count} places`}
+                title={t("map.places", { count: cluster.count })}
                 description={
-                  cluster.allCollected ? "All collected - tap to zoom in" : "Tap to zoom in"
+                  cluster.allCollected ? t("map.allCollectedZoom") : t("map.tapToZoom")
                 }
                 onPress={() => handleClusterPress(cluster)}
                 testID={`cluster-${cluster.id}`}
@@ -359,7 +371,7 @@ export default function MapScreen({
               pinColor={color}
               opacity={collected ? 0.45 : 1.0}
               title={poi.properties.name}
-              description={collected ? "Collected" : "Not collected"}
+              description={collected ? t("detail.collectedBadge") : t("detail.notCollectedBadge")}
               onPress={() => onSelect(poi)}
               testID={`marker-${poi.properties.id}`}
             />
@@ -393,7 +405,7 @@ export default function MapScreen({
       {userLocation?.accuracy != null && (
         <View style={styles.accuracyBadge} testID="accuracy-badge">
           <Text style={styles.accuracyText}>
-            GPS +- {Math.round(userLocation.accuracy)} m
+            {t("map.gpsAccuracy", { count: Math.round(userLocation.accuracy) })}
           </Text>
         </View>
       )}
@@ -404,7 +416,9 @@ export default function MapScreen({
         accessibilityRole="button"
         testID="locate-button"
       >
-        <Text style={styles.locateText}>{locating ? "Locating..." : "Locate me"}</Text>
+        <Text style={styles.locateText}>
+          {locating ? t("map.locating") : t("map.locateMe")}
+        </Text>
       </TouchableOpacity>
 
       {locationError && (
@@ -417,16 +431,23 @@ export default function MapScreen({
         <View style={styles.detailCard} testID="poi-detail">
           <Text style={styles.detailName}>{selected.properties.name}</Text>
           <Text style={styles.detailMeta}>
-            {selected.properties.category_slug} {selectedCollected ? "- collected" : "- not collected"}
+            {selected.properties.category_slug === "soutok"
+              ? t("filter.soutok")
+              : selected.properties.category_slug === "pramen"
+                ? t("filter.pramen")
+                : selected.properties.category_slug}{" "}
+            {selectedCollected
+              ? `- ${t("detail.collectedBadge").toLowerCase()}`
+              : `- ${t("detail.notCollectedBadge").toLowerCase()}`}
           </Text>
           <Text style={styles.detailMeta} testID="poi-coords">
             {selected.geometry.coordinates[1].toFixed(5)}, {selected.geometry.coordinates[0].toFixed(5)}
           </Text>
           {selectedDistance != null && (
             <Text style={styles.detailMeta} testID="poi-distance">
-              {Math.round(selectedDistance)} m away
+              {t("map.mAway", { count: Math.round(selectedDistance) })}
               {userLocation?.accuracy != null
-                ? ` (GPS +- ${Math.round(userLocation.accuracy)} m)`
+                ? ` (${t("map.gpsAccuracy", { count: Math.round(userLocation.accuracy) })})`
                 : ""}
             </Text>
           )}
@@ -441,7 +462,11 @@ export default function MapScreen({
             <Text
               style={[styles.collectText, collectDisabled && styles.collectTextDisabled]}
             >
-              {selectedCollected ? "Collected" : collecting ? "Collecting..." : "Collect"}
+              {selectedCollected
+                ? t("detail.collectedBtn")
+                : collecting
+                  ? t("detail.collecting")
+                  : t("detail.collect")}
             </Text>
           </TouchableOpacity>
           {collectMsg && (
@@ -454,11 +479,11 @@ export default function MapScreen({
           )}
           {!userLocation && !selectedCollected && (
             <Text style={styles.collectHint} testID="collect-hint">
-              Locate yourself to enable Collect.
+              {t("detail.locateToEnable")}
             </Text>
           )}
           <TouchableOpacity onPress={() => onSelect(null)} accessibilityRole="button">
-            <Text style={styles.detailClose}>Close</Text>
+            <Text style={styles.detailClose}>{t("map.close")}</Text>
           </TouchableOpacity>
         </View>
       )}
