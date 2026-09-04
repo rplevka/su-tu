@@ -1,3 +1,5 @@
+import { useI18n } from "../i18n/LanguageContext";
+
 export type CollectedFilter = "all" | "collected" | "not_collected";
 
 type FilterBarProps = {
@@ -23,6 +25,7 @@ export function FilterBar({
   visibleCount,
   isAuthed,
 }: FilterBarProps) {
+  const { t } = useI18n();
   // share map state - URL sync handled by parent via callbacks
   const handleShare = async () => {
     const url = window.location.href;
@@ -31,9 +34,9 @@ export function FilterBar({
         await navigator.share({ title: "su-tu map", url });
       } else if (navigator.clipboard) {
         await navigator.clipboard.writeText(url);
-        alert("Link copied");
+        alert(t("filter.linkCopied"));
       } else {
-        window.prompt("Copy link:", url);
+        window.prompt(t("common.copyLink"), url);
       }
     } catch {
       // ignore
@@ -43,50 +46,50 @@ export function FilterBar({
   return (
     <div className="filter-bar" data-testid="filter-bar">
       <div className="filter-bar__row">
-        <div className="filter-chips" role="group" aria-label="Category">
+        <div className="filter-chips" role="group" aria-label={t("filter.category")}>
           <button
             className={`chip ${!category ? "chip--active" : ""}`}
             onClick={() => onCategoryChange(null)}
             data-testid="chip-all"
           >
-            All
+            {t("filter.all")}
           </button>
           <button
             className={`chip ${category === "soutok" ? "chip--active" : ""}`}
             onClick={() => onCategoryChange(category === "soutok" ? null : "soutok")}
             data-testid="chip-soutok"
           >
-            Soutok
+            {t("filter.soutok")}
           </button>
           <button
             className={`chip ${category === "pramen" ? "chip--active" : ""}`}
             onClick={() => onCategoryChange(category === "pramen" ? null : "pramen")}
             data-testid="chip-pramen"
           >
-            Pramen
+            {t("filter.pramen")}
           </button>
         </div>
 
-        <div className="filter-chips" role="group" aria-label="Collected">
+        <div className="filter-chips" role="group" aria-label={t("filter.collectedGroup")}>
           <button
             className={`chip chip--small ${collected === "all" ? "chip--active" : ""}`}
             onClick={() => onCollectedChange("all")}
           >
-            All
+            {t("filter.all")}
           </button>
           <button
             className={`chip chip--small ${collected === "collected" ? "chip--active" : ""}`}
             onClick={() => onCollectedChange("collected")}
-            title={isAuthed ? "" : "Login to use collected filter"}
+            title={isAuthed ? "" : t("filter.loginTitle")}
           >
-            Collected
+            {t("filter.collected")}
           </button>
           <button
             className={`chip chip--small ${collected === "not_collected" ? "chip--active" : ""}`}
             onClick={() => onCollectedChange("not_collected")}
-            title={isAuthed ? "" : "Login to use collected filter"}
+            title={isAuthed ? "" : t("filter.loginTitle")}
           >
-            Not collected
+            {t("filter.notCollected")}
           </button>
         </div>
       </div>
@@ -95,13 +98,13 @@ export function FilterBar({
         <input
           className="filter-search"
           type="search"
-          placeholder="Search name…"
+          placeholder={t("filter.searchPlaceholder")}
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           data-testid="filter-search"
         />
         <button className="btn btn--ghost btn--small" onClick={handleShare}>
-          Share map
+          {t("filter.shareMap")}
         </button>
         <span className="filter-count" data-testid="filter-count">
           {visibleCount} / {total}
@@ -109,7 +112,7 @@ export function FilterBar({
       </div>
 
       {!isAuthed && collected !== "all" && (
-        <div className="filter-hint">Login to filter by collected state - currently showing all.</div>
+        <div className="filter-hint">{t("filter.loginHint")}</div>
       )}
     </div>
   );

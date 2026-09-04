@@ -20,6 +20,7 @@ const webRoot = path.resolve(here, "../..");
 const fixturePath = path.join(webRoot, "test", "fixtures", "pois-1605.json");
 const pendingPath = path.join(webRoot, "src", "lib", "pendingVisits.ts");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
+const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p: string): string {
   return fs.readFileSync(p, "utf-8");
@@ -346,12 +347,14 @@ describe("mocked replay re-sends with identical client_uuid plus clear policy", 
 
   it("bottom sheet wires replay on mount plus on success", () => {
     const src = read(bottomSheetPath);
+    const en = read(sharedEnPath);
     expect(src).toContain("loadPendingVisits");
     expect(src).toContain("removePendingVisit");
     expect(src).toContain("enqueuePendingVisit");
     expect(src).toContain("postVisit");
     expect(src).toContain("flushPendingQueue");
-    expect(src).toContain("Saved offline - will sync.");
+    expect(src).toContain("detail.savedOffline");
+    expect(en).toContain("Saved offline - will sync.");
   });
 });
 

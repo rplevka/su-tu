@@ -15,6 +15,7 @@ const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const fixturePath = path.join(webRoot, "test", "fixtures", "pois-1605.json");
+const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p: string): string {
   return fs.readFileSync(p, "utf-8");
@@ -479,11 +480,13 @@ describe("stats plus history plus map plus list plus tabs still covered", () => 
 
   it("keeps history section with count plus empty plus login hint", () => {
     const t = read(profilePath);
+    const en = read(sharedEnPath);
     expect(t).toContain("history-section");
     expect(t).toContain("history-count");
     expect(t).toContain("history-empty");
     expect(t).toContain("history-login-hint");
-    expect(t).toContain("Log in to see your visit history");
+    expect(t).toContain("profile.loginForHistory");
+    expect(en).toContain("Log in to see your visit history");
     expect(t).toContain("buildVisitHistory(visits, pois)");
   });
 

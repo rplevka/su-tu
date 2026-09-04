@@ -3,6 +3,7 @@ import type { PoiFeature, PostVisitInput, VisitSuccess } from "../lib/api";
 import { VisitApiError, haversineMeters, mapyCzUrl, postVisit } from "../lib/api";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
+import { useI18n } from "../i18n/LanguageContext";
 import {
   enqueuePendingVisit,
   loadPendingVisits,
@@ -24,6 +25,7 @@ export function BottomSheet({
   isCollected,
   onCollected,
 }: BottomSheetProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function BottomSheet({
       const visit = await postVisit(payload);
       setCollectOk(true);
       setCollectMsg(
-        visit.was_already_collected ? "Already collected." : "Collected.",
+        visit.was_already_collected ? t("detail.alreadyCollected") : t("detail.collectedOk"),
       );
       onCollected?.(visit);
       // Replay the queue on next successful collect.
@@ -78,10 +80,13 @@ export function BottomSheet({
       setCollectOk(false);
       if (e instanceof VisitApiError) {
         if (e.status === 401) {
-          setCollectMsg("Please log in to collect.");
+          setCollectMsg(t("detail.loginToCollect"));
         } else if (e.status === 429) {
-          const wait = e.retryAfter != null ? ` Wait ${e.retryAfter} s.` : "";
-          setCollectMsg(`Rate limited.${wait} Try again later.`);
+          setCollectMsg(
+            e.retryAfter != null
+              ? t("detail.rateLimitedWait", { seconds: e.retryAfter })
+              : t("detail.rateLimited"),
+          );
         } else if (
           e.status === 400 &&
           (e.code === "TOO_FAR" ||
@@ -94,7 +99,7 @@ export function BottomSheet({
         } else if (e.status === 404 || e.status === 422) {
           setCollectMsg(e.detail);
         } else {
-          setCollectMsg(e.detail || "Collect failed.");
+          setCollectMsg(e.detail || t("detail.collectFailed"));
         }
       } else {
         // Network-level failure enqueues the exact payload that was attempted.
@@ -103,7 +108,7 @@ export function BottomSheet({
         } catch {
           // ignore queue persist failure
         }
-        setCollectMsg("Saved offline - will sync.");
+        setCollectMsg(t("detail.savedOffline"));
       }
     } finally {
       setCollecting(false);
@@ -130,7 +135,7 @@ export function BottomSheet({
       setTimeout(() => setCopied(false), 1500);
     } catch {
       // fallback
-      window.prompt("Copy coords:", txt);
+      window.prompt(t("common.copyCoords"), txt);
     }
   };
 
@@ -157,7 +162,7 @@ export function BottomSheet({
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       } catch {
-        window.prompt("Copy link:", shareUrl);
+        window.prompt(t("common.copyLink"), shareUrl);
       }
     }
   };
@@ -168,14 +173,18 @@ export function BottomSheet({
     <div className="bottom-sheet" data-testid="bottom-sheet">
       <div className="bottom-sheet__header">
         <div className="bottom-sheet__drag" />
-        <button className="bottom-sheet__close" onClick={onClose} aria-label="Close">
+        <button className="bottom-sheet__close" onClick={onClose} aria-label={t("map.close")}>
           ×
         </button>
       </div>
 
       <div className="bottom-sheet__content">
         <div className="bottom-sheet__category" style={{ background: token.color as string }}>
-          {token.label ?? props.category_slug}
+          {props.category_slug === "soutok"
+            ? t("filter.soutok")
+            : props.category_slug === "pramen"
+              ? t("filter.pramen")
+              : (token.label ?? props.category_slug)}
           <span className="bottom-sheet__confidence"> · {props.confidence}</span>
         </div>
 
@@ -185,26 +194,32 @@ export function BottomSheet({
 
         <div className="bottom-sheet__meta">
           <span className="meta-item">
-            <strong>ID:</strong> {props.id}
+            <strong>{t("detail.id")}</strong> {props.id}
           </span>
           {props.slug && (
             <span className="meta-item">
-              <strong>Slug:</strong> {props.slug}
+              <strong>{t("detail.slug")}</strong> {props.slug}
             </span>
           )}
           <span className="meta-item">
-            <strong>Source:</strong> {props.source}
+            <strong>{t("detail.source")}</strong> {props.source}
           </span>
           <span className="meta-item">
-            <strong>Status:</strong> {props.status}
+            <strong>{t("detail.status")}</strong> {props.status}
           </span>
-          {isCollected && <span className="meta-item meta-item--collected">✓ Collected</span>}
-          {!isCollected && <span className="meta-item meta-item--notcollected">○ Not collected</span>}
+          {isCollected && (
+            <span className="meta-item meta-item--collected">✓ {t("detail.collectedBadge")}</span>
+          )}
+          {!isCollected && (
+            <span className="meta-item meta-item--notcollected">
+              ○ {t("detail.notCollectedBadge")}
+            </span>
+          )}
         </div>
 
         {metaEntries.length > 0 && (
           <div className="bottom-sheet__metadata">
-            <h4>Details</h4>
+            <h4>{t("detail.details")}</h4>
             <dl>
               {metaEntries.map(([k, v]) => (
                 <div key={k} className="metadata-row">
@@ -218,17 +233,24 @@ export function BottomSheet({
 
         <div className="bottom-sheet__coords">
           <div>
-            <strong>Coords:</strong> {lat.toFixed(6)}, {lon.toFixed(6)}
+            <strong>{t("detail.coords")}</strong> {lat.toFixed(6)}, {lon.toFixed(6)}
             {distance != null && (
               <span className="distance">
                 {" "}
-                · {distance < 1000 ? `${distance.toFixed(0)} m` : `${(distance / 1000).toFixed(2)} km`} from you
+                ·{" "}
+                {distance < 1000
+                  ? `${distance.toFixed(0)} m`
+                  : t("detail.distanceKm", { km: (distance / 1000).toFixed(2) })}{" "}
+                {t("detail.fromYou")}
               </span>
             )}
           </div>
           {userPosition && (
             <div className="accuracy-note">
-              Your accuracy: ±{userPosition.accuracy.toFixed(0)} m · target radius: {token.defaultRadiusM} m
+              {t("detail.yourAccuracy", {
+                accuracy: userPosition.accuracy.toFixed(0),
+                radius: token.defaultRadiusM,
+              })}
             </div>
           )}
         </div>
@@ -241,22 +263,26 @@ export function BottomSheet({
             data-testid="collect-btn"
             title={
               isCollected
-                ? "Already collected"
+                ? t("detail.collectedTitle")
                 : !userPosition
-                  ? "Locate yourself to collect"
-                  : "Collect this place"
+                  ? t("detail.locateTitle")
+                  : t("detail.collectTitle")
             }
           >
-            {isCollected ? "Collected" : collecting ? "Collecting..." : "Collect"}
+            {isCollected
+              ? t("detail.collectedBtn")
+              : collecting
+                ? t("detail.collecting")
+                : t("detail.collect")}
           </button>
           <button className="btn btn--secondary" onClick={handleCopy}>
-            {copied ? "Copied!" : "Copy coords"}
+            {copied ? t("detail.copied") : t("detail.copyCoords")}
           </button>
           <a className="btn btn--secondary" href={mapyUrl} target="_blank" rel="noopener noreferrer">
-            Open in mapy.cz
+            {t("detail.openInMapy")}
           </a>
           <button className="btn btn--ghost" onClick={handleShare}>
-            Share
+            {t("detail.share")}
           </button>
         </div>
 
@@ -271,17 +297,17 @@ export function BottomSheet({
         )}
         {!userPosition && !isCollected && (
           <div className="collect-hint" data-testid="collect-hint">
-            Locate yourself to enable Collect.
+            {t("detail.locateToEnable")}
           </div>
         )}
 
         {distance != null && (
           <div className="bottom-sheet__hint">
             {distance <= (token.defaultRadiusM as number) ? (
-              <span className="hint--success">You are within collection radius - you can log visit in the app.</span>
+              <span className="hint--success">{t("detail.withinRadius")}</span>
             ) : (
               <span className="hint--muted">
-                Move within {token.defaultRadiusM} m to collect. Server checks distance via PostGIS.
+                {t("detail.moveWithin", { radius: token.defaultRadiusM as number })}
               </span>
             )}
           </div>

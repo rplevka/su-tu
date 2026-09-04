@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
 import { FilterBar, type CollectedFilter } from "../components/FilterBar";
+import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import { usePois } from "../hooks/usePois";
 import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
@@ -17,6 +18,7 @@ import {
 import { getActiveProvider } from "../lib/mapProviders";
 
 export function MapPage() {
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const category = searchParams.get("category"); // soutok | pramen | null
   const collectedParam = (searchParams.get("collected") as CollectedFilter | null) ?? "all";
@@ -157,14 +159,15 @@ export function MapPage() {
     <div className="map-page" data-testid="map-page">
       <header className="map-header">
         <h1 className="map-header__title">su-tu</h1>
-        <span className="map-header__subtitle">soutoky & prameny</span>
+        <span className="map-header__subtitle">{t("app.tagline")}</span>
         <nav className="map-header__nav">
           <Link to="/profile" className="map-header__link" data-testid="nav-profile">
-            Profile
+            {t("nav.profile")}
           </Link>
           <Link to="/about" className="map-header__link">
-            About
+            {t("nav.about")}
           </Link>
+          <LanguageToggle />
         </nav>
       </header>
 
@@ -188,7 +191,7 @@ export function MapPage() {
           role="tab"
           aria-selected={view === "map"}
         >
-          Map
+          {t("nav.map")}
         </button>
         <button
           className={`view-toggle__btn ${view === "list" ? "view-toggle__btn--active" : ""}`}
@@ -197,7 +200,7 @@ export function MapPage() {
           role="tab"
           aria-selected={view === "list"}
         >
-          List
+          {t("nav.list")}
         </button>
       </div>
 
@@ -217,10 +220,10 @@ export function MapPage() {
               className="locate-btn"
               onClick={locate}
               disabled={geoLoading}
-              title={geoError ?? "Locate me"}
+              title={geoError ?? t("map.locateMe")}
               data-testid="locate-btn"
             >
-              {geoLoading ? "…" : "◎ Locate"}
+              {geoLoading ? t("map.locating") : `◎ ${t("map.locate")}`}
             </button>
             {geoError && <span className="locate-error">{geoError}</span>}
             {userPos && (
@@ -230,8 +233,12 @@ export function MapPage() {
             )}
           </div>
 
-          {isLoading && <div className="map-loading">Loading POIs…</div>}
-          {error && <div className="map-error">Failed to load POIs: {(error as Error).message}</div>}
+          {isLoading && <div className="map-loading">{t("map.loadingPois")}</div>}
+          {error && (
+            <div className="map-error">
+              {t("map.loadFailed", { message: (error as Error).message })}
+            </div>
+          )}
 
           <BottomSheet
             poi={selected}
@@ -250,10 +257,10 @@ export function MapPage() {
               className="locate-btn"
               onClick={locate}
               disabled={geoLoading}
-              title={geoError ?? "Locate me"}
+              title={geoError ?? t("map.locateMe")}
               data-testid="locate-btn"
             >
-              {geoLoading ? "…" : "◎ Locate"}
+              {geoLoading ? t("map.locating") : `◎ ${t("map.locate")}`}
             </button>
             {geoError && <span className="locate-error">{geoError}</span>}
             {userPos && (
@@ -263,12 +270,13 @@ export function MapPage() {
             )}
           </div>
           <div className="poi-list__header" data-testid="list-count">
-            {isLoading ? "Loading..." : `${sortedPois.length} places`}
-            {` - ${filteredPois.length} visible`}
+            {isLoading
+              ? t("map.loading")
+              : `${t("map.places", { count: sortedPois.length })} ${t("map.visibleSuffix", { count: filteredPois.length })}`}
           </div>
           {sortedPois.length === 0 && !isLoading ? (
             <div className="poi-list__empty" data-testid="list-empty">
-              No places match your filters - nothing matches. Try clearing search or choosing All.
+              {t("map.listEmpty")}
             </div>
           ) : (
             <ul className="poi-list" data-testid="poi-list">
@@ -291,15 +299,25 @@ export function MapPage() {
                   >
                     <div className="poi-row__main">
                       <span className="poi-row__name">{poi.properties.name}</span>
-                      <span className="poi-row__meta">{poi.properties.category_slug}</span>
+                      <span className="poi-row__meta">
+                        {poi.properties.category_slug === "soutok"
+                          ? t("filter.soutok")
+                          : poi.properties.category_slug === "pramen"
+                            ? t("filter.pramen")
+                            : poi.properties.category_slug}
+                      </span>
                       <span className="poi-row__meta">
                         {lat.toFixed(5)}, {lon.toFixed(5)}
-                        {distance != null ? ` - ${Math.round(distance)} m away` : ""}
+                        {distance != null
+                          ? ` - ${t("map.mAway", { count: Math.round(distance) })}`
+                          : ""}
                       </span>
                       {isCollected ? (
-                        <span className="poi-row__badge">Collected</span>
+                        <span className="poi-row__badge">{t("filter.collected")}</span>
                       ) : (
-                        <span className="poi-row__badge poi-row__badge--muted">Not collected</span>
+                        <span className="poi-row__badge poi-row__badge--muted">
+                          {t("filter.notCollected")}
+                        </span>
                       )}
                     </div>
                   </li>
@@ -319,10 +337,12 @@ export function MapPage() {
 
       <footer className="map-footer">
         <span data-testid="tiles-attribution">
-          {activeProvider.attribution} · DIBAVOD · ČGS
+          {t("map.orbitAttribution", { provider: activeProvider.attribution })}
         </span>
         <span>
-          POIs: GeoJSON via <code>GET /pois?bbox=</code> clustered with supercluster · filters in URL for sharing
+          {t("map.footerNote").split("GET /pois?bbox=")[0]}
+          <code>GET /pois?bbox=</code>
+          {t("map.footerNote").split("GET /pois?bbox=")[1] ?? ""}
         </span>
       </footer>
     </div>
