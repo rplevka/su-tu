@@ -9,6 +9,7 @@
     "ios": "expo start --ios",
     "build": "tsc --noEmit",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@types/react": "~18.3.12",
+    "eslint": "^9.18.0",
     "typescript": "^5.7.3",
     "@su-tu/tsconfig": "workspace:*",
     "@su-tu/eslint-config": "workspace:*"
