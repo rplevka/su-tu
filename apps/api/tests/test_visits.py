@@ -50,8 +50,8 @@ def _now_iso():
 async def test_visits_auth_required_post(client: AsyncClient):
     payload = {
         "poi_id": 1,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": str(uuid.uuid4()),
@@ -78,8 +78,8 @@ async def test_visit_success_soutok(client: AsyncClient, db_session):
     soutok_id = ids["soutok-vltava-berounka"]
     payload = {
         "poi_id": soutok_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": str(uuid.uuid4()),
@@ -125,7 +125,7 @@ async def test_visit_too_far_soutok(client: AsyncClient, db_session):
     payload = {
         "poi_id": soutok_id,
         "lat": 50.0,
-        "lon": 14.3571,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": str(uuid.uuid4()),
@@ -195,8 +195,8 @@ async def test_visit_stale_fix_old(client: AsyncClient, db_session):
     stale = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=600)).isoformat()
     payload = {
         "poi_id": soutok_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": stale,
         "client_uuid": str(uuid.uuid4()),
@@ -216,8 +216,8 @@ async def test_visit_stale_fix_future(client: AsyncClient, db_session):
     future = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(seconds=600)).isoformat()
     payload = {
         "poi_id": soutok_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": future,
         "client_uuid": str(uuid.uuid4()),
@@ -281,8 +281,8 @@ async def test_visit_client_uuid_replay(client: AsyncClient, db_session):
     cu = str(uuid.uuid4())
     payload = {
         "poi_id": soutok_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": cu,
@@ -372,8 +372,8 @@ async def test_visits_me_history_and_check(client: AsyncClient, db_session):
     # create one visit
     payload = {
         "poi_id": soutok_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": str(uuid.uuid4()),
@@ -438,8 +438,8 @@ async def test_visit_delete_own_recent_success_removes_row(client: AsyncClient, 
     soutok_id = ids["soutok-vltava-berounka"]
     payload = {
         "poi_id": soutok_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": str(uuid.uuid4()),
@@ -500,8 +500,8 @@ async def test_visit_delete_foreign_returns_forbidden(client: AsyncClient, db_se
     soutok_id = ids["soutok-vltava-berounka"]
     payload = {
         "poi_id": soutok_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": str(uuid.uuid4()),

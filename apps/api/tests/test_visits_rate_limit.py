@@ -51,8 +51,8 @@ def _now_iso():
 def _visit_payload(poi_id: int) -> dict:
     return {
         "poi_id": poi_id,
-        "lat": 49.9942,
-        "lon": 14.3571,
+        "lat": 49.99528,
+        "lon": 14.40139,
         "accuracy": 5,
         "timestamp": _now_iso(),
         "client_uuid": str(uuid.uuid4()),

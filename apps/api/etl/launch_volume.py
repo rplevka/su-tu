@@ -39,7 +39,7 @@ LAT_MAX = 51.0
 # Existing 5 seeded POIs (lon, lat) - generator keeps 200 m clearance
 # so the load path never touches them.
 SEED_COORDS: list[tuple[float, float]] = [
-    (14.3571, 49.9942),
+    (14.40139, 49.99528),
     (14.4745, 50.3489),
     (15.5381, 50.7743),
     (13.5613, 48.9746),
