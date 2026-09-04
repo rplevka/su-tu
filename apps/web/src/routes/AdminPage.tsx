@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   fetchMe,
+  fetchPoiById,
   listStaging,
+  patchPoi,
   reviewStaging,
   type MeResponse,
+  type PoiFeature,
   type StagingItem,
 } from "../lib/api";
 
@@ -16,6 +19,14 @@ export function AdminPage() {
   const [listLoading, setListLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [movePoiId, setMovePoiId] = useState("1");
+  const [movePoi, setMovePoi] = useState<PoiFeature | null>(null);
+  const [moveLat, setMoveLat] = useState("50.11");
+  const [moveLon, setMoveLon] = useState("14.61");
+  const [moveLoading, setMoveLoading] = useState(false);
+  const [moveSaving, setMoveSaving] = useState(false);
+  const [moveSuccess, setMoveSuccess] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   const loadStaging = useCallback(async () => {
     setListLoading(true);
@@ -68,6 +79,52 @@ export function AdminPage() {
     },
     [loadStaging],
   );
+
+  const loadMovePoi = useCallback(async () => {
+    setMoveError(null);
+    setMoveSuccess(null);
+    setMoveLoading(true);
+    try {
+      const id = Number(movePoiId);
+      if (!Number.isFinite(id)) {
+        throw new Error(`Invalid poi id ${movePoiId}`);
+      }
+      const poi = await fetchPoiById(id);
+      setMovePoi(poi);
+      const coords = poi.geometry?.coordinates;
+      if (Array.isArray(coords) && coords.length >= 2) {
+        setMoveLon(String(coords[0]));
+        setMoveLat(String(coords[1]));
+      }
+    } catch (e) {
+      setMovePoi(null);
+      setMoveError((e as Error).message);
+    } finally {
+      setMoveLoading(false);
+    }
+  }, [movePoiId]);
+
+  const handleMove = useCallback(async () => {
+    setMoveError(null);
+    setMoveSuccess(null);
+    setMoveSaving(true);
+    try {
+      const id = Number(movePoiId);
+      if (!Number.isFinite(id)) {
+        throw new Error(`Invalid poi id ${movePoiId}`);
+      }
+      const lat = Number(moveLat);
+      const lon = Number(moveLon);
+      await patchPoi(id, { lat, lon });
+      const fresh = await fetchPoiById(id);
+      setMovePoi(fresh);
+      setMoveSuccess(`POI ${id} moved to ${lat}, ${lon}`);
+    } catch (e) {
+      setMoveError((e as Error).message);
+    } finally {
+      setMoveSaving(false);
+    }
+  }, [movePoiId, moveLat, moveLon]);
 
   if (meLoading) {
     return <div style={{ padding: 24 }}>Loading...</div>;
@@ -153,6 +210,84 @@ export function AdminPage() {
           ))}
         </ul>
       )}
+      <section
+        data-testid="move-pin-section"
+        data-testid-admin-move="admin-move-section"
+        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
+      >
+        <h2>Move published pin</h2>
+        <p>Load a published POI by id to correct a disputed pin, then submit new coords.</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label>
+            POI id{" "}
+            <input
+              data-testid="move-poi-id"
+              value={movePoiId}
+              onChange={(e) => setMovePoiId(e.target.value)}
+              inputMode="numeric"
+            />
+          </label>
+          <button
+            type="button"
+            data-testid="move-load"
+            disabled={moveLoading}
+            onClick={() => void loadMovePoi()}
+          >
+            {moveLoading ? "Loading..." : "Load POI"}
+          </button>
+        </div>
+        {movePoi && (
+          <div data-testid="move-current" style={{ marginTop: 8 }}>
+            Current: {movePoi.geometry.coordinates[1]}, {movePoi.geometry.coordinates[0]} -{" "}
+            {movePoi.properties.name} (id {movePoi.properties.id})
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <label>
+            New lat{" "}
+            <input
+              data-testid="move-lat"
+              value={moveLat}
+              onChange={(e) => setMoveLat(e.target.value)}
+              inputMode="decimal"
+              placeholder="50.11"
+            />
+          </label>
+          <label>
+            New lon{" "}
+            <input
+              data-testid="move-lon"
+              value={moveLon}
+              onChange={(e) => setMoveLon(e.target.value)}
+              inputMode="decimal"
+              placeholder="14.61"
+            />
+          </label>
+          <button
+            type="button"
+            data-testid="move-submit"
+            disabled={moveSaving}
+            onClick={() => void handleMove()}
+          >
+            {moveSaving ? "Moving..." : "Move pin"}
+          </button>
+        </div>
+        {moveSuccess && (
+          <div data-testid="move-success" role="status" style={{ color: "green", marginTop: 8 }}>
+            {moveSuccess}
+          </div>
+        )}
+        {moveError && (
+          <div
+            data-testid="move-error"
+            data-testid-admin-move-error="admin-move-error"
+            role="alert"
+            style={{ color: "red", marginTop: 8 }}
+          >
+            {moveError}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
