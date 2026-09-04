@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import MapView, { Marker, type Region } from "react-native-maps";
+import MapView, { Circle, Marker, type Region } from "react-native-maps";
 import * as Haptics from "expo-haptics";
 import { categoryTokens, haversineMeters } from "@su-tu/shared";
 import {
@@ -204,6 +204,20 @@ export default function MapScreen({
 
   const selectedCollected = selected ? visitedIds.has(selected.properties.id) : false;
 
+  const accuracyCircleRadius =
+    userLocation != null &&
+    typeof userLocation.accuracy === "number" &&
+    Number.isFinite(userLocation.accuracy)
+      ? userLocation.accuracy
+      : null;
+
+  const targetCircleRadius =
+    (selected
+      ? (categoryTokens as Record<string, { defaultRadiusM?: number }>)[
+          selected.properties.category_slug
+        ]?.defaultRadiusM
+      : undefined) ?? 50;
+
   const collectDisabled = selectedCollected || collecting || userLocation == null;
 
   const handleCollect = async () => {
@@ -351,6 +365,29 @@ export default function MapScreen({
             />
           );
         })}
+        {accuracyCircleRadius != null && userLocation && (
+          <Circle
+            center={{ latitude: userLocation.lat, longitude: userLocation.lon }}
+            radius={accuracyCircleRadius}
+            fillColor="rgba(59,130,246,0.15)"
+            strokeColor="rgba(59,130,246,0.6)"
+            strokeWidth={1}
+            testID="accuracy-circle"
+          />
+        )}
+        {selected && (
+          <Circle
+            center={{
+              latitude: selected.geometry.coordinates[1],
+              longitude: selected.geometry.coordinates[0],
+            }}
+            radius={targetCircleRadius}
+            fillColor="rgba(245,158,11,0.12)"
+            strokeColor="rgba(245,158,11,0.8)"
+            strokeWidth={2}
+            testID="target-circle"
+          />
+        )}
       </MapView>
 
       {userLocation?.accuracy != null && (
