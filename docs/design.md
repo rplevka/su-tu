@@ -743,8 +743,8 @@ Content-Type: application/json
 
 {
   "poi_id": 123,
-  "lat": 49.9942,
-  "lon": 14.3571,
+  "lat": 49.99528,
+  "lon": 14.40139,
   "accuracy": 12.5,
   "timestamp": "2026-09-01T10:00:00Z",
   "client_uuid": "550e8400-e29b-41d4-a716-446655440000"

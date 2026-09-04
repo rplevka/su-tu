@@ -124,9 +124,9 @@ async def test_pois_list_defaults(client: AsyncClient):
 
 async def test_pois_bbox_valid(client: AsyncClient):
     await clear_cache()
-    # bbox covering Prague soutok-vltava-berounka (14.3571,49.9942) small box 0.02deg
+    # bbox covering Prague soutok-vltava-berounka (14.40139,49.99528) small box 0.04deg
     # minLon,minLat,maxLon,maxLat
-    bbox = "14.34,49.98,14.37,50.01"
+    bbox = "14.38,49.98,14.42,50.01"
     r = await client.get(f"/api/v1/pois?bbox={bbox}")
     assert r.status_code == 200, r.text
     j = r.json()
@@ -400,7 +400,7 @@ async def test_categories_cache_hit(client: AsyncClient):
 
 async def test_pois_near_cache_hit(client: AsyncClient):
     await clear_cache()
-    params = "lat=49.9942&lon=14.3571&radius_m=1000"
+    params = "lat=49.99528&lon=14.40139&radius_m=1000"
     r1 = await client.get(f"/api/v1/pois/near?{params}")
     assert r1.status_code == 200
     assert r1.headers.get("X-Cache") == "MISS"
@@ -415,7 +415,7 @@ async def test_pois_near_cache_hit(client: AsyncClient):
 async def test_pois_near_basic(client: AsyncClient):
     await clear_cache()
     # near soutok-vltava-berounka with small radius 100m should match 1
-    r = await client.get("/api/v1/pois/near?lat=49.9942&lon=14.3571&radius_m=100")
+    r = await client.get("/api/v1/pois/near?lat=49.99528&lon=14.40139&radius_m=100")
     assert r.status_code == 200, r.text
     j = r.json()
     assert j["type"] == "FeatureCollection"
@@ -485,7 +485,7 @@ async def test_pois_near_pagination_and_search(client: AsyncClient):
     assert ids1.isdisjoint(ids2)
 
     # search within near
-    r = await client.get("/api/v1/pois/near?lat=49.9942&lon=14.3571&radius_m=5000&search=Vltavy")
+    r = await client.get("/api/v1/pois/near?lat=49.99528&lon=14.40139&radius_m=5000&search=Vltavy")
     assert r.status_code == 200
     # should find soutok-vltava-berounka within 5km with search Vltavy
     assert any("Vltavy" in f["properties"]["name"] for f in r.json()["features"])

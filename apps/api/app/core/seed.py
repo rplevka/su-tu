@@ -88,8 +88,8 @@ POIS: list[dict[str, Any]] = [
         "name": "Soutok Vltavy a Berounky",
         "alt_names": ["Soutok Vltavy s Berounkou"],
         "description": "Soutok Vltavy a Berounky u Lahovic, Praha - významná pražská soutoková lokalita.",  # noqa: E501
-        "lon": 14.3571,
-        "lat": 49.9942,
+        "lon": 14.40139,
+        "lat": 49.99528,
         "source": "dibavod",
         "source_id": "dibavod:soutok:vltava-berounka",
         "confidence": "high",

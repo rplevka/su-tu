@@ -331,7 +331,7 @@ def upgrade() -> None:
               'Soutok Vltavy a Berounky',
               ARRAY['Soutok Vltavy s Berounkou'],
               'Soutok Vltavy a Berounky u Lahovic, Praha - významná pražská soutoková lokalita.',
-              ST_GeogFromText('SRID=4326;POINT(14.3571 49.9942)'),
+              ST_GeogFromText('SRID=4326;POINT(14.40139 49.99528)'),
               NULL, 'dibavod', 'dibavod:soutok:vltava-berounka', NULL, 'high', 'published',
               '{"river_a": "Vltava", "river_b": "Berounka", "strahler_order": 5}'::jsonb
             ),
