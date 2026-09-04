@@ -24,7 +24,7 @@ jobs:
       - name: Lint
         run: pnpm lint
       - name: Typecheck
-        run: pnpm exec tsc --noEmit
+        run: pnpm -r typecheck
       - name: Test
         run: pnpm test
       - name: Build web
