@@ -11,8 +11,10 @@ Method (5 lines):
 - 100 m dedup keeping order then confidence; CZ bbox enforced.
 
 By pin rule:
-- tip: 1 (Melnik Labe+Vltava via find_wedge_tip on fresh OSM river polygon)
-- crossing: 7384
+- tip: 0 (Melnik recomputation with a single merged water polygon landed
+  in-water and was rejected on map check 2026-09-04; the verified spike tip
+  stays published via the seed row dibavod:soutok:labe-vltava-melnik)
+- crossing: 7385
 - mouth: 0
 - culvert: 0
 

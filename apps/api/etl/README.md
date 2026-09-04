@@ -99,8 +99,14 @@ uv run python -m etl.ingest --dry-run --fixture etl/fixtures/real_confluences_cz
 Result 2026-09-04: 15295 raw crossings, 7910 deduped, 7385 kept.
 Strahler histogram 1:4111 2:2974 3:249 4:26 5:25, zero stub fallback.
 Confidence high 1969, medium 2497, low 2919 (review_required 2919).
-Pin rules tip 1 (Melnik recomputed 14.47458,50.34719), crossing 7384,
+Pin rules tip 0, crossing 7385,
 mouth 0, culvert 0. Q9 numbers in `fixtures/coverage_report.md`.
+Melnik lesson 2026-09-04: a tip recomputed with find_wedge_tip on a single
+merged river polygon landed in-water and was rejected on map check against
+the verified spike tip (seed row dibavod:soutok:labe-vltava-melnik, kept
+published; the builder row was hidden, not deleted). Wedge-tip needs two
+separate river polygons, not one merged ring - dual-polygon input is the
+follow-up before any tip pin ships again.
 Scale note: A02 yields about 7400 named junctions after 100 m dedup vs the
 section 6.5 estimate of 800 theoretical; the estimate counted significant
 rivers only, while A02 names every potok (5565 distinct names).
