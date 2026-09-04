@@ -26,6 +26,7 @@ export function MapPage() {
   const poiParam = searchParams.get("poi");
 
   const [bbox, setBbox] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number>(7);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
   const [view, setView] = useState<"map" | "list">("map");
 
@@ -97,8 +98,9 @@ export function MapPage() {
   }, [poiParam, allFeatures]);
 
   const handleBoundsChange = useCallback(
-    (newBbox: string) => {
+    (newBbox: string, _center: [number, number], newZoom: number) => {
       setBbox(newBbox);
+      if (Number.isFinite(newZoom)) setZoom(newZoom);
     },
     [],
   );
@@ -237,6 +239,11 @@ export function MapPage() {
           {error && (
             <div className="map-error">
               {t("map.loadFailed", { message: (error as Error).message })}
+            </div>
+          )}
+          {!isLoading && !error && zoom <= 8 && total > 0 && (
+            <div className="map-cluster-hint" data-testid="cluster-hint">
+              {t("map.clusterHint", { count: total })}
             </div>
           )}
 
