@@ -459,6 +459,19 @@ def build_rows(
             kept.append(r)
     deduped = len(rows) - len(kept)
     kept_sorted = sorted(kept, key=lambda r: r["source_id"])
+    # Disambiguate repeat meetings of the same river pair. The same two
+    # watercourses can meet twice (braids, same-named streams in different
+    # catchments) more than 100 m apart, so the pair slug alone is not a
+    # stable unique key and staging would silently drop the repeats on
+    # (source, source_id). First occurrence keeps the base id for stable
+    # re-imports, repeats get -2, -3 suffixes ordered by coords.
+    seen_ids: dict[str, int] = {}
+    for r in kept_sorted:
+        base = r["source_id"]
+        n = seen_ids.get(base, 0) + 1
+        seen_ids[base] = n
+        if n > 1:
+            r["source_id"] = f"{base}-{n}"
     # Recount pin rule and coverage post-dedup so the coverage report
     # sums to kept (pre-dedup counts are in inputs for traceability).
     by_rule = {"tip": 0, "crossing": 0, "mouth": 0, "culvert": 0}
