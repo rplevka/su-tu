@@ -22,13 +22,13 @@ jobs:
       - name: Age gate (7d)
         run: node scripts/check-age.mjs
       - name: Lint
-        run: pnpm lint || echo "lint pending"
+        run: pnpm lint
       - name: Typecheck
-        run: pnpm exec tsc --noEmit || echo "typecheck pending"
+        run: pnpm exec tsc --noEmit
       - name: Test
-        run: pnpm test || echo "tests pending"
+        run: pnpm test
       - name: Build web
-        run: pnpm --filter @su-tu/web build || echo "web build pending"
+        run: pnpm --filter @su-tu/web build
 
   python:
     runs-on: ubuntu-latest
@@ -44,13 +44,13 @@ jobs:
         run: python scripts/check-python-age.py --lockfile apps/api/uv.lock
       - name: Lint (ruff)
         working-directory: apps/api
-        run: uv run ruff check . || echo "ruff pending"
+        run: uv run ruff check .
       - name: Typecheck (mypy)
         working-directory: apps/api
-        run: uv run mypy app || echo "mypy pending"
+        run: uv run mypy app
       - name: Test
         working-directory: apps/api
-        run: uv run pytest -q || echo "tests pending"
+        run: uv run pytest -q
 
   docker:
     runs-on: ubuntu-latest
