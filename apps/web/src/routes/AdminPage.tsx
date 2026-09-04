@@ -3,12 +3,15 @@ import { Link } from "react-router-dom";
 import {
   fetchMe,
   fetchPoiById,
+  getCategory,
   getIngestStatus,
   listStaging,
+  patchCategoryConfig,
   patchPoi,
   reviewStaging,
   runIngest,
   setPoiStatus,
+  type Category,
   type IngestRunResult,
   type IngestStatusResponse,
   type MeResponse,
@@ -46,6 +49,15 @@ export function AdminPage() {
   const [ingestResult, setIngestResult] = useState<IngestRunResult | null>(null);
   const [ingestSuccess, setIngestSuccess] = useState<string | null>(null);
   const [ingestError, setIngestError] = useState<string | null>(null);
+  const [catSlug, setCatSlug] = useState("pramen");
+  const [category, setCategory] = useState<Category | null>(null);
+  const [catRadius, setCatRadius] = useState("30");
+  const [catAccuracy, setCatAccuracy] = useState("50");
+  const [catLoading, setCatLoading] = useState(false);
+  const [catSaving, setCatSaving] = useState(false);
+  const [catResult, setCatResult] = useState<Category | null>(null);
+  const [catSuccess, setCatSuccess] = useState<string | null>(null);
+  const [catError, setCatError] = useState<string | null>(null);
 
   const loadStaging = useCallback(async () => {
     setListLoading(true);
@@ -70,6 +82,64 @@ export function AdminPage() {
       setIngestStatusLoading(false);
     }
   }, []);
+
+  const loadCategory = useCallback(async () => {
+    setCatError(null);
+    setCatSuccess(null);
+    setCatLoading(true);
+    try {
+      const slug = catSlug.trim() === "" ? "pramen" : catSlug.trim();
+      const data = await getCategory(slug);
+      setCategory(data);
+      const cfg = (data.config ?? {}) as Record<string, unknown>;
+      if (cfg["default_radius_m"] != null) setCatRadius(String(cfg["default_radius_m"]));
+      if (cfg["max_accuracy_m"] != null) setCatAccuracy(String(cfg["max_accuracy_m"]));
+    } catch (e) {
+      setCategory(null);
+      setCatResult(null);
+      setCatError((e as Error).message);
+    } finally {
+      setCatLoading(false);
+    }
+  }, [catSlug]);
+
+  const handleCategorySave = useCallback(async () => {
+    setCatError(null);
+    setCatSuccess(null);
+    setCatSaving(true);
+    try {
+      const slug = catSlug.trim() === "" ? "pramen" : catSlug.trim();
+      const config: Record<string, unknown> = {};
+      const radiusRaw = catRadius.trim();
+      const accuracyRaw = catAccuracy.trim();
+      if (radiusRaw !== "") {
+        const n = Number(radiusRaw);
+        if (!Number.isFinite(n)) throw new Error(`Invalid default_radius_m ${catRadius}`);
+        config["default_radius_m"] = n;
+      }
+      if (accuracyRaw !== "") {
+        const n = Number(accuracyRaw);
+        if (!Number.isFinite(n)) throw new Error(`Invalid max_accuracy_m ${catAccuracy}`);
+        config["max_accuracy_m"] = n;
+      }
+      // patch config then refetch current config via getCategory
+      const patched = await patchCategoryConfig(slug, config);
+      setCatResult(patched);
+      const fresh = await getCategory(slug);
+      setCategory(fresh);
+      const freshCfg = (fresh.config ?? {}) as Record<string, unknown>;
+      if (freshCfg["default_radius_m"] != null)
+        setCatRadius(String(freshCfg["default_radius_m"]));
+      if (freshCfg["max_accuracy_m"] != null)
+        setCatAccuracy(String(freshCfg["max_accuracy_m"]));
+      setCatSuccess(`Category ${slug} config updated`);
+    } catch (e) {
+      setCatResult(null);
+      setCatError((e as Error).message);
+    } finally {
+      setCatSaving(false);
+    }
+  }, [catSlug, catRadius, catAccuracy]);
 
   useEffect(() => {
     let cancelled = false;
@@ -589,6 +659,126 @@ export function AdminPage() {
             style={{ color: "red", marginTop: 8 }}
           >
             {ingestError}
+          </div>
+        )}
+      </section>
+      <section
+        data-testid="category-section"
+        data-testid-category="category-section"
+        data-testid-admin-category="admin-category-section"
+        data-testid-config="config-section"
+        data-testid-category-config="category-config-section"
+        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
+      >
+        <h2>Category config</h2>
+        <p>Load current config by slug, then edit default_radius_m and max_accuracy_m.</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label>
+            Category slug{" "}
+            <input
+              data-testid="category-slug"
+              data-testid-category-slug="category-slug"
+              value={catSlug}
+              onChange={(e) => setCatSlug(e.target.value)}
+              placeholder="pramen"
+            />
+          </label>
+          <button
+            type="button"
+            data-testid="category-load"
+            disabled={catLoading}
+            onClick={() => void loadCategory()}
+          >
+            {catLoading ? "Loading..." : "Load config"}
+          </button>
+        </div>
+        {category && (
+          <div
+            data-testid="category-current"
+            data-testid-category-current="category-current"
+            style={{ marginTop: 8 }}
+          >
+            Current: {category.slug} - default_radius_m{" "}
+            {String((category.config as Record<string, unknown>)?.["default_radius_m"] ?? "")},
+            max_accuracy_m{" "}
+            {String((category.config as Record<string, unknown>)?.["max_accuracy_m"] ?? "")}
+          </div>
+        )}
+        {category && (
+          <div data-testid="category-config" style={{ marginTop: 8 }}>
+            {JSON.stringify(category.config)}
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <label>
+            default_radius_m{" "}
+            <input
+              data-testid="category-radius"
+              data-testid-category-radius="category-radius"
+              data-testid-default-radius="category-default-radius"
+              data-testid-category-default-radius="category-default-radius"
+              value={catRadius}
+              onChange={(e) => setCatRadius(e.target.value)}
+              inputMode="numeric"
+              placeholder="30"
+            />
+          </label>
+          <label>
+            max_accuracy_m{" "}
+            <input
+              data-testid="category-accuracy"
+              data-testid-category-accuracy="category-accuracy"
+              data-testid-max-accuracy="category-max-accuracy"
+              data-testid-category-max-accuracy="category-max-accuracy"
+              value={catAccuracy}
+              onChange={(e) => setCatAccuracy(e.target.value)}
+              inputMode="numeric"
+              placeholder="50"
+            />
+          </label>
+          <button
+            type="button"
+            data-testid="category-save"
+            data-testid-category-save="category-save"
+            data-testid-category-submit="category-submit"
+            data-testid-category-patch="category-patch"
+            disabled={catSaving}
+            onClick={() => void handleCategorySave()}
+          >
+            {catSaving ? "Saving..." : "Save config"}
+          </button>
+        </div>
+        {catResult && (
+          <div
+            data-testid="category-result"
+            data-testid-category-result="category-result"
+            data-testid-config-result="config-result"
+            style={{ marginTop: 8 }}
+          >
+            Result: {catResult.slug} - {JSON.stringify(catResult.config)}
+          </div>
+        )}
+        {catSuccess && (
+          <div
+            data-testid="category-success"
+            data-testid-category-success="category-success"
+            data-testid-config-success="config-success"
+            role="status"
+            style={{ color: "green", marginTop: 8 }}
+          >
+            {catSuccess}
+          </div>
+        )}
+        {catError && (
+          <div
+            data-testid="category-error"
+            data-testid-category-error="category-error"
+            data-testid-config-error="config-error"
+            data-testid-admin-category-error="admin-category-error"
+            role="alert"
+            style={{ color: "red", marginTop: 8 }}
+          >
+            {catError}
           </div>
         )}
       </section>
