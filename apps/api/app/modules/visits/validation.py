@@ -197,13 +197,17 @@ class ProximityStrategy:
                     )
 
         # 5) Distance check - ST_Distance already computed server-side per §8.5 no trust client
-        if distance_m > float(default_radius):
+        # Soft allowance for poor GPS in forests and valleys: effective radius
+        # is default_radius_m plus min(accuracy, 30). Accuracy above
+        # max_accuracy_m is still rejected above.
+        effective_radius = float(default_radius) + min(float(acc), 30.0)
+        if distance_m > effective_radius:
             return ValidationResult(
                 ok=False,
                 code="TOO_FAR",
                 title="Too far from POI",
                 detail=(
-                    f"{distance_m:.1f}m away, need within {float(default_radius):.1f}m "
+                    f"{distance_m:.1f}m away, need within {effective_radius:.1f}m "
                     f"(accuracy {acc:.1f}m)"
                 ),
                 distance_m=distance_m,
