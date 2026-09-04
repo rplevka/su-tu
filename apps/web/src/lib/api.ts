@@ -695,6 +695,40 @@ export async function reviewStaging(
   }
 }
 
+export type PatchPoiInput = {
+  lat: number;
+  lon: number;
+};
+
+/**
+ * PATCH /admin/pois/{id} - admin published-POI move-pin correction (§13.1, §5.4).
+ * Moves a published pin to new WGS84 coords. Validates lat/lon client-side
+ * per §8.5 before any network call so disputed-pin typos never hit the API.
+ */
+export async function patchPoi(poiId: number, input: PatchPoiInput): Promise<unknown> {
+  const lat = (input as PatchPoiInput | undefined)?.lat;
+  const lon = (input as PatchPoiInput | undefined)?.lon;
+  if (typeof lat !== "number" || Number.isNaN(lat) || lat < -90 || lat > 90) {
+    throw new Error(`Invalid lat ${String(lat)}: must be a number in [-90, 90]`);
+  }
+  if (typeof lon !== "number" || Number.isNaN(lon) || lon < -180 || lon > 180) {
+    throw new Error(`Invalid lon ${String(lon)}: must be a number in [-180, 180]`);
+  }
+  const res = await apiFetch(`/admin/pois/${poiId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ lat, lon }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /admin/pois/${poiId} failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  try {
+    return (await res.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 /** Check if bbox string is valid and within 2deg limit (§13.3). Returns true if usable. */
 export function isBboxUsable(bbox: string | null | undefined): boolean {
   if (!bbox) return false;
