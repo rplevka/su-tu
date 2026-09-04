@@ -185,6 +185,45 @@ export async function fetchCategories(): Promise<Category[]> {
   return data;
 }
 
+/**
+ * GET /categories/{slug} - load single category with current config (§13.1, §5.2).
+ */
+export async function getCategory(slug: string): Promise<Category> {
+  const res = await apiFetch(`/categories/${slug}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /categories/${slug} failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as Category;
+  return data;
+}
+
+export type CategoryConfigPatch = {
+  default_radius_m?: number;
+  max_accuracy_m?: number;
+  [key: string]: unknown;
+};
+
+/**
+ * PATCH /admin/categories/{slug} - edit category config without migration (§5.2, §13.1).
+ * Sends {config} merged server-side into existing config.
+ */
+export async function patchCategoryConfig(
+  slug: string,
+  config: CategoryConfigPatch,
+): Promise<Category> {
+  const res = await apiFetch(`/admin/categories/${slug}`, {
+    method: "PATCH",
+    body: JSON.stringify({ config }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /admin/categories/${slug} failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as Category;
+  return data;
+}
+
 export type FetchPoisParams = {
   bbox?: string | null;
   category?: string | null;
