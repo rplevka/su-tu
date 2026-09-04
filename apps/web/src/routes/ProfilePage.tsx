@@ -7,6 +7,7 @@ import {
   fetchMyVisits,
   fetchExport,
   deleteMe,
+  deleteVisit,
   patchMe,
   login,
   register,
@@ -158,6 +159,8 @@ export function ProfilePage() {
   const qc = useQueryClient();
   const [editName, setEditName] = useState("");
   const [editMsg, setEditMsg] = useState<string | null>(null);
+  const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
+  const [undoPendingId, setUndoPendingId] = useState<number | null>(null);
 
   const meQ = useQuery({
     queryKey: ["me"],
@@ -260,6 +263,26 @@ export function ProfilePage() {
       window.location.href = "/";
     } catch (e) {
       alert((e as Error).message);
+    }
+  };
+
+  const handleUndo = async (visitId: number) => {
+    if (!confirm("Undo this visit? This will remove it from your history.")) return;
+    setUndoErrors((prev) => {
+      if (!(visitId in prev)) return prev;
+      const next = { ...prev };
+      delete next[visitId];
+      return next;
+    });
+    setUndoPendingId(visitId);
+    try {
+      await deleteVisit(visitId);
+      await qc.invalidateQueries({ queryKey: ["visits", "me"] });
+      await qc.invalidateQueries({ queryKey: ["me", "stats"] });
+    } catch (e) {
+      setUndoErrors((prev) => ({ ...prev, [visitId]: (e as Error).message }));
+    } finally {
+      setUndoPendingId((cur) => (cur === visitId ? null : cur));
     }
   };
 
@@ -450,7 +473,23 @@ export function ProfilePage() {
                           <Link to={`/?poi=${entry.poiId}`} className="btn btn--ghost btn--small">
                             Map
                           </Link>
+                          <button
+                            className="btn btn--ghost btn--small"
+                            data-testid={`undo-${entry.visit.id}`}
+                            onClick={() => handleUndo(entry.visit.id)}
+                            disabled={undoPendingId === entry.visit.id}
+                          >
+                            {undoPendingId === entry.visit.id ? "..." : "Undo"}
+                          </button>
                         </div>
+                        {undoErrors[entry.visit.id] && (
+                          <div
+                            className="profile-error"
+                            data-testid={`undo-error-${entry.visit.id}`}
+                          >
+                            {undoErrors[entry.visit.id]}
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>
