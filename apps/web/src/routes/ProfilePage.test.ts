@@ -16,6 +16,7 @@ const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
 const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
+const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p: string): string {
   return fs.readFileSync(p, "utf-8");
@@ -186,14 +187,18 @@ describe("visit history join from mocked visits plus mocked POIs", () => {
 describe("profile history section below stats card", () => {
   it("has history section with visible count plus empty state plus login hint", () => {
     const t = read(profilePath);
+    const en = read(sharedEnPath);
     expect(t.includes("history-section")).toBe(true);
     expect(t.includes("history-count")).toBe(true);
     expect(t.includes("collected")).toBe(true);
     expect(t.includes("history-empty")).toBe(true);
-    expect(t.includes("No visits yet")).toBe(true);
+    expect(t.includes("profile.historyEmpty")).toBe(true);
+    expect(en.includes("No visits yet")).toBe(true);
     expect(t.includes("history-login-hint")).toBe(true);
-    expect(t.includes("Log in to see your visit history")).toBe(true);
-    expect(t.includes("Visit history")).toBe(true);
+    expect(t.includes("profile.loginForHistory")).toBe(true);
+    expect(en.includes("Log in to see your visit history")).toBe(true);
+    expect(t.includes("profile.history")).toBe(true);
+    expect(en.includes("Visit history")).toBe(true);
   });
 
   it("history section sits below the stats card", () => {
@@ -226,12 +231,14 @@ describe("profile history section below stats card", () => {
 
   it("shows name plus visited date plus distance when present per row", () => {
     const t = read(profilePath);
+    const en = read(sharedEnPath);
     expect(t.includes("history-row-")).toBe(true);
     expect(t.includes("entry.name")).toBe(true);
-    expect(t.includes("Visited")).toBe(true);
+    expect(t.includes("profile.visited")).toBe(true);
+    expect(en.includes("Visited")).toBe(true);
     expect(t.includes("visitedAt")).toBe(true);
     expect(t.includes("distanceM")).toBe(true);
-    expect(t.includes("m away")).toBe(true);
+    expect(t.includes("map.mAway")).toBe(true);
   });
 
   it("resolves names in-memory first with POI id fallback", () => {
@@ -479,7 +486,9 @@ describe("stats plus login plus share plus export plus delete plus map still wor
 
   it("keeps Map navigation with current filter behavior", () => {
     const t = read(profilePath);
-    expect(t.includes("Back to map")).toBe(true);
+    const en = read(sharedEnPath);
+    expect(t.includes("nav.backToMap")).toBe(true);
+    expect(en.includes("Back to map")).toBe(true);
     expect(t.includes("/?poi=")).toBe(true);
     const page = read(mapPagePath);
     expect(page.includes("usePois")).toBe(true);

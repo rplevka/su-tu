@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import {
   fetchMe,
   fetchPoiById,
@@ -20,6 +21,7 @@ import {
 } from "../lib/api";
 
 export function AdminPage() {
+  const { t } = useI18n();
   const [me, setMe] = useState<MeResponse | null>(null);
   const [meLoading, setMeLoading] = useState(true);
   const [unauthenticated, setUnauthenticated] = useState(false);
@@ -132,14 +134,14 @@ export function AdminPage() {
         setCatRadius(String(freshCfg["default_radius_m"]));
       if (freshCfg["max_accuracy_m"] != null)
         setCatAccuracy(String(freshCfg["max_accuracy_m"]));
-      setCatSuccess(`Category ${slug} config updated`);
+      setCatSuccess(t("admin.categoryUpdated", { slug }));
     } catch (e) {
       setCatResult(null);
       setCatError((e as Error).message);
     } finally {
       setCatSaving(false);
     }
-  }, [catSlug, catRadius, catAccuracy]);
+  }, [catSlug, catRadius, catAccuracy, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,7 +222,7 @@ export function AdminPage() {
       await patchPoi(id, { lat, lon });
       const fresh = await fetchPoiById(id);
       setMovePoi(fresh);
-      setMoveSuccess(`POI ${id} moved to ${lat}, ${lon}`);
+      setMoveSuccess(t("detail.movedTo", { id, lat, lon }));
     } catch (e) {
       setMoveError((e as Error).message);
     } finally {
@@ -261,9 +263,9 @@ export function AdminPage() {
         const fresh = await fetchPoiById(id);
         setStatusPoi(fresh);
         if (status === "hidden") {
-          setStatusSuccess(`POI ${id} hidden`);
+          setStatusSuccess(t("detail.hiddenMsg", { id }));
         } else {
-          setStatusSuccess(`POI ${id} restored to published`);
+          setStatusSuccess(t("detail.restoredMsg", { id }));
         }
       } catch (e) {
         setStatusError((e as Error).message);
@@ -335,16 +337,17 @@ export function AdminPage() {
   }, [ingestLimit, ingestSource, loadIngestStatus]);
 
   if (meLoading) {
-    return <div style={{ padding: 24 }}>Loading...</div>;
+    return <div style={{ padding: 24 }}>{t("common.loading")}</div>;
   }
 
   if (unauthenticated || !me) {
     return (
       <div style={{ padding: 24 }}>
-        <h1>Admin</h1>
+        <h1>{t("admin.title")}</h1>
         <p>
-          You are not logged in. <Link to="/profile">Login</Link> to continue.
+          {t("admin.loginToContinue")} <Link to="/profile">{t("nav.login")}</Link>
         </p>
+        <LanguageToggle />
       </div>
     );
   }
@@ -352,10 +355,10 @@ export function AdminPage() {
   if (me.role !== "admin") {
     return (
       <div style={{ padding: 24 }}>
-        <h1>Admin</h1>
-        <div data-testid="admin-denied">Access denied - admin role required.</div>
+        <h1>{t("admin.title")}</h1>
+        <div data-testid="admin-denied">{t("admin.accessDenied")}</div>
         <p>
-          <Link to="/">Back to map</Link>
+          <Link to="/">{t("nav.backToMap")}</Link>
         </p>
       </div>
     );
@@ -364,20 +367,21 @@ export function AdminPage() {
   return (
     <div data-testid="admin-page" style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>Admin staging review</h1>
-        <Link to="/">Back to map</Link>
+        <h1>{t("admin.stagingReview")}</h1>
+        <Link to="/">{t("nav.backToMap")}</Link>
       </header>
+      <LanguageToggle />
       {error && (
         <div data-testid="admin-error" role="alert" style={{ color: "red", margin: "12px 0" }}>
           {error}
         </div>
       )}
       {listLoading && items.length === 0 ? (
-        <div>Loading staging candidates...</div>
+        <div>{t("admin.loadingStaging")}</div>
       ) : items.length === 0 ? (
         <div>
           <ul data-testid="staging-list" />
-          <p>No pending staging candidates.</p>
+          <p>{t("admin.noPending")}</p>
         </div>
       ) : (
         <ul data-testid="staging-list" style={{ listStyle: "none", padding: 0 }}>
@@ -403,7 +407,7 @@ export function AdminPage() {
                   disabled={busyId === item.id}
                   onClick={() => void handleReview(item.id, "approve")}
                 >
-                  Approve
+                  {t("admin.approve")}
                 </button>
                 <button
                   type="button"
@@ -411,7 +415,7 @@ export function AdminPage() {
                   disabled={busyId === item.id}
                   onClick={() => void handleReview(item.id, "reject")}
                 >
-                  Reject
+                  {t("admin.reject")}
                 </button>
               </div>
             </li>
@@ -423,11 +427,11 @@ export function AdminPage() {
         data-testid-admin-move="admin-move-section"
         style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
-        <h2>Move published pin</h2>
-        <p>Load a published POI by id to correct a disputed pin, then submit new coords.</p>
+        <h2>{t("admin.movePin")}</h2>
+        <p>{t("admin.moveDesc")}</p>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <label>
-            POI id{" "}
+            {t("admin.poiId")}{" "}
             <input
               data-testid="move-poi-id"
               value={movePoiId}
@@ -441,18 +445,19 @@ export function AdminPage() {
             disabled={moveLoading}
             onClick={() => void loadMovePoi()}
           >
-            {moveLoading ? "Loading..." : "Load POI"}
+            {moveLoading ? t("common.loading") : t("admin.loadPoi")}
           </button>
         </div>
         {movePoi && (
           <div data-testid="move-current" style={{ marginTop: 8 }}>
-            Current: {movePoi.geometry.coordinates[1]}, {movePoi.geometry.coordinates[0]} -{" "}
-            {movePoi.properties.name} (id {movePoi.properties.id})
+            {t("admin.current", {
+              value: `${movePoi.geometry.coordinates[1]}, ${movePoi.geometry.coordinates[0]} - ${movePoi.properties.name} (id ${movePoi.properties.id})`,
+            })}
           </div>
         )}
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
           <label>
-            New lat{" "}
+            {t("admin.newLat")}{" "}
             <input
               data-testid="move-lat"
               value={moveLat}
@@ -462,7 +467,7 @@ export function AdminPage() {
             />
           </label>
           <label>
-            New lon{" "}
+            {t("admin.newLon")}{" "}
             <input
               data-testid="move-lon"
               value={moveLon}
@@ -477,7 +482,7 @@ export function AdminPage() {
             disabled={moveSaving}
             onClick={() => void handleMove()}
           >
-            {moveSaving ? "Moving..." : "Move pin"}
+            {moveSaving ? t("admin.moving") : t("admin.movePinBtn")}
           </button>
         </div>
         {moveSuccess && (
@@ -502,11 +507,11 @@ export function AdminPage() {
         data-testid-admin-status="admin-status-section"
         style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
-        <h2>Hide / restore published POI</h2>
-        <p>Load a published POI by id to hide bad duplicates, then restore to published.</p>
+        <h2>{t("admin.hideRestore")}</h2>
+        <p>{t("admin.hideDesc")}</p>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <label>
-            POI id{" "}
+            {t("admin.poiId")}{" "}
             <input
               data-testid="status-poi-id"
               value={statusPoiId}
@@ -520,13 +525,14 @@ export function AdminPage() {
             disabled={statusLoading}
             onClick={() => void loadStatusPoi()}
           >
-            {statusLoading ? "Loading..." : "Load POI"}
+            {statusLoading ? t("common.loading") : t("admin.loadPoi")}
           </button>
         </div>
         {statusPoi && (
           <div data-testid="status-current" style={{ marginTop: 8 }}>
-            Current: {statusPoi.properties.status} - {statusPoi.properties.name} (id{" "}
-            {statusPoi.properties.id})
+            {t("admin.current", {
+              value: `${statusPoi.properties.status} - ${statusPoi.properties.name} (id ${statusPoi.properties.id})`,
+            })}
           </div>
         )}
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
@@ -536,7 +542,7 @@ export function AdminPage() {
             disabled={statusSaving}
             onClick={() => void handleStatusChange("hidden")}
           >
-            {statusSaving ? "Saving..." : "Hide"}
+            {statusSaving ? t("admin.saving") : t("admin.hide")}
           </button>
           <button
             type="button"
@@ -544,7 +550,7 @@ export function AdminPage() {
             disabled={statusSaving}
             onClick={() => void handleStatusChange("published")}
           >
-            {statusSaving ? "Saving..." : "Restore to published"}
+            {statusSaving ? t("admin.saving") : t("admin.restore")}
           </button>
         </div>
         {statusSuccess && (
@@ -569,8 +575,8 @@ export function AdminPage() {
         data-testid-ingest="ingest-section"
         style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
-        <h2>Staging ingestion run</h2>
-        <p>Show staging counts, trigger dry-run preview and apply via the staging pipeline.</p>
+        <h2>{t("admin.ingestTitle")}</h2>
+        <p>{t("admin.ingestDesc")}</p>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button
             type="button"
@@ -578,11 +584,11 @@ export function AdminPage() {
             disabled={ingestStatusLoading}
             onClick={() => void loadIngestStatus()}
           >
-            {ingestStatusLoading ? "Loading..." : "Refresh counts"}
+            {ingestStatusLoading ? t("common.loading") : t("admin.refreshCounts")}
           </button>
         </div>
         {ingestStatusLoading && !ingestStatus ? (
-          <div>Loading staging counts...</div>
+          <div>{t("admin.loadingCounts")}</div>
         ) : ingestStatus ? (
           <div data-testid="ingest-status" style={{ marginTop: 8 }}>
             Pending: {ingestStatus.pending}, Approved: {ingestStatus.approved}, Rejected:{" "}
@@ -595,12 +601,12 @@ export function AdminPage() {
           </div>
         ) : (
           <div data-testid="ingest-status" style={{ marginTop: 8 }}>
-            No staging counts yet.
+            {t("admin.noCounts")}
           </div>
         )}
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
           <label>
-            Limit{" "}
+            {t("admin.limit")}{" "}
             <input
               data-testid="ingest-limit"
               value={ingestLimit}
@@ -610,7 +616,7 @@ export function AdminPage() {
             />
           </label>
           <label>
-            Source{" "}
+            {t("admin.source")}{" "}
             <input
               data-testid="ingest-source"
               value={ingestSource}
@@ -625,7 +631,7 @@ export function AdminPage() {
             disabled={ingestRunning}
             onClick={() => void handleIngestDryRun()}
           >
-            {ingestRunning ? "Running..." : "Dry-run preview"}
+            {ingestRunning ? t("admin.running") : t("admin.dryRun")}
           </button>
           <button
             type="button"
@@ -634,7 +640,7 @@ export function AdminPage() {
             disabled={ingestRunning}
             onClick={() => void handleIngestApply()}
           >
-            {ingestRunning ? "Running..." : "Apply"}
+            {ingestRunning ? t("admin.running") : t("admin.apply")}
           </button>
         </div>
         {ingestResult && (
@@ -670,11 +676,11 @@ export function AdminPage() {
         data-testid-category-config="category-config-section"
         style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
-        <h2>Category config</h2>
-        <p>Load current config by slug, then edit default_radius_m and max_accuracy_m.</p>
+        <h2>{t("admin.categoryTitle")}</h2>
+        <p>{t("admin.categoryDesc")}</p>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <label>
-            Category slug{" "}
+            {t("admin.categorySlug")}{" "}
             <input
               data-testid="category-slug"
               data-testid-category-slug="category-slug"
@@ -689,7 +695,7 @@ export function AdminPage() {
             disabled={catLoading}
             onClick={() => void loadCategory()}
           >
-            {catLoading ? "Loading..." : "Load config"}
+            {catLoading ? t("common.loading") : t("admin.loadConfig")}
           </button>
         </div>
         {category && (
@@ -698,10 +704,9 @@ export function AdminPage() {
             data-testid-category-current="category-current"
             style={{ marginTop: 8 }}
           >
-            Current: {category.slug} - default_radius_m{" "}
-            {String((category.config as Record<string, unknown>)?.["default_radius_m"] ?? "")},
-            max_accuracy_m{" "}
-            {String((category.config as Record<string, unknown>)?.["max_accuracy_m"] ?? "")}
+            {t("admin.current", {
+              value: `${category.slug} - default_radius_m ${String((category.config as Record<string, unknown>)?.["default_radius_m"] ?? "")}, max_accuracy_m ${String((category.config as Record<string, unknown>)?.["max_accuracy_m"] ?? "")}`,
+            })}
           </div>
         )}
         {category && (
@@ -711,7 +716,7 @@ export function AdminPage() {
         )}
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
           <label>
-            default_radius_m{" "}
+            {t("admin.defaultRadius")}{" "}
             <input
               data-testid="category-radius"
               data-testid-category-radius="category-radius"
@@ -724,7 +729,7 @@ export function AdminPage() {
             />
           </label>
           <label>
-            max_accuracy_m{" "}
+            {t("admin.maxAccuracy")}{" "}
             <input
               data-testid="category-accuracy"
               data-testid-category-accuracy="category-accuracy"
@@ -745,7 +750,7 @@ export function AdminPage() {
             disabled={catSaving}
             onClick={() => void handleCategorySave()}
           >
-            {catSaving ? "Saving..." : "Save config"}
+            {catSaving ? t("admin.saving") : t("admin.saveConfig")}
           </button>
         </div>
         {catResult && (

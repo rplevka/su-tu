@@ -29,6 +29,7 @@ const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
 const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
+const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p: string): string {
   return fs.readFileSync(p, "utf-8");
@@ -111,11 +112,13 @@ afterEach(() => {
 describe("web BottomSheet offline-safe collect from mocked fix", () => {
   it("wires pending queue helpers plus offline message", () => {
     const src = read(bottomSheetPath);
+    const en = read(sharedEnPath);
     expect(src).toContain("enqueuePendingVisit");
     expect(src).toContain("loadPendingVisits");
     expect(src).toContain("removePendingVisit");
     expect(src).toContain("flushPendingQueue");
-    expect(src).toContain("Saved offline - will sync.");
+    expect(src).toContain("detail.savedOffline");
+    expect(en).toContain("Saved offline - will sync.");
     expect(src).toContain("postVisit");
     expect(src).toContain("VisitApiError");
     expect(src).toContain("client_uuid");
@@ -131,6 +134,7 @@ describe("web BottomSheet offline-safe collect from mocked fix", () => {
 
   it("keeps VisitApiError inline behavior for auth plus rate plus validation codes", () => {
     const src = read(bottomSheetPath);
+    const en = read(sharedEnPath);
     expect(src).toContain("TOO_FAR");
     expect(src).toContain("BAD_ACCURACY");
     expect(src).toContain("STALE_FIX");
@@ -139,8 +143,10 @@ describe("web BottomSheet offline-safe collect from mocked fix", () => {
     expect(src).toContain("401");
     expect(src).toContain("429");
     expect(src).toContain("e.detail");
-    expect(src).toContain("Please log in to collect.");
-    expect(src).toContain("Rate limited.");
+    expect(src).toContain("detail.loginToCollect");
+    expect(en).toContain("Please log in to collect.");
+    expect(src).toContain("detail.rateLimited");
+    expect(en).toContain("Rate limited.");
   });
 
   it("mocked network failure during collect enqueues the exact payload", async () => {
@@ -180,7 +186,9 @@ describe("web BottomSheet offline-safe collect from mocked fix", () => {
     expect(loaded[0]).toEqual(payload);
     // BottomSheet renders the offline message for this path.
     const src = read(bottomSheetPath);
-    expect(src).toContain("Saved offline - will sync.");
+    const en = read(sharedEnPath);
+    expect(src).toContain("detail.savedOffline");
+    expect(en).toContain("Saved offline - will sync.");
     expect(netMock).toHaveBeenCalledTimes(1);
   });
 

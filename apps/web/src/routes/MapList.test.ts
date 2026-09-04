@@ -22,6 +22,7 @@ const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx
 const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
+const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p: string): string {
   return fs.readFileSync(p, "utf-8");
@@ -397,14 +398,18 @@ describe("map plus list toggle sharing same filter state", () => {
 
   it("list shows visible count plus empty state plus rows", () => {
     const page = read(mapPagePath);
+    const en = read(sharedEnPath);
     expect(page.includes("list-count")).toBe(true);
-    expect(page.includes("places")).toBe(true);
+    expect(page.includes("map.places") || page.includes("places")).toBe(true);
+    expect(en.includes("places")).toBe(true);
     expect(page.includes("list-empty")).toBe(true);
-    expect(page.includes("No places match")).toBe(true);
+    expect(page.includes("map.listEmpty")).toBe(true);
+    expect(en.includes("No places match")).toBe(true);
     expect(page.includes("poi-list")).toBe(true);
     expect(page.includes("list-row-")).toBe(true);
     expect(page.includes("haversineMeters")).toBe(true);
-    expect(page.includes("m away")).toBe(true);
+    expect(page.includes("map.mAway")).toBe(true);
+    expect(en.includes("m away")).toBe(true);
     expect(page.includes("toFixed")).toBe(true);
     expect(page.includes("handleSelect")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
@@ -413,12 +418,14 @@ describe("map plus list toggle sharing same filter state", () => {
 
   it("rows show name plus category plus collected state plus distance plus coords", () => {
     const page = read(mapPagePath);
+    const en = read(sharedEnPath);
     expect(page.includes("poi.properties.name") || page.includes("properties.name")).toBe(true);
     expect(page.includes("category_slug")).toBe(true);
     expect(page.includes("collected")).toBe(true);
-    expect(page.includes("not collected") || page.includes("Not collected")).toBe(true);
+    expect(page.includes("filter.notCollected")).toBe(true);
+    expect(en.includes("Not collected")).toBe(true);
     expect(page.includes("haversineMeters")).toBe(true);
-    expect(page.includes("m away")).toBe(true);
+    expect(page.includes("map.mAway")).toBe(true);
     expect(page.includes("toFixed")).toBe(true);
   });
 });

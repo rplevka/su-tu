@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { t as translate, detectLocale } from "@su-tu/shared";
 
 export type GeoPosition = {
   lat: number;
@@ -15,8 +16,19 @@ export function useGeolocation() {
   const [loading, setLoading] = useState(false);
 
   const locate = useCallback(() => {
+    let locale: "cs" | "en" =
+      typeof navigator !== "undefined" ? detectLocale(navigator.language) : "cs";
+    try {
+      const stored =
+        typeof localStorage !== "undefined"
+          ? localStorage.getItem("su-tu-lang")
+          : null;
+      if (stored === "cs" || stored === "en") locale = stored;
+    } catch {
+      // ignore
+    }
     if (!navigator.geolocation) {
-      setError("Geolocation not supported");
+      setError(translate(locale, "geo.notSupported"));
       return;
     }
     setLoading(true);
@@ -36,7 +48,7 @@ export function useGeolocation() {
         setLoading(false);
       },
       (err) => {
-        setError(err.message || "Failed to get location");
+        setError(err.message || translate(locale, "geo.failed"));
         setLoading(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
