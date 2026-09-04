@@ -101,6 +101,28 @@ async def get_visit_by_id(session: AsyncSession, visit_id: int) -> Visit | None:
     return result.scalar_one_or_none()
 
 
+async def delete_visit(session: AsyncSession, visit_id: int) -> bool:
+    """Delete a visit by id - undo own visit within 24h (§13.1).
+
+    Caller must have checked ownership and age window. Commits and
+    returns True when a row was removed.
+    """
+    from sqlalchemy import delete
+
+    result = await session.execute(delete(Visit).where(Visit.id == visit_id))
+    await session.commit()
+    try:
+        rowcount = getattr(result, "rowcount", None)
+    except Exception:
+        return True
+    if rowcount is None:
+        return True
+    try:
+        return int(rowcount) > 0
+    except Exception:
+        return True
+
+
 async def list_visits_for_user(
     session: AsyncSession, user_id: int, poi_id: int | None = None
 ) -> list[Visit]:

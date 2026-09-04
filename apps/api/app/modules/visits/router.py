@@ -256,6 +256,54 @@ async def create_visit(
 
 
 # ---------------------------------------------------------------------------
+# DELETE /visits/{id} - undo own visit within 24h §13.1
+# Own recent delete succeeds and returns deleted id, foreign id is
+# forbidden, older than 24h is expired, missing is not-found.
+# Creation plus listing plus idempotency above stays unchanged.
+# ---------------------------------------------------------------------------
+UNDO_WINDOW_SECONDS = 24 * 60 * 60
+
+
+@router.delete("/{visit_id}")
+async def delete_visit(
+    visit_id: int,
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    visit = await service.get_visit_by_id(session, visit_id)
+    if visit is None:
+        return problem_response(404, "Not Found", f"Visit {visit_id} not found", "NOT_FOUND")
+    if visit.user_id != current_user.id:
+        return problem_response(
+            403,
+            "Forbidden",
+            "Visit belongs to another user",
+            "FORBIDDEN",
+            type_url="https://su-tu.cz/errors/forbidden",
+        )
+    now = datetime.now(UTC)
+    ref = getattr(visit, "visited_at", None) or getattr(visit, "created_at", None)
+    if ref is not None:
+        try:
+            if ref.tzinfo is None:
+                ref = ref.replace(tzinfo=UTC)
+            age_s = (now - ref).total_seconds()
+            if age_s > UNDO_WINDOW_SECONDS:
+                return problem_response(
+                    410,
+                    "Undo window expired",
+                    "Visit can only be undone within 24h",
+                    "EXPIRED",
+                    type_url="https://su-tu.cz/errors/expired",
+                )
+        except Exception:
+            pass
+    deleted_id = visit.id
+    await service.delete_visit(session, visit_id)
+    return JSONResponse(content={"id": deleted_id, "deleted_id": deleted_id}, status_code=200)
+
+
+# ---------------------------------------------------------------------------
 # GET /visits/me - history + check collected §13.1
 # Supports: /visits/me and /visits/me?poi_id= for check
 # Auth required via Bearer access 15m §12

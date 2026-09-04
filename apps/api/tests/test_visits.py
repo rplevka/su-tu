@@ -425,3 +425,135 @@ async def test_keep_categories(client):
     r = await client.get("/api/v1/categories")
     assert r.status_code == 200
     assert len(r.json()) == 2
+
+
+# ---------------------------------------------------------------------------
+# DELETE /visits/{id} - undo own visit within 24h §13.1
+# Local fixtures only, no external calls.
+# ---------------------------------------------------------------------------
+async def test_visit_delete_own_recent_success_removes_row(client: AsyncClient, db_session):
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    ids = await _get_poi_ids(client, db_session)
+    soutok_id = ids["soutok-vltava-berounka"]
+    payload = {
+        "poi_id": soutok_id,
+        "lat": 49.9942,
+        "lon": 14.3571,
+        "accuracy": 5,
+        "timestamp": _now_iso(),
+        "client_uuid": str(uuid.uuid4()),
+    }
+    r = await client.post("/api/v1/visits", json=payload, headers=headers)
+    assert r.status_code == 200, r.text
+    visit_id = r.json()["id"]
+
+    r = await client.delete(f"/api/v1/visits/{visit_id}", headers=headers)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    # returns the deleted id (both keys for compat)
+    assert j.get("id") == visit_id
+
+    # row removed from local DB
+    result = await db_session.execute(
+        text("SELECT count(*) FROM visits WHERE id=:i"), {"i": visit_id}
+    )
+    assert result.scalar() == 0
+
+    # history no longer contains the visit
+    r = await client.get("/api/v1/visits/me", headers=headers)
+    assert r.status_code == 200, r.text
+    history = r.json()
+    assert isinstance(history, list)
+    assert all(v["id"] != visit_id for v in history)
+
+
+async def test_visit_delete_repeat_returns_not_found(client: AsyncClient, db_session):
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    ids = await _get_poi_ids(client, db_session)
+    soutok_id = ids["soutok-labe-vltava"]
+    payload = {
+        "poi_id": soutok_id,
+        "lat": 50.3489,
+        "lon": 14.4745,
+        "accuracy": 5,
+        "timestamp": _now_iso(),
+        "client_uuid": str(uuid.uuid4()),
+    }
+    r = await client.post("/api/v1/visits", json=payload, headers=headers)
+    assert r.status_code == 200, r.text
+    visit_id = r.json()["id"]
+
+    r = await client.delete(f"/api/v1/visits/{visit_id}", headers=headers)
+    assert r.status_code == 200, r.text
+
+    r = await client.delete(f"/api/v1/visits/{visit_id}", headers=headers)
+    assert r.status_code == 404, r.text
+    assert r.json()["code"] == "NOT_FOUND"
+
+
+async def test_visit_delete_foreign_returns_forbidden(client: AsyncClient, db_session):
+    access_a, _ = await _register_and_login(client)
+    headers_a = {"Authorization": f"Bearer {access_a}"}
+    ids = await _get_poi_ids(client, db_session)
+    soutok_id = ids["soutok-vltava-berounka"]
+    payload = {
+        "poi_id": soutok_id,
+        "lat": 49.9942,
+        "lon": 14.3571,
+        "accuracy": 5,
+        "timestamp": _now_iso(),
+        "client_uuid": str(uuid.uuid4()),
+    }
+    r = await client.post("/api/v1/visits", json=payload, headers=headers_a)
+    assert r.status_code == 200, r.text
+    visit_id = r.json()["id"]
+
+    access_b, _ = await _register_and_login(client)
+    headers_b = {"Authorization": f"Bearer {access_b}"}
+    r = await client.delete(f"/api/v1/visits/{visit_id}", headers=headers_b)
+    assert r.status_code == 403, r.text
+    assert r.json()["code"] == "FORBIDDEN"
+
+    # foreign delete must not remove the row
+    result = await db_session.execute(
+        text("SELECT count(*) FROM visits WHERE id=:i"), {"i": visit_id}
+    )
+    assert result.scalar() == 1
+
+
+async def test_visit_delete_expired_returns_expired(client: AsyncClient, db_session):
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    ids = await _get_poi_ids(client, db_session)
+    pramen_id = ids["pramen-labe"]
+    payload = {
+        "poi_id": pramen_id,
+        "lat": 50.7743,
+        "lon": 15.5381,
+        "accuracy": 5,
+        "timestamp": _now_iso(),
+        "client_uuid": str(uuid.uuid4()),
+    }
+    r = await client.post("/api/v1/visits", json=payload, headers=headers)
+    assert r.status_code == 200, r.text
+    visit_id = r.json()["id"]
+
+    # age the row beyond 24h with a local fixture update
+    old = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=25)
+    await db_session.execute(
+        text("UPDATE visits SET visited_at=:ts, created_at=:ts WHERE id=:i"),
+        {"ts": old, "i": visit_id},
+    )
+    await db_session.commit()
+
+    r = await client.delete(f"/api/v1/visits/{visit_id}", headers=headers)
+    assert r.status_code == 410, r.text
+    assert r.json()["code"] == "EXPIRED"
+
+    # expired delete must not remove the row
+    result = await db_session.execute(
+        text("SELECT count(*) FROM visits WHERE id=:i"), {"i": visit_id}
+    )
+    assert result.scalar() == 1
