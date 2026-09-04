@@ -46,6 +46,7 @@ export const cs: Record<keyof typeof en, string> = {
   "map.close": "Zavrit",
   "map.gpsAccuracy": "GPS +- {count} m",
   "map.tapToZoom": "Klepnutim priblizite",
+  "map.clusterHint": "{count} POI ve shlucich - priblizte nebo klepnete na cislo pro zobrazeni",
   "map.allCollectedZoom": "Vse sebrano - klepnutim priblizite",
 
   "geo.notSupported": "Geolokace neni podporovana",

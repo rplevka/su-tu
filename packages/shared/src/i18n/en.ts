@@ -44,6 +44,7 @@ export const en = {
   "map.close": "Close",
   "map.gpsAccuracy": "GPS +- {count} m",
   "map.tapToZoom": "Tap to zoom in",
+  "map.clusterHint": "{count} POIs grouped in clusters - zoom in or tap a number to see them",
   "map.allCollectedZoom": "All collected - tap to zoom in",
 
   "geo.notSupported": "Geolocation not supported",
