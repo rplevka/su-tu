@@ -291,10 +291,7 @@ export function MapPage() {
                   >
                     <div className="poi-row__main">
                       <span className="poi-row__name">{poi.properties.name}</span>
-                      <span className="poi-row__meta">
-                        {poi.properties.category_slug}{" "}
-                        {isCollected ? "- collected" : "- not collected"}
-                      </span>
+                      <span className="poi-row__meta">{poi.properties.category_slug}</span>
                       <span className="poi-row__meta">
                         {lat.toFixed(5)}, {lon.toFixed(5)}
                         {distance != null ? ` - ${Math.round(distance)} m away` : ""}
