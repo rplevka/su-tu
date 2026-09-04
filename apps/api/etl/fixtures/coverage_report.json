@@ -4,8 +4,8 @@
   "deduped": 7910,
   "kept": 7385,
   "by_pin_rule": {
-    "tip": 1,
-    "crossing": 7384,
+    "tip": 0,
+    "crossing": 7385,
     "mouth": 0,
     "culvert": 0
   },
@@ -17,7 +17,7 @@
   "no_polygon_count": 6909,
   "mouth_rule_count": 0,
   "culvert_rule_count": 0,
-  "tip_fallback_to_crossing_count": 2,
+  "tip_fallback_to_crossing_count": 3,
   "strahler_fallback_count": 0,
   "strahler_cycles_broken": 0,
   "strahler_histogram": {

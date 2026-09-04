@@ -71368,8 +71368,8 @@
   {
     "category": "soutok",
     "name": "Soutok Labe a Vltava",
-    "lon": 14.47458,
-    "lat": 50.34719,
+    "lon": 14.47438,
+    "lat": 50.34769,
     "source": "merged",
     "source_id": "dibavod:soutok:labe-vltava",
     "source_version": "dibavod-A02-2026-04-06+osm-2026-09-03",
@@ -71378,7 +71378,7 @@
     "river_a": "Labe",
     "river_b": "Vltava",
     "strahler_order": 2,
-    "pin_rule": "tip",
+    "pin_rule": "crossing",
     "polygon_coverage": "full",
     "dem_snapped": false
   },
