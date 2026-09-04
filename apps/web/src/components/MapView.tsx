@@ -23,6 +23,35 @@ type MapViewProps = {
   visitedIds?: Set<number>;
 };
 
+/**
+ * Collection target radius for a category slug per shared tokens.
+ * Falls back to 50 m when the slug is unknown.
+ */
+export function getSelectedTargetRadius(categorySlug: string | null | undefined): number {
+  return (
+    (categoryTokens as Record<string, { defaultRadiusM?: number }>)[categorySlug ?? ""]
+      ?.defaultRadiusM ?? 50
+  );
+}
+
+/**
+ * Build the collection target circle for the selected POI.
+ * Resolves the selected POI from the already-loaded pois array in memory
+ * (no network requests); returns null when nothing is selected or when
+ * selectedId matches no POI in pois.
+ */
+export function getSelectedTargetFeature(
+  pois: PoiFeature[],
+  selectedId: number | null,
+): GeoJSON.Feature<GeoJSON.Polygon> | null {
+  if (selectedId == null) return null;
+  const selected = pois.find((f) => f.properties.id === selectedId);
+  if (!selected) return null;
+  const [lon, lat] = selected.geometry.coordinates;
+  const radius = getSelectedTargetRadius(selected.properties.category_slug);
+  return circlePolygon(lon, lat, radius);
+}
+
 export function MapView({
   pois,
   selectedId,
@@ -121,6 +150,30 @@ export function MapView({
           type: "line",
           source: "user-accuracy",
           paint: { "line-color": "#3b82f6", "line-width": 1, "line-opacity": 0.6 },
+        });
+      }
+      // Collection target circle for the selected POI - dedicated source/layer
+      // separate from the user-accuracy circle.
+      if (!map.getSource("selected-target")) {
+        map.addSource("selected-target", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+      if (!map.getLayer("selected-target-fill")) {
+        map.addLayer({
+          id: "selected-target-fill",
+          type: "fill",
+          source: "selected-target",
+          paint: { "fill-color": "#f59e0b", "fill-opacity": 0.12 },
+        });
+      }
+      if (!map.getLayer("selected-target-line")) {
+        map.addLayer({
+          id: "selected-target-line",
+          type: "line",
+          source: "selected-target",
+          paint: { "line-color": "#f59e0b", "line-width": 2, "line-opacity": 0.8 },
         });
       }
       prevZoomRef.current = Math.floor(map.getZoom());
@@ -233,6 +286,48 @@ export function MapView({
     // flyTo if first locate?
     // Parent handles flyTo via prop change; we also can ease?
   }, [userPosition]);
+
+  // Collection target circle for the selected POI.
+  // Resolves the selected POI from the already-loaded pois array in memory
+  // (no network requests); radius from categoryTokens defaultRadiusM with
+  // 50 m fallback for unknown slugs. Dedicated selected-target source/layer
+  // keeps the existing user-accuracy circle behavior unchanged.
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const map = mapRef.current;
+
+    const ensureSelectedTargetSource = () => {
+      if (!map.getSource("selected-target")) {
+        map.addSource("selected-target", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+      if (!map.getLayer("selected-target-fill")) {
+        map.addLayer({
+          id: "selected-target-fill",
+          type: "fill",
+          source: "selected-target",
+          paint: { "fill-color": "#f59e0b", "fill-opacity": 0.12 },
+        });
+      }
+      if (!map.getLayer("selected-target-line")) {
+        map.addLayer({
+          id: "selected-target-line",
+          type: "line",
+          source: "selected-target",
+          paint: { "line-color": "#f59e0b", "line-width": 2, "line-opacity": 0.8 },
+        });
+      }
+    };
+
+    ensureSelectedTargetSource();
+    const feature = getSelectedTargetFeature(pois, selectedId);
+    if (map.getSource("selected-target")) {
+      const src = map.getSource("selected-target") as maplibregl.GeoJSONSource;
+      src.setData({ type: "FeatureCollection", features: feature ? [feature] : [] });
+    }
+  }, [pois, selectedId]);
 
   // When selected or collected state changes, re-render clusters (update styles)
   useEffect(() => {
