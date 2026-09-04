@@ -42,3 +42,62 @@ Melnik Labe+Vltava: seed coordinate 14.47450,50.34890 (bank, 155 m off)
 replaced by derived wedge tip 14.47523,50.34699 (85 m ESE of the
 14.47436,50.34751 centerline crossing, on the water boundary). Small-river
 pins keep their crossing coordinates (tip and crossing differ by meters).
+
+## Full-CZ build - Phase 2 (section 6.2, section 19)
+
+Builder `etl/build_real_confluences_cz.py` expands the spike to all Czech
+named confluences from hybrid DIBAVOD A02 + Geofabrik CZ PBF.
+
+Inputs (manual download, bytes in /tmp only, never committed):
+
+- DIBAVOD A02 vodni tok jemne useky (`/tmp/dibavod-a02`, SHP ZIP 74.92 MB,
+  249904 segments, EPSG:5514 native, cp1250 names). Authority for topology,
+  identity and Strahler. UTOKJ_ID field semantics remain unverified, so the
+  builder uses a geometric watercourse graph instead of ID chasing.
+- Geofabrik Czechia PBF (`/tmp/czech-republic.osm.pbf`, 902 MB, dated
+  2026-09-03). Single file for CZ (no per-kraj splits exist). ODbL. Used
+  for the OSM waterway name set (6745 names), the water=river polygon proxy
+  (683 river polygons, 15 named) and culvert counts. Bytes stay in /tmp.
+- Overpass fallback only for the Melnik wedge-tip demo polygon
+  (fresh 2026-09-04 fetch, 345-node river polygon).
+
+Method:
+
+- EPSG:5514 STRtree 1 m endpoint-involved crossings over valid named axes
+  (placeholder names `*` and numeric codes excluded), distinct TOK_ID and
+  distinct NAZ_TOK, interior-interior bridge hits dropped.
+- Real Strahler from directed watercourse topology (shorter flows into
+  longer by total A02 length, strict ordering gives a DAG, Kahn order from
+  headwaters, merge rule 2-plus-equal-max increments). Named-subgraph
+  order, a lower bound vs the full network with unnamed ditches.
+- 50 m OSM enrichment via name-set match with NAZ_TOK canonical
+  (spatial nearest-neighbor per crossing is deferred, documented below).
+- Kraj-by-kraj polygon indexing is replaced by a single-file pass: only 15
+  named river polygons exist in CZ, so coverage is a name-level proxy
+  (full 3, partial 473, none 6909). Local 400 m ring geometry per crossing
+  is the follow-up when polygon density allows.
+- Fallback chain tip, crossing, mouth, culvert with thresholds
+  LAKE_MIN_AREA_M2 10000 and CULVERT_MAX_LEN_M 500 recorded per row.
+  Mouth and culvert branches measure 0 hits at current polygon density.
+- 100 m dedup keeping order then confidence, CZ bbox 12.0-18.9 lon and
+  48.5-51.1 lat enforced, `dem_snapped=false` on every row (DEM deferred).
+- `launch_volume.py` untouched. `ingest.py` reused unchanged via dry-run.
+
+Run:
+
+```
+uv run --extra etl python etl/build_real_confluences_cz.py --stats-only
+uv run --extra etl python etl/build_real_confluences_cz.py \
+  --out etl/fixtures/real_confluences_cz.json \
+  --coverage etl/fixtures/coverage_report.json
+uv run python -m etl.ingest --dry-run --fixture etl/fixtures/real_confluences_cz.json
+```
+
+Result 2026-09-04: 15295 raw crossings, 7910 deduped, 7385 kept.
+Strahler histogram 1:4111 2:2974 3:249 4:26 5:25, zero stub fallback.
+Confidence high 1969, medium 2497, low 2919 (review_required 2919).
+Pin rules tip 1 (Melnik recomputed 14.47458,50.34719), crossing 7384,
+mouth 0, culvert 0. Q9 numbers in `fixtures/coverage_report.md`.
+Scale note: A02 yields about 7400 named junctions after 100 m dedup vs the
+section 6.5 estimate of 800 theoretical; the estimate counted significant
+rivers only, while A02 names every potok (5565 distinct names).
