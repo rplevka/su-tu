@@ -2,6 +2,7 @@
  * Mobile API client per 13.1 + 10 + 13.3 + 9.2 + 11 + 13.2 + 9.3.
  * Read paths: fetchPois, fetchCategories, fetchMyVisits.
  * Write path: postVisit for collect flow with SecureStore bearer.
+ * Undo path: deleteVisit sends DELETE /visits/{id} with SecureStore bearer.
  * Auth uses expo-secure-store bearer token with silent refresh - any 401
  * (except /auth/*) tries one POST /auth/refresh with the stored refresh
  * token, persists the new access plus refresh pair, then retries once.
@@ -595,6 +596,33 @@ export async function fetchMyVisits(): Promise<MyVisit[]> {
     return (data as { visits: MyVisit[] }).visits;
   }
   return [];
+}
+
+/**
+ * DELETE /visits/{id} - undo own recent visit per S13.1.
+ * Sends DELETE with the stored bearer token via apiFetch. On 200 returns
+ * the deleted id (id or deleted_id from the body). On failure throws an
+ * Error containing the status plus the first 300 chars of the body snippet
+ * so callers can show row-level errors for 403 forbidden plus 404 not-found
+ * plus 410 expired without clearing the list.
+ */
+export async function deleteVisit(visitId: number): Promise<number> {
+  const res = await apiFetch(`/visits/${visitId}`, { method: "DELETE" });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`DELETE /visits/${visitId} failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  try {
+    const data = (await res.json()) as Record<string, unknown>;
+    const id = (data["id"] ?? data["deleted_id"]) as unknown;
+    if (typeof id === "number" && !Number.isNaN(id)) return id;
+  } catch {
+    // empty or non-JSON 200 still means deleted - fall through to visitId
+  }
+  return visitId;
 }
 
 /** Check if bbox string is usable within 2deg limit per 13.3. */

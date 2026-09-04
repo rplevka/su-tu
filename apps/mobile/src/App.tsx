@@ -13,6 +13,9 @@
  * (deleteProfile alias) with delete-account plus profile-delete guarded by
  * confirmDelete plus delete-confirm plus delete-cancel and delete-error,
  * each with its own inline error display, local logout clears cached profile.
+ * History undo: DELETE /visits/{id} via deleteVisit with per-row Undo plus
+ * confirm-undo plus undo-error inline display, reloads visits plus stats on
+ * success, keeps the row on 403 plus 404 plus 410 without clearing the list.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -38,6 +41,7 @@ import {
 } from "./lib/clustering";
 import {
   deleteMe,
+  deleteVisit,
   fetchAllPois,
   fetchCategories,
   fetchExport,
@@ -99,6 +103,9 @@ export default function App() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [confirmUndoId, setConfirmUndoId] = useState<number | null>(null);
+  const [undoBusyId, setUndoBusyId] = useState<number | null>(null);
+  const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
 
   const { position, error: locationError, loading: locating, locate } = useLocation();
 
@@ -278,6 +285,9 @@ export default function App() {
       setExportError(null);
       setConfirmDelete(false);
       setDeleteError(null);
+      setConfirmUndoId(null);
+      setUndoBusyId(null);
+      setUndoErrors({});
     }
   }, []);
 
@@ -381,6 +391,9 @@ export default function App() {
         setStatsError(null);
         setLoginError(null);
         setRegisterError(null);
+        setConfirmUndoId(null);
+        setUndoBusyId(null);
+        setUndoErrors({});
       }
     } catch (e) {
       setDeleteError(e instanceof Error ? e.message : "Delete failed");
@@ -392,6 +405,69 @@ export default function App() {
   const handleCancelDelete = useCallback(() => {
     setConfirmDelete(false);
     setDeleteError(null);
+  }, []);
+
+  const handleUndoVisit = useCallback(
+    async (visitId: number) => {
+      // Undo of own recent visit from Profile history - first press asks for
+      // confirm, second press sends DELETE /visits/{id} via deleteVisit.
+      // On success reloads visits via fetchMyVisits and stats via fetchStats.
+      // On 403 forbidden plus 404 not-found plus 410 expired shows an inline
+      // row-level undo-error without clearing the list - the row stays.
+      if (confirmUndoId !== visitId) {
+        setConfirmUndoId(visitId);
+        return;
+      }
+      if (undoBusyId != null) return;
+      setUndoBusyId(visitId);
+      setUndoErrors((prev) => {
+        if (!(visitId in prev)) return prev;
+        const next = { ...prev };
+        delete next[visitId];
+        return next;
+      });
+      try {
+        await deleteVisit(visitId);
+        setConfirmUndoId(null);
+        const fetched = await fetchMyVisits();
+        setVisits(fetched);
+        setVisitedIds(new Set(fetched.map((v) => v.poi_id)));
+        setVisitsUnauthorized(false);
+        try {
+          const data = await fetchStats();
+          setStats(data);
+          setStatsUnauthorized(false);
+          setStatsError(null);
+        } catch {
+          // keep reloaded visits even when stats reload fails
+        }
+        setUndoErrors((prev) => {
+          if (!(visitId in prev)) return prev;
+          const next = { ...prev };
+          delete next[visitId];
+          return next;
+        });
+      } catch (e) {
+        // Row-level error on 403 plus 404 plus 410 - keep the row and keep
+        // the list, only surface the inline undo-error for this visit id.
+        // deleteVisit message already contains status plus body snippet.
+        const msg = e instanceof Error ? e.message : "Undo failed";
+        setUndoErrors((prev) => ({ ...prev, [visitId]: msg }));
+      } finally {
+        setUndoBusyId(null);
+      }
+    },
+    [confirmUndoId, undoBusyId],
+  );
+
+  const handleCancelUndo = useCallback((visitId: number) => {
+    setConfirmUndoId((prev) => (prev === visitId ? null : prev));
+    setUndoErrors((prev) => {
+      if (!(visitId in prev)) return prev;
+      const next = { ...prev };
+      delete next[visitId];
+      return next;
+    });
   }, []);
 
   const handleRegionChange = useCallback((nextBbox: string) => {
@@ -904,6 +980,54 @@ export default function App() {
                           {entry.visitedAt ? `Visited: ${entry.visitedAt}` : "Visited date unknown"}
                           {entry.distanceM != null ? ` - ${Math.round(entry.distanceM)} m away` : ""}
                         </Text>
+                        {confirmUndoId !== entry.visit.id ? (
+                          <TouchableOpacity
+                            style={styles.loginButton}
+                            testID={`undo-${entry.visit.id}`}
+                            accessibilityLabel={`history-undo-${entry.visit.id}`}
+                            onPress={() => handleUndoVisit(entry.visit.id)}
+                            disabled={undoBusyId === entry.visit.id}
+                          >
+                            <Text style={styles.loginButtonText}>Undo</Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <View testID={`undo-confirm-step-${entry.visit.id}`}>
+                            <Text
+                              style={styles.statsText}
+                              testID={`undo-confirm-text-${entry.visit.id}`}
+                            >
+                              Undo this visit? This removes it from history.
+                            </Text>
+                            <TouchableOpacity
+                              style={styles.loginButton}
+                              testID={`undo-confirm-${entry.visit.id}`}
+                              accessibilityLabel="confirm-undo"
+                              onPress={() => handleUndoVisit(entry.visit.id)}
+                              disabled={undoBusyId === entry.visit.id}
+                            >
+                              <Text style={styles.loginButtonText}>
+                                {undoBusyId === entry.visit.id ? "Undoing..." : "Confirm undo"}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.loginButton}
+                              testID={`undo-cancel-${entry.visit.id}`}
+                              accessibilityLabel={`history-undo-cancel-${entry.visit.id}`}
+                              onPress={() => handleCancelUndo(entry.visit.id)}
+                            >
+                              <Text style={styles.loginButtonText}>Cancel</Text>
+                            </TouchableOpacity>
+                          </View>
+                        )}
+                        {undoErrors[entry.visit.id] ? (
+                          <Text
+                            style={styles.errorText}
+                            testID={`undo-error-${entry.visit.id}`}
+                            accessibilityLabel={`history-undo-error-${entry.visit.id}`}
+                          >
+                            {undoErrors[entry.visit.id]}
+                          </Text>
+                        ) : null}
                       </View>
                     ))
                   )}
