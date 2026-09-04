@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import Supercluster from "supercluster";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -81,6 +81,8 @@ export function MapView({
   const selectedIdRef = useRef<number | null>(selectedId);
   const onBoundsChangeRef = useRef(onBoundsChange);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
+  const [styleReady, setStyleReady] = useState(false);
+  const styleReadyRef = useRef(false);
 
   useEffect(() => {
     visitedIdsRef.current = visitedIds;
@@ -95,6 +97,8 @@ export function MapView({
   // Init map
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+    styleReadyRef.current = false;
+    setStyleReady(false);
 
     const style = resolveMapStyle(
       (import.meta as unknown as { env: Record<string, string | undefined> }).env
@@ -129,6 +133,8 @@ export function MapView({
     };
 
     map.on("load", () => {
+      styleReadyRef.current = true;
+      setStyleReady(true);
       // Add user location source + layer for accuracy circle
       if (!map.getSource("user-accuracy")) {
         map.addSource("user-accuracy", {
@@ -189,6 +195,7 @@ export function MapView({
       markersMapRef.current.clear();
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
+      styleReadyRef.current = false;
       map.remove();
       mapRef.current = null;
       delete (window as unknown as Record<string, unknown>)._map;
@@ -222,28 +229,42 @@ export function MapView({
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
 
   useEffect(() => {
-    if (!mapRef.current) return;
+    if (!mapRef.current || !styleReady) return;
     const map = mapRef.current;
+    try {
+      if (!map.isStyleLoaded()) return;
+    } catch {
+      return;
+    }
 
     // Ensure source exists (might not be ready if map not loaded)
     const ensureSource = () => {
-      if (!map.getSource("user-accuracy")) {
-        map.addSource("user-accuracy", {
-          type: "geojson",
-          data: { type: "FeatureCollection", features: [] },
-        });
-        map.addLayer({
-          id: "user-accuracy-fill",
-          type: "fill",
-          source: "user-accuracy",
-          paint: { "fill-color": "#3b82f6", "fill-opacity": 0.15 },
-        });
-        map.addLayer({
-          id: "user-accuracy-line",
-          type: "line",
-          source: "user-accuracy",
-          paint: { "line-color": "#3b82f6", "line-width": 1, "line-opacity": 0.6 },
-        });
+      try {
+        if (!map.isStyleLoaded()) return;
+        if (!map.getSource("user-accuracy")) {
+          map.addSource("user-accuracy", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: [] },
+          });
+          if (!map.getLayer("user-accuracy-fill")) {
+            map.addLayer({
+              id: "user-accuracy-fill",
+              type: "fill",
+              source: "user-accuracy",
+              paint: { "fill-color": "#3b82f6", "fill-opacity": 0.15 },
+            });
+          }
+          if (!map.getLayer("user-accuracy-line")) {
+            map.addLayer({
+              id: "user-accuracy-line",
+              type: "line",
+              source: "user-accuracy",
+              paint: { "line-color": "#3b82f6", "line-width": 1, "line-opacity": 0.6 },
+            });
+          }
+        }
+      } catch {
+        // Style not ready yet - load handler or next styleReady run will retry.
       }
     };
 
@@ -253,9 +274,13 @@ export function MapView({
         userMarkerRef.current.remove();
         userMarkerRef.current = null;
       }
-      if (map.getSource("user-accuracy")) {
-        const src = map.getSource("user-accuracy") as maplibregl.GeoJSONSource;
-        src.setData({ type: "FeatureCollection", features: [] });
+      try {
+        if (map.isStyleLoaded() && map.getSource("user-accuracy")) {
+          const src = map.getSource("user-accuracy") as maplibregl.GeoJSONSource;
+          src.setData({ type: "FeatureCollection", features: [] });
+        }
+      } catch {
+        // ignore - style not ready
       }
       return;
     }
@@ -264,10 +289,14 @@ export function MapView({
     ensureSource();
     // update accuracy circle
     const acc = userPosition.accuracy;
-    if (map.getSource("user-accuracy")) {
-      const src = map.getSource("user-accuracy") as maplibregl.GeoJSONSource;
-      const poly = circlePolygon(lngLat[0], lngLat[1], Math.min(acc, 200));
-      src.setData({ type: "FeatureCollection", features: [poly] });
+    try {
+      if (map.isStyleLoaded() && map.getSource("user-accuracy")) {
+        const src = map.getSource("user-accuracy") as maplibregl.GeoJSONSource;
+        const poly = circlePolygon(lngLat[0], lngLat[1], Math.min(acc, 200));
+        src.setData({ type: "FeatureCollection", features: [poly] });
+      }
+    } catch {
+      // ignore - style not ready, will retry on next styleReady change
     }
     // user dot marker
     if (!userMarkerRef.current) {
@@ -285,7 +314,7 @@ export function MapView({
     }
     // flyTo if first locate?
     // Parent handles flyTo via prop change; we also can ease?
-  }, [userPosition]);
+  }, [userPosition, styleReady]);
 
   // Collection target circle for the selected POI.
   // Resolves the selected POI from the already-loaded pois array in memory
@@ -293,41 +322,55 @@ export function MapView({
   // 50 m fallback for unknown slugs. Dedicated selected-target source/layer
   // keeps the existing user-accuracy circle behavior unchanged.
   useEffect(() => {
-    if (!mapRef.current) return;
+    if (!mapRef.current || !styleReady) return;
     const map = mapRef.current;
+    try {
+      if (!map.isStyleLoaded()) return;
+    } catch {
+      return;
+    }
 
     const ensureSelectedTargetSource = () => {
-      if (!map.getSource("selected-target")) {
-        map.addSource("selected-target", {
-          type: "geojson",
-          data: { type: "FeatureCollection", features: [] },
-        });
-      }
-      if (!map.getLayer("selected-target-fill")) {
-        map.addLayer({
-          id: "selected-target-fill",
-          type: "fill",
-          source: "selected-target",
-          paint: { "fill-color": "#f59e0b", "fill-opacity": 0.12 },
-        });
-      }
-      if (!map.getLayer("selected-target-line")) {
-        map.addLayer({
-          id: "selected-target-line",
-          type: "line",
-          source: "selected-target",
-          paint: { "line-color": "#f59e0b", "line-width": 2, "line-opacity": 0.8 },
-        });
+      try {
+        if (!map.isStyleLoaded()) return;
+        if (!map.getSource("selected-target")) {
+          map.addSource("selected-target", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: [] },
+          });
+        }
+        if (!map.getLayer("selected-target-fill")) {
+          map.addLayer({
+            id: "selected-target-fill",
+            type: "fill",
+            source: "selected-target",
+            paint: { "fill-color": "#f59e0b", "fill-opacity": 0.12 },
+          });
+        }
+        if (!map.getLayer("selected-target-line")) {
+          map.addLayer({
+            id: "selected-target-line",
+            type: "line",
+            source: "selected-target",
+            paint: { "line-color": "#f59e0b", "line-width": 2, "line-opacity": 0.8 },
+          });
+        }
+      } catch {
+        // Style not ready yet - will retry when styleReady flips on load.
       }
     };
 
     ensureSelectedTargetSource();
     const feature = getSelectedTargetFeature(pois, selectedId);
-    if (map.getSource("selected-target")) {
-      const src = map.getSource("selected-target") as maplibregl.GeoJSONSource;
-      src.setData({ type: "FeatureCollection", features: feature ? [feature] : [] });
+    try {
+      if (map.isStyleLoaded() && map.getSource("selected-target")) {
+        const src = map.getSource("selected-target") as maplibregl.GeoJSONSource;
+        src.setData({ type: "FeatureCollection", features: feature ? [feature] : [] });
+      }
+    } catch {
+      // ignore - style not ready
     }
-  }, [pois, selectedId]);
+  }, [pois, selectedId, styleReady]);
 
   // When selected or collected state changes, re-render clusters (update styles)
   useEffect(() => {
