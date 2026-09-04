@@ -3,10 +3,14 @@ import { Link } from "react-router-dom";
 import {
   fetchMe,
   fetchPoiById,
+  getIngestStatus,
   listStaging,
   patchPoi,
   reviewStaging,
+  runIngest,
   setPoiStatus,
+  type IngestRunResult,
+  type IngestStatusResponse,
   type MeResponse,
   type PoiFeature,
   type StagingItem,
@@ -34,6 +38,14 @@ export function AdminPage() {
   const [statusSaving, setStatusSaving] = useState(false);
   const [statusSuccess, setStatusSuccess] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [ingestStatus, setIngestStatus] = useState<IngestStatusResponse | null>(null);
+  const [ingestStatusLoading, setIngestStatusLoading] = useState(false);
+  const [ingestLimit, setIngestLimit] = useState("20");
+  const [ingestSource, setIngestSource] = useState("all");
+  const [ingestRunning, setIngestRunning] = useState(false);
+  const [ingestResult, setIngestResult] = useState<IngestRunResult | null>(null);
+  const [ingestSuccess, setIngestSuccess] = useState<string | null>(null);
+  const [ingestError, setIngestError] = useState<string | null>(null);
 
   const loadStaging = useCallback(async () => {
     setListLoading(true);
@@ -47,6 +59,18 @@ export function AdminPage() {
     }
   }, []);
 
+  const loadIngestStatus = useCallback(async () => {
+    setIngestStatusLoading(true);
+    try {
+      const data = await getIngestStatus();
+      setIngestStatus(data);
+    } catch (e) {
+      setIngestError((e as Error).message);
+    } finally {
+      setIngestStatusLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -57,6 +81,7 @@ export function AdminPage() {
         setUnauthenticated(false);
         if (data.role === "admin") {
           await loadStaging();
+          await loadIngestStatus();
         }
       } catch {
         if (cancelled) return;
@@ -69,7 +94,7 @@ export function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadStaging]);
+  }, [loadStaging, loadIngestStatus]);
 
   const handleReview = useCallback(
     async (id: number, action: "approve" | "reject") => {
@@ -178,6 +203,66 @@ export function AdminPage() {
     },
     [statusPoiId],
   );
+
+  const parseIngestLimit = (raw: string): number | undefined => {
+    const trimmed = raw.trim();
+    if (trimmed === "") return undefined;
+    const n = Number(trimmed);
+    return n;
+  };
+
+  const handleIngestDryRun = useCallback(async () => {
+    setIngestError(null);
+    setIngestSuccess(null);
+    setIngestRunning(true);
+    try {
+      const limit = parseIngestLimit(ingestLimit);
+      const source = ingestSource.trim() === "" ? "all" : ingestSource.trim();
+      // dry-run preview builds the diff with no DB write and no refetch of pending list
+      const data = await runIngest({
+        limit,
+        source,
+        dry_run: true,
+        "dry-run": true,
+        dryRun: true,
+      });
+      setIngestResult(data);
+      setIngestSuccess(
+        `Dry-run preview: ${data.stats.kept} kept (${data.stats.raw} raw, ${data.stats.filtered} filtered, ${data.stats.deduped} deduped)`,
+      );
+    } catch (e) {
+      setIngestResult(null);
+      setIngestError((e as Error).message);
+    } finally {
+      setIngestRunning(false);
+    }
+  }, [ingestLimit, ingestSource]);
+
+  const handleIngestApply = useCallback(async () => {
+    setIngestError(null);
+    setIngestSuccess(null);
+    setIngestRunning(true);
+    try {
+      const limit = parseIngestLimit(ingestLimit);
+      const source = ingestSource.trim() === "" ? "all" : ingestSource.trim();
+      // apply writes to staging then refetches status counts
+      const data = await runIngest({
+        limit,
+        source,
+        dry_run: false,
+        "dry-run": false,
+        dryRun: false,
+      });
+      setIngestResult(data);
+      await loadIngestStatus();
+      setIngestSuccess(`Ingest applied: ${data.inserted} inserted from source ${source}`);
+    } catch (e) {
+      setIngestResult(null);
+      setIngestError((e as Error).message);
+    } finally {
+      setIngestRunning(false);
+    }
+  }, [ingestLimit, ingestSource, loadIngestStatus]);
 
   if (meLoading) {
     return <div style={{ padding: 24 }}>Loading...</div>;
@@ -405,6 +490,105 @@ export function AdminPage() {
             style={{ color: "red", marginTop: 8 }}
           >
             {statusError}
+          </div>
+        )}
+      </section>
+      <section
+        data-testid="ingest-section"
+        data-testid-admin-ingest="admin-ingest-section"
+        data-testid-ingest="ingest-section"
+        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
+      >
+        <h2>Staging ingestion run</h2>
+        <p>Show staging counts, trigger dry-run preview and apply via the staging pipeline.</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            data-testid="ingest-status-refresh"
+            disabled={ingestStatusLoading}
+            onClick={() => void loadIngestStatus()}
+          >
+            {ingestStatusLoading ? "Loading..." : "Refresh counts"}
+          </button>
+        </div>
+        {ingestStatusLoading && !ingestStatus ? (
+          <div>Loading staging counts...</div>
+        ) : ingestStatus ? (
+          <div data-testid="ingest-status" style={{ marginTop: 8 }}>
+            Pending: {ingestStatus.pending}, Approved: {ingestStatus.approved}, Rejected:{" "}
+            {ingestStatus.rejected}, Total: {ingestStatus.total} - high:{" "}
+            {ingestStatus.by_confidence.high}, medium: {ingestStatus.by_confidence.medium}, low:{" "}
+            {ingestStatus.by_confidence.low}
+            {ingestStatus.last_run
+              ? ` - last run ${ingestStatus.last_run.mode} inserted ${ingestStatus.last_run.inserted} at ${ingestStatus.last_run.at}`
+              : " - no runs yet"}
+          </div>
+        ) : (
+          <div data-testid="ingest-status" style={{ marginTop: 8 }}>
+            No staging counts yet.
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <label>
+            Limit{" "}
+            <input
+              data-testid="ingest-limit"
+              value={ingestLimit}
+              onChange={(e) => setIngestLimit(e.target.value)}
+              inputMode="numeric"
+              placeholder="20"
+            />
+          </label>
+          <label>
+            Source{" "}
+            <input
+              data-testid="ingest-source"
+              value={ingestSource}
+              onChange={(e) => setIngestSource(e.target.value)}
+              placeholder="all"
+            />
+          </label>
+          <button
+            type="button"
+            data-testid="ingest-dry-run"
+            data-testid-ingest-preview="ingest-preview"
+            disabled={ingestRunning}
+            onClick={() => void handleIngestDryRun()}
+          >
+            {ingestRunning ? "Running..." : "Dry-run preview"}
+          </button>
+          <button
+            type="button"
+            data-testid="ingest-apply"
+            data-testid-ingest-run="ingest-run"
+            disabled={ingestRunning}
+            onClick={() => void handleIngestApply()}
+          >
+            {ingestRunning ? "Running..." : "Apply"}
+          </button>
+        </div>
+        {ingestResult && (
+          <div data-testid="ingest-result" style={{ marginTop: 8 }}>
+            Mode: {ingestResult.mode}, kept: {ingestResult.stats.kept} (raw{" "}
+            {ingestResult.stats.raw}, filtered {ingestResult.stats.filtered}, deduped{" "}
+            {ingestResult.stats.deduped}), inserted: {ingestResult.inserted}, high:{" "}
+            {ingestResult.confidence.high}, medium: {ingestResult.confidence.medium}, low:{" "}
+            {ingestResult.confidence.low}
+          </div>
+        )}
+        {ingestSuccess && (
+          <div data-testid="ingest-success" role="status" style={{ color: "green", marginTop: 8 }}>
+            {ingestSuccess}
+          </div>
+        )}
+        {ingestError && (
+          <div
+            data-testid="ingest-error"
+            data-testid-admin-ingest-error="admin-ingest-error"
+            role="alert"
+            style={{ color: "red", marginTop: 8 }}
+          >
+            {ingestError}
           </div>
         )}
       </section>
