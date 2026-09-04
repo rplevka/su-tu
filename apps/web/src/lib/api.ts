@@ -729,6 +729,33 @@ export async function patchPoi(poiId: number, input: PatchPoiInput): Promise<unk
   }
 }
 
+export type PoiAdminStatus = "published" | "hidden";
+
+/**
+ * PATCH /admin/pois/{id} - admin published-POI hide plus restore (§13.1, §5.4).
+ * Hides bad duplicates (hidden) or restores them to published. Validates
+ * status client-side per §8.5 before any network call so invalid statuses
+ * never hit the API.
+ */
+export async function setPoiStatus(poiId: number, status: PoiAdminStatus): Promise<unknown> {
+  if (status !== "published" && status !== "hidden") {
+    throw new Error(`Invalid status ${String(status)}: must be published or hidden`);
+  }
+  const res = await apiFetch(`/admin/pois/${poiId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /admin/pois/${poiId} failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  try {
+    return (await res.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 /** Check if bbox string is valid and within 2deg limit (§13.3). Returns true if usable. */
 export function isBboxUsable(bbox: string | null | undefined): boolean {
   if (!bbox) return false;

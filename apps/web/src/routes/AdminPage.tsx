@@ -6,6 +6,7 @@ import {
   listStaging,
   patchPoi,
   reviewStaging,
+  setPoiStatus,
   type MeResponse,
   type PoiFeature,
   type StagingItem,
@@ -27,6 +28,12 @@ export function AdminPage() {
   const [moveSaving, setMoveSaving] = useState(false);
   const [moveSuccess, setMoveSuccess] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const [statusPoiId, setStatusPoiId] = useState("2");
+  const [statusPoi, setStatusPoi] = useState<PoiFeature | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusSuccess, setStatusSuccess] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const loadStaging = useCallback(async () => {
     setListLoading(true);
@@ -125,6 +132,52 @@ export function AdminPage() {
       setMoveSaving(false);
     }
   }, [movePoiId, moveLat, moveLon]);
+
+  const loadStatusPoi = useCallback(async () => {
+    setStatusError(null);
+    setStatusSuccess(null);
+    setStatusLoading(true);
+    try {
+      const id = Number(statusPoiId);
+      if (!Number.isFinite(id)) {
+        throw new Error(`Invalid poi id ${statusPoiId}`);
+      }
+      const poi = await fetchPoiById(id);
+      setStatusPoi(poi);
+    } catch (e) {
+      setStatusPoi(null);
+      setStatusError((e as Error).message);
+    } finally {
+      setStatusLoading(false);
+    }
+  }, [statusPoiId]);
+
+  const handleStatusChange = useCallback(
+    async (status: "published" | "hidden") => {
+      setStatusError(null);
+      setStatusSuccess(null);
+      setStatusSaving(true);
+      try {
+        const id = Number(statusPoiId);
+        if (!Number.isFinite(id)) {
+          throw new Error(`Invalid poi id ${statusPoiId}`);
+        }
+        await setPoiStatus(id, status);
+        const fresh = await fetchPoiById(id);
+        setStatusPoi(fresh);
+        if (status === "hidden") {
+          setStatusSuccess(`POI ${id} hidden`);
+        } else {
+          setStatusSuccess(`POI ${id} restored to published`);
+        }
+      } catch (e) {
+        setStatusError((e as Error).message);
+      } finally {
+        setStatusSaving(false);
+      }
+    },
+    [statusPoiId],
+  );
 
   if (meLoading) {
     return <div style={{ padding: 24 }}>Loading...</div>;
@@ -285,6 +338,73 @@ export function AdminPage() {
             style={{ color: "red", marginTop: 8 }}
           >
             {moveError}
+          </div>
+        )}
+      </section>
+      <section
+        data-testid="status-section"
+        data-testid-poi-status="poi-status-section"
+        data-testid-admin-status="admin-status-section"
+        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
+      >
+        <h2>Hide / restore published POI</h2>
+        <p>Load a published POI by id to hide bad duplicates, then restore to published.</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label>
+            POI id{" "}
+            <input
+              data-testid="status-poi-id"
+              value={statusPoiId}
+              onChange={(e) => setStatusPoiId(e.target.value)}
+              inputMode="numeric"
+            />
+          </label>
+          <button
+            type="button"
+            data-testid="status-load"
+            disabled={statusLoading}
+            onClick={() => void loadStatusPoi()}
+          >
+            {statusLoading ? "Loading..." : "Load POI"}
+          </button>
+        </div>
+        {statusPoi && (
+          <div data-testid="status-current" style={{ marginTop: 8 }}>
+            Current: {statusPoi.properties.status} - {statusPoi.properties.name} (id{" "}
+            {statusPoi.properties.id})
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            data-testid="status-hide"
+            disabled={statusSaving}
+            onClick={() => void handleStatusChange("hidden")}
+          >
+            {statusSaving ? "Saving..." : "Hide"}
+          </button>
+          <button
+            type="button"
+            data-testid="status-restore"
+            disabled={statusSaving}
+            onClick={() => void handleStatusChange("published")}
+          >
+            {statusSaving ? "Saving..." : "Restore to published"}
+          </button>
+        </div>
+        {statusSuccess && (
+          <div data-testid="status-success" role="status" style={{ color: "green", marginTop: 8 }}>
+            {statusSuccess}
+          </div>
+        )}
+        {statusError && (
+          <div
+            data-testid="status-error"
+            data-testid-admin-status-error="admin-status-error"
+            role="alert"
+            style={{ color: "red", marginTop: 8 }}
+          >
+            {statusError}
           </div>
         )}
       </section>
