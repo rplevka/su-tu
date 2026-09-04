@@ -10,6 +10,8 @@ const apiPath = path.join(root, "src", "lib", "api.ts");
 const mapPath = path.join(root, "src", "screens", "MapScreen.tsx");
 const locPath = path.join(root, "src", "hooks", "useLocation.ts");
 const appPath = path.join(root, "src", "App.tsx");
+const sharedEnPath = path.join(root, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
+const sharedCsPath = path.join(root, "..", "..", "packages", "shared", "src", "i18n", "cs.ts");
 
 function read(p) {
   return fs.readFileSync(p, "utf-8");
@@ -140,23 +142,32 @@ describe("MapScreen", () => {
 
   it("detail shows name distance collected coords plus Collect button", () => {
     const t = read(mapPath);
+    const en = read(sharedEnPath);
     assert.ok(t.includes("distance") || t.includes("away"), "missing distance display");
     assert.ok(t.includes("collected"), "missing collected state");
     assert.ok(t.includes("toFixed(5)"), "missing coords display");
     assert.ok(t.includes("postVisit"), "MapScreen must call postVisit");
     assert.ok(t.includes("collect-button"), "missing Collect button testID");
-    assert.ok(t.includes("Collect"), "missing Collect label");
+    assert.ok(t.includes("detail.collect"), "Collect button must use detail.collect i18n key");
+    assert.ok(en.includes("Collect"), "en dict must keep Collect label");
   });
 
   it("Collect is gated on location fix with hint text", () => {
     const t = read(mapPath);
+    const en = read(sharedEnPath);
+    const cs = read(sharedCsPath);
     assert.ok(t.includes("userLocation"), "missing location gating");
     assert.ok(t.includes("disabled"), "Collect must support disabled state");
     assert.ok(t.includes("collect-hint"), "missing hint testID");
     assert.ok(
-      t.includes("Locate yourself to enable Collect"),
-      "missing disabled hint text",
+      t.includes("detail.locateToEnable"),
+      "hint must use detail.locateToEnable i18n key",
     );
+    assert.ok(
+      en.includes("Locate yourself to enable Collect"),
+      "en dict must keep disabled hint text",
+    );
+    assert.ok(cs.includes("Najdete se"), "cs dict must translate disabled hint");
   });
 
   it("maps server errors TOO_FAR BAD_ACCURACY STALE_FIX", () => {
@@ -179,6 +190,7 @@ describe("MapScreen", () => {
 
   it("second tap on collected POI does not duplicate visit", () => {
     const t = read(mapPath);
+    const en = read(sharedEnPath);
     assert.ok(t.includes("selectedCollected"), "missing collected guard");
     assert.ok(t.includes("collecting"), "missing in-flight guard");
     // early return prevents duplicate POST when already collected
@@ -188,7 +200,8 @@ describe("MapScreen", () => {
         t.includes("isCollected"),
       "missing duplicate guard before postVisit",
     );
-    assert.ok(t.includes("Collected"), "missing Collected label for done state");
+    assert.ok(t.includes("detail.collectedBtn"), "done state must use detail.collectedBtn i18n key");
+    assert.ok(en.includes("Collected"), "en dict must keep Collected label for done state");
   });
 
   it("reuses shared tokens and haversine, no duplicate geo math", () => {
@@ -203,9 +216,9 @@ describe("MapScreen", () => {
 describe("App tabs scaffold", () => {
   it("has Map List Profile bottom tabs with Map primary", () => {
     const t = read(appPath);
-    assert.ok(t.includes("Map"), "missing Map tab");
-    assert.ok(t.includes("List"), "missing List tab");
-    assert.ok(t.includes("Profile"), "missing Profile tab");
+    assert.ok(t.includes("nav.map"), "Map tab must use nav.map i18n key");
+    assert.ok(t.includes("nav.list"), "List tab must use nav.list i18n key");
+    assert.ok(t.includes("nav.profile"), "Profile tab must use nav.profile i18n key");
     assert.ok(t.includes("tab-map"), "missing tab-map testID");
     assert.ok(t.includes("tab-list"), "missing tab-list testID");
     assert.ok(t.includes("tab-profile"), "missing tab-profile testID");
@@ -219,7 +232,12 @@ describe("App tabs scaffold", () => {
 
   it("Profile shows login hint when logged out plus live stats when logged in", () => {
     const t = read(appPath);
-    assert.ok(t.toLowerCase().includes("log in"), "missing login hint");
+    const en = read(sharedEnPath);
+    assert.ok(
+      t.includes("auth.loginHint") || t.toLowerCase().includes("log in"),
+      "missing login hint",
+    );
+    assert.ok(en.includes("Log in to see your stats"), "en dict must keep login hint");
     assert.ok(t.includes("login-hint"), "missing login-hint testID for logged-out state");
     assert.ok(t.includes("profile-screen"), "missing profile-screen testID");
     assert.ok(!t.includes("stats-placeholder"), "must replace stats-placeholder with live stats");

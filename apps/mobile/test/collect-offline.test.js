@@ -12,6 +12,7 @@ const mapPath = path.join(mobileRoot, "src", "screens", "MapScreen.tsx");
 const clusteringPath = path.join(mobileRoot, "src", "lib", "clustering.ts");
 const appPath = path.join(mobileRoot, "src", "App.tsx");
 const apiPath = path.join(mobileRoot, "src", "lib", "api.ts");
+const sharedEnPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p) {
   return fs.readFileSync(p, "utf-8");
@@ -300,11 +301,13 @@ describe("pending queue storage key plus helpers from mocked data", () => {
 describe("MapScreen offline-safe collect wiring from mocked fix", () => {
   it("wires pending queue helpers plus offline message", () => {
     const src = read(mapPath);
+    const en = read(sharedEnPath);
     assert.ok(src.includes("enqueuePendingVisit"), "missing enqueue wiring");
     assert.ok(src.includes("loadPendingVisits"), "missing load wiring");
     assert.ok(src.includes("removePendingVisit"), "missing remove wiring");
     assert.ok(src.includes("flushPendingQueue"), "missing replay fn");
-    assert.ok(src.includes("Saved offline - will sync."), "missing offline message");
+    assert.ok(src.includes("detail.savedOffline"), "offline message must use detail.savedOffline i18n key");
+    assert.ok(en.includes("Saved offline - will sync."), "en dict must keep offline message");
     assert.ok(src.includes("postVisit"), "missing postVisit");
     assert.ok(src.includes("VisitApiError"), "missing VisitApiError branch");
     assert.ok(src.includes("client_uuid"), "must keep client_uuid");
@@ -320,6 +323,7 @@ describe("MapScreen offline-safe collect wiring from mocked fix", () => {
 
   it("keeps VisitApiError inline behavior for auth plus rate plus validation codes", () => {
     const src = read(mapPath);
+    const en = read(sharedEnPath);
     assert.ok(src.includes("TOO_FAR"), "missing TOO_FAR");
     assert.ok(src.includes("BAD_ACCURACY"), "missing BAD_ACCURACY");
     assert.ok(src.includes("STALE_FIX"), "missing STALE_FIX");
@@ -328,8 +332,10 @@ describe("MapScreen offline-safe collect wiring from mocked fix", () => {
     assert.ok(src.includes("401"), "missing 401");
     assert.ok(src.includes("429"), "missing 429");
     assert.ok(src.includes("e.detail"), "must show server detail");
-    assert.ok(src.includes("Please log in to collect."), "missing login message");
-    assert.ok(src.includes("Rate limited."), "missing rate message");
+    assert.ok(src.includes("detail.loginToCollect"), "login message must use detail.loginToCollect i18n key");
+    assert.ok(en.includes("Please log in to collect."), "en dict must keep login message");
+    assert.ok(src.includes("detail.rateLimited"), "rate message must use detail.rateLimited i18n key");
+    assert.ok(en.includes("Rate limited."), "en dict must keep rate message");
   });
 
   it("replays on mount with selected set and on next successful collect", () => {
@@ -378,7 +384,9 @@ describe("MapScreen offline-safe collect wiring from mocked fix", () => {
     assert.equal(loaded.length, 1);
     assert.deepEqual(loaded[0], payload);
     const src = read(mapPath);
-    assert.ok(src.includes("Saved offline - will sync."), "must render offline message");
+    const en = read(sharedEnPath);
+    assert.ok(src.includes("detail.savedOffline"), "must render offline message via i18n key");
+    assert.ok(en.includes("Saved offline - will sync."), "en dict must keep offline message");
     unstubMockStore();
   });
 

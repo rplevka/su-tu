@@ -10,6 +10,7 @@ const apiPath = path.join(mobileRoot, "src", "lib", "api.ts");
 const appPath = path.join(mobileRoot, "src", "App.tsx");
 const mapPath = path.join(mobileRoot, "src", "screens", "MapScreen.tsx");
 const clusteringPath = path.join(mobileRoot, "src", "lib", "clustering.ts");
+const sharedEnPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 const fixturePath = path.join(here, "fixtures", "pois-1605.json");
 
 function read(p) {
@@ -441,11 +442,13 @@ describe("stats plus history plus map plus list plus tabs still covered", () => 
 
   it("keeps history section with count plus empty plus login hint", () => {
     const t = read(appPath);
+    const en = read(sharedEnPath);
     assert.ok(t.includes("history-section"), "missing history-section");
     assert.ok(t.includes("history-count"), "missing history-count");
     assert.ok(t.includes("history-empty"), "missing history-empty");
     assert.ok(t.includes("history-login-hint"), "missing history-login-hint");
-    assert.ok(t.includes("Log in to see your visit history"), "missing history hint text");
+    assert.ok(t.includes("profile.loginForHistory"), "hint must use profile.loginForHistory i18n key");
+    assert.ok(en.includes("Log in to see your visit history"), "en dict must keep history hint text");
     assert.ok(t.includes("buildVisitHistory(visits, pois)"), "must join visits with loaded pois");
   });
 
