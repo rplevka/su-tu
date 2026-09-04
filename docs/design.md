@@ -712,6 +712,9 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-09-01 | No offline maps v1, but idempotent API | Avoid scope creep | Additive |
 | 2026-09-01 | Email + password auth (OAuth deferred) | Minimal v1, easy local dev, OAuth additive later | Additive |
 | 2026-09-03 | OSM raster with minimal provider registry shipping only osm plus custom style override, vector PMTiles deferred | Velocity for hobby scale, OSM policy fits current traffic, registry keeps future providers additive without touching call sites | Yes |
+| 2026-09-04 | ETL spike proves 10 real soutoky via OSM intersections through existing build_diff dry-run, DIBAVOD geometry deferred | A02 terms and download awkward, bytes never committed; Overpass fallback documented; Strahler stubbed, no DEM snapping; Melnik pin moved to derived land wedge tip | Yes - full A02 parse and DEM snapping deferred to Phase 2 |
+| 2026-09-04 | Soutok pins go on the visitable land wedge tip with a deterministic fallback chain, 100 percent automation with confidence-routed review | Keeps the 50 m radius on walkable ground for wide rivers; chain is tip, crossing, river-mouth rule, culvert-entry rule, so no candidate ever blocks the import and admin only reviews low-confidence rows | Yes - thresholds and rule order tunable |
+| 2026-09-04 | Inaccessible POIs (private land and similar, hory.app parity) deferred as known gap | Needs status and metadata modeling plus filter, stats and visit semantics; tracked in §22 Q10 | Yes - additive |
 
 Append new rows when future sessions change direction - do not edit history.
 
@@ -727,6 +730,8 @@ Append new rows when future sessions change direction - do not edit history.
 6. **Analytics:** PostHog/self-host vs plausible? GDPR minimal.
 7. **Hosting scale-up:** if Oracle Free Tier outgrown, Hetzner vs Fly vs CZ provider (Master Internet)?
 8. **Map style:** commission water-emphasis style or fork OMT bright now?
+9. **Fallback coverage:** what fraction of the ~400 notable confluences lack both water polygons (tip falls back to crossing), and how many hit the river-mouth or culvert-entry rules? Rule definitions: river-mouth rule pins where the tributary centerline crosses the lake or reservoir polygon boundary; culvert-entry rule pins where the tributary centerline enters the `tunnel=culvert` section. Measure all of it in the Phase 2 ETL run.
+10. **Inaccessible POIs (known gap):** model as `status='inaccessible'` vs metadata flag? Hidden from the map by default with an opt-in filter? Excluded from completion %? Visit logging disabled with an explanation? See hory.app reference behavior before launch.
 
 Track answers here; block launch if any remain open on legal/licensing.
 
