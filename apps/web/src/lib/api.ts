@@ -756,6 +756,82 @@ export async function setPoiStatus(poiId: number, status: PoiAdminStatus): Promi
   }
 }
 
+export type IngestRunOptions = {
+  limit?: number | null;
+  source?: string;
+  dryRun?: boolean;
+  dry_run?: boolean;
+  "dry-run"?: boolean;
+  fixture?: string | null;
+};
+
+export type IngestRunResult = {
+  mode: string;
+  stats: { raw: number; filtered: number; deduped: number; kept: number };
+  confidence: { high: number; medium: number; low: number; review_required: number };
+  inserted: number;
+  skipped_exists: number;
+  skipped_nearby: number;
+  updated: number;
+  fixture?: string;
+  source?: string;
+};
+
+export type IngestStatusResponse = {
+  pending: number;
+  approved: number;
+  rejected: number;
+  total: number;
+  by_confidence: { high: number; medium: number; low: number };
+  by_source: Record<string, number>;
+  last_run: { at: string; mode: string; inserted: number } | null;
+};
+
+/** GET /admin/ingest/status - staging counts plus last run (§6.4, §13.1). */
+export async function getIngestStatus(status?: string): Promise<IngestStatusResponse> {
+  const q = new URLSearchParams();
+  if (status) q.set("status", status);
+  const suffix = q.toString() ? `?${q.toString()}` : "";
+  const res = await apiFetch(`/admin/ingest/status${suffix}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /admin/ingest/status failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as IngestStatusResponse;
+  return data;
+}
+
+/**
+ * POST /admin/ingest/run - run staging pipeline (§6.4, §13.1).
+ * Sends limit plus source plus dry-run; dry_run alias is sent alongside
+ * dry-run so both backend spellings are covered. Invalid limit or source
+ * yields 422 which the caller surfaces as an error state.
+ */
+export async function runIngest(opts?: IngestRunOptions): Promise<IngestRunResult> {
+  const o = (opts ?? {}) as IngestRunOptions & Record<string, unknown>;
+  const body: Record<string, unknown> = {};
+  if (o.limit != null) body["limit"] = o.limit;
+  if (typeof o.source === "string" && o.source.length > 0) body["source"] = o.source;
+  if (typeof o.fixture === "string" && (o.fixture as string).length > 0)
+    body["fixture"] = o.fixture;
+  // dry-run flag: accept dryRun plus dry_run plus dry-run aliases, send both spellings.
+  const dryRaw = o.dryRun ?? o.dry_run ?? o["dry-run"];
+  const dryFlag = dryRaw === true;
+  body["dry_run"] = dryFlag;
+  body["dry-run"] = dryFlag;
+  // limit plus source plus dry-run are now in body for POST /admin/ingest/run
+  const res = await apiFetch("/admin/ingest/run", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`POST /admin/ingest/run failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as IngestRunResult;
+  return data;
+}
+
 /** Check if bbox string is valid and within 2deg limit (§13.3). Returns true if usable. */
 export function isBboxUsable(bbox: string | null | undefined): boolean {
   if (!bbox) return false;
