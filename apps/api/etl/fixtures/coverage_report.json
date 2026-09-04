@@ -1,0 +1,60 @@
+{
+  "total_raw_crossings": 15295,
+  "bbox_rejected": 0,
+  "deduped": 7910,
+  "kept": 7385,
+  "by_pin_rule": {
+    "tip": 1,
+    "crossing": 7384,
+    "mouth": 0,
+    "culvert": 0
+  },
+  "by_polygon_coverage": {
+    "full": 3,
+    "partial": 473,
+    "none": 6909
+  },
+  "no_polygon_count": 6909,
+  "mouth_rule_count": 0,
+  "culvert_rule_count": 0,
+  "tip_fallback_to_crossing_count": 2,
+  "strahler_fallback_count": 0,
+  "strahler_cycles_broken": 0,
+  "strahler_histogram": {
+    "2": 2974,
+    "1": 4111,
+    "3": 249,
+    "5": 25,
+    "4": 26
+  },
+  "confidence_preview": {
+    "high": 1969,
+    "medium": 2497,
+    "low": 2919,
+    "review_required": 2919
+  },
+  "dem_snapped_false_count": 7385,
+  "pin_in_water_failures": 0,
+  "source_version": "dibavod-A02-2026-04-06+osm-2026-09-03",
+  "generated_at": "2026-09-04T15:34:38.405210+00:00",
+  "bbox": {
+    "lon_min": 12.0,
+    "lon_max": 18.9,
+    "lat_min": 48.5,
+    "lat_max": 51.1
+  },
+  "inputs": {
+    "a02_shapefile": "A02_Vodni_tok_JU.shp",
+    "pbf": "czech-republic.osm.pbf",
+    "named_segments": 85272,
+    "candidate_pairs": 98972,
+    "same_tok_dropped": 77987,
+    "same_name_dropped": 509,
+    "bridge_dropped": 0
+  },
+  "q9_answers": {
+    "fraction_lacking_polygons": 0.9355,
+    "mouth_rule_hits": 0,
+    "culvert_rule_hits": 0
+  }
+}
