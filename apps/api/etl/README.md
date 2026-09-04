@@ -81,6 +81,9 @@ Method:
   Mouth and culvert branches measure 0 hits at current polygon density.
 - 100 m dedup keeping order then confidence, CZ bbox 12.0-18.9 lon and
   48.5-51.1 lat enforced, `dem_snapped=false` on every row (DEM deferred).
+- Repeat meetings of the same river pair (236 pairs meet twice, 308 rows)
+  get `-2`, `-3` source_id suffixes ordered by coords, otherwise staging
+  would silently drop them on (source, source_id).
 - `launch_volume.py` untouched. `ingest.py` reused unchanged via dry-run.
 
 Run:

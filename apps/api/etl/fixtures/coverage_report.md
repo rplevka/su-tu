@@ -1,6 +1,6 @@
 # Full-CZ soutok coverage report (section 22 Q9)
 
-Source: dibavod-A02-2026-04-06+osm-2026-09-03 generated 2026-09-04T15:34:38.405210+00:00
+Source: dibavod-A02-2026-04-06+osm-2026-09-03 generated 2026-09-04T17:40:14.779563+00:00
 Inputs: A02 A02_Vodni_tok_JU.shp, PBF czech-republic.osm.pbf
 
 Method (5 lines):
@@ -16,7 +16,7 @@ By pin rule:
 - mouth: 0
 - culvert: 0
 
-Polygon coverage: full 3 partial 473 none 6909 (93.6 percent lacking).
+Polygon coverage: full 3 partial 473 none 6909 (93.5 percent lacking).
 
 Q9 answers:
 - fraction lacking polygons: 0.9355
@@ -26,4 +26,5 @@ Q9 answers:
 DEM deferred: every row has dem_snapped=false (see section 21).
 
 Next: dry-run the fixture through ingest then apply to staging.
-  uv run python -m etl.ingest --dry-run --fixture etl/fixtures/real_confluences_cz.json
+  uv run python -m etl.ingest --dry-run \
+    --fixture etl/fixtures/real_confluences_cz.json
