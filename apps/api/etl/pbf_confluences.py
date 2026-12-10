@@ -41,6 +41,16 @@ class WayRecord:
 
 
 @dataclass(frozen=True)
+class WaterPolygon:
+    """One closed OSM water area used for bank pin placement."""
+
+    osm_type: str
+    osm_id: int
+    name: str | None
+    node_refs: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class ConfluenceCandidate:
     """A shared node with at least two distinct named waterways."""
 
@@ -200,6 +210,115 @@ def _parse_way_candidate(
     return way_id, tags, refs_data
 
 
+def _parse_relation_candidate(
+    data: bytes,
+    strings: list[str],
+    relevant_key_indexes: set[int],
+) -> tuple[int, dict[str, str], tuple[int, ...]]:
+    """Parse a water relation and return its outer way member IDs."""
+    relation_id = 0
+    keys: list[int] = []
+    vals_data: bytes | None = None
+    roles_data: bytes | None = None
+    memids_data: bytes | None = None
+    types_data: bytes | None = None
+    for field, wire, value in _iter_fields(data):
+        if field == 1 and wire == 0:
+            relation_id = value
+        elif field == 2 and wire == 2:
+            keys = list(_iter_packed(value))
+        elif field == 3 and wire == 2:
+            vals_data = value
+        elif field == 8 and wire == 2:
+            roles_data = value
+        elif field == 9 and wire == 2:
+            memids_data = value
+        elif field == 10 and wire == 2:
+            types_data = value
+    if not relevant_key_indexes.intersection(keys):
+        return relation_id, {}, ()
+    vals = list(_iter_packed(vals_data)) if vals_data is not None else []
+    tags = {
+        strings[key]: strings[val]
+        for key, val in zip(keys, vals, strict=False)
+        if key < len(strings) and val < len(strings)
+    }
+    roles = list(_iter_packed(roles_data)) if roles_data is not None else []
+    member_deltas = list(_iter_packed(memids_data, signed=True)) if memids_data else []
+    member_types = list(_iter_packed(types_data)) if types_data is not None else []
+
+    member_way_ids: list[int] = []
+    member_id = 0
+    for index, delta in enumerate(member_deltas):
+        member_id += delta
+        # MemberType.WAY is 1. Nodes and nested relations are skipped.
+        if index >= len(member_types) or member_types[index] != 1:
+            continue
+        role = strings[roles[index]] if index < len(roles) and roles[index] < len(strings) else ""
+        if role == "inner":
+            continue
+        member_way_ids.append(member_id)
+    return relation_id, tags, tuple(member_way_ids)
+
+
+def _is_water_tags(tags: Mapping[str, str]) -> bool:
+    return tags.get("natural") == "water" or "water" in tags or tags.get("waterway") == "riverbank"
+
+
+def read_way_refs(path: Path, requested: set[int]) -> dict[int, tuple[int, ...]]:
+    """Read node refs only for the requested way IDs."""
+    if not requested:
+        return {}
+    refs_by_id: dict[int, tuple[int, ...]] = {}
+    for blob_type, payload in iter_pbf_blobs(path):
+        if blob_type != "OSMData":
+            continue
+        for group, _strings, _granularity, _lat_offset, _lon_offset in _iter_primitive_groups(
+            payload
+        ):
+            for field, wire, value in _iter_fields(group):
+                if field != 3 or wire != 2:
+                    continue
+                way_id = 0
+                refs_data: bytes | None = None
+                for way_field, way_wire, way_value in _iter_fields(value):
+                    if way_field == 1 and way_wire == 0:
+                        way_id = way_value
+                    elif way_field == 8 and way_wire == 2:
+                        refs_data = way_value
+                if way_id in requested and refs_data is not None:
+                    refs_by_id[way_id] = _decode_refs(refs_data)
+    return refs_by_id
+
+
+def assemble_rings(way_refs: Sequence[tuple[int, ...]]) -> list[tuple[int, ...]]:
+    """Stitch multipolygon member ways into closed outer rings."""
+    segments = [list(refs) for refs in way_refs if len(refs) >= 2]
+    rings: list[tuple[int, ...]] = []
+    while segments:
+        ring = segments.pop(0)
+        changed = True
+        while ring[0] != ring[-1] and changed:
+            changed = False
+            for index, segment in enumerate(segments):
+                if segment[0] == ring[-1]:
+                    ring.extend(segment[1:])
+                elif segment[-1] == ring[-1]:
+                    ring.extend(reversed(segment[:-1]))
+                elif segment[-1] == ring[0]:
+                    ring[:0] = segment[:-1]
+                elif segment[0] == ring[0]:
+                    ring[:0] = list(reversed(segment[1:]))
+                else:
+                    continue
+                segments.pop(index)
+                changed = True
+                break
+        if len(ring) >= 4 and ring[0] == ring[-1]:
+            rings.append(tuple(ring))
+    return rings
+
+
 def _parse_node_coord(
     data: bytes,
     granularity: int,
@@ -342,6 +461,74 @@ def read_waterway_ways(path: Path) -> tuple[list[WayRecord], set[int]]:
                     if refs:
                         ways.append(WayRecord(way_id, name.strip(), refs))
     return ways, infra_nodes
+
+
+def read_water_polygons(path: Path) -> list[WaterPolygon]:
+    """Read closed and multipolygon water areas for bank pin placement."""
+    return read_bank_inputs(path)[2]
+
+
+def read_bank_inputs(path: Path) -> tuple[list[WayRecord], set[int], list[WaterPolygon]]:
+    """Read named waterways, infrastructure nodes, and water areas in one pass."""
+    ways: list[WayRecord] = []
+    infra_nodes: set[int] = set()
+    polygons: list[WaterPolygon] = []
+    relations: list[tuple[int, str | None, tuple[int, ...]]] = []
+    relation_way_ids: set[int] = set()
+    for blob_type, payload in iter_pbf_blobs(path):
+        if blob_type != "OSMData":
+            continue
+        for group, strings, _granularity, _lat_offset, _lon_offset in _iter_primitive_groups(
+            payload
+        ):
+            relevant_key_indexes = {
+                index
+                for index, value in enumerate(strings)
+                if value in ("waterway", "tunnel", "covered", "natural", "water")
+            }
+            for field, wire, value in _iter_fields(group):
+                if field == 4 and wire == 2:
+                    relation_id, tags, member_way_ids = _parse_relation_candidate(
+                        value,
+                        strings,
+                        relevant_key_indexes,
+                    )
+                    if tags and _is_water_tags(tags):
+                        relations.append((relation_id, tags.get("name"), member_way_ids))
+                        relation_way_ids.update(member_way_ids)
+                    continue
+                if field != 3 or wire != 2:
+                    continue
+                way_id, tags, refs_data = _parse_way_candidate(
+                    value,
+                    strings,
+                    relevant_key_indexes,
+                )
+                if not tags:
+                    continue
+                is_infra = (
+                    tags.get("tunnel") in _INFRA_TUNNEL_VALUES or tags.get("covered") == "yes"
+                )
+                if is_infra:
+                    infra_nodes.update(_decode_refs(refs_data))
+                    continue
+                if tags.get("waterway") in _WATERWAY_VALUES:
+                    name = tags.get("name", "")
+                    if is_real_name(name):
+                        refs = _decode_refs(refs_data)
+                        if refs:
+                            ways.append(WayRecord(way_id, name.strip(), refs))
+                if _is_water_tags(tags):
+                    refs = _decode_refs(refs_data)
+                    if len(refs) >= 4 and refs[0] == refs[-1]:
+                        polygons.append(WaterPolygon("way", way_id, tags.get("name"), refs))
+
+    member_refs = read_way_refs(path, relation_way_ids)
+    for relation_id, name, member_way_ids in relations:
+        refs = [member_refs[way_id] for way_id in member_way_ids if way_id in member_refs]
+        for ring in assemble_rings(refs):
+            polygons.append(WaterPolygon("relation", relation_id, name, ring))
+    return ways, infra_nodes, polygons
 
 
 def read_node_coords(path: Path, requested: set[int]) -> dict[int, tuple[float, float]]:
