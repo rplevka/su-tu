@@ -443,3 +443,113 @@ async def test_concurrent_same_user_visits_cannot_both_pass_cooldown(client, db_
         )
     ).scalar_one()
     assert count == 1
+
+
+async def test_soft_deleted_first_visit_leaves_rank_gap(client, db_session):
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    access_a, _ = await _register_and_login(client, prefix="gap_a")
+    access_b, _ = await _register_and_login(client, prefix="gap_b")
+    first = await client.post(
+        "/api/v1/visits", headers=_auth(access_a), json=_visit_payload(poi_id)
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["visit_rank"] == 1
+    deleted = await client.delete(
+        f"/api/v1/visits/{first.json()['id']}", headers=_auth(access_a)
+    )
+    assert deleted.status_code == 200, deleted.text
+    second = await client.post(
+        "/api/v1/visits", headers=_auth(access_b), json=_visit_payload(poi_id)
+    )
+    assert second.status_code == 200, second.text
+    # The undone rank 1 is not reused: the next first visit gets rank 2.
+    assert second.json()["visit_rank"] == 2
+
+
+async def test_rank_eleven_awards_base_only(client, db_session):
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    for index in range(10):
+        access, _ = await _register_and_login(client, prefix=f"rank11_{index}")
+        r = await client.post(
+            "/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_id)
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["visit_rank"] == index + 1
+    access, _ = await _register_and_login(client, prefix="rank11_target")
+    r = await client.post("/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_id))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["visit_rank"] == 11
+    assert body["points_breakdown"]["discovery_bonus"] == 0
+    assert body["points_breakdown"]["base_awarded"] > 0
+    assert body["points_awarded"] == body["points_breakdown"]["base_awarded"]
+    bonus_rows = (
+        await db_session.execute(
+            text(
+                "select count(*) from point_events "
+                "where visit_id=:v and kind='discovery_bonus'"
+            ),
+            {"v": body["id"]},
+        )
+    ).scalar_one()
+    assert bonus_rows == 0
+
+
+async def test_capped_revisit_does_not_consume_next_paid_slot(client, db_session):
+    original = await _patch_category_config(db_session, 1, {"revisit_cooldown_days": 0})
+    try:
+        access, _ = await _register_and_login(client, prefix="cap_slot")
+        poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+        headers = _auth(access)
+        first = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+        assert first.status_code == 200, first.text
+        for _ in range(4):
+            paid = await client.post(
+                "/api/v1/visits", headers=headers, json=_visit_payload(poi_id)
+            )
+            assert paid.status_code == 200, paid.text
+            assert paid.json()["revisit_capped"] is False
+            assert paid.json()["points_awarded"] > 0
+        capped = await client.post(
+            "/api/v1/visits", headers=headers, json=_visit_payload(poi_id)
+        )
+        assert capped.status_code == 200, capped.text
+        assert capped.json()["revisit_capped"] is True
+        assert capped.json()["points_awarded"] == 0
+        # Raise the cap. The zero-point capped row must not count as a paid slot,
+        # so the next visit is paid again (4 paid, cap 5).
+        await _patch_category_config(db_session, 1, {"max_paid_revisits_per_year": 5})
+        paid_again = await client.post(
+            "/api/v1/visits", headers=headers, json=_visit_payload(poi_id)
+        )
+        assert paid_again.status_code == 200, paid_again.text
+        assert paid_again.json()["revisit_capped"] is False
+        assert paid_again.json()["points_awarded"] > 0
+    finally:
+        await _restore_category_config(db_session, 1, original)
+
+
+async def test_revisit_does_not_consume_top_ten_slot(client, db_session):
+    original = await _patch_category_config(db_session, 1, {"revisit_cooldown_days": 0})
+    try:
+        poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+        access_a, _ = await _register_and_login(client, prefix="slot_a")
+        access_b, _ = await _register_and_login(client, prefix="slot_b")
+        first = await client.post(
+            "/api/v1/visits", headers=_auth(access_a), json=_visit_payload(poi_id)
+        )
+        assert first.status_code == 200, first.text
+        assert first.json()["visit_rank"] == 1
+        revisit = await client.post(
+            "/api/v1/visits", headers=_auth(access_a), json=_visit_payload(poi_id)
+        )
+        assert revisit.status_code == 200, revisit.text
+        assert revisit.json()["visit_rank"] is None
+        second = await client.post(
+            "/api/v1/visits", headers=_auth(access_b), json=_visit_payload(poi_id)
+        )
+        assert second.status_code == 200, second.text
+        # The revisit used no rank, so the next first find is rank 2, not 3.
+        assert second.json()["visit_rank"] == 2
+    finally:
+        await _restore_category_config(db_session, 1, original)
