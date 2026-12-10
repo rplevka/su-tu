@@ -1,0 +1,116 @@
+# su-tu dev stack for Portainer Docker standalone.
+# Deploy from Git with Compose file infra/portainer/dev-stack.yml.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-su_tu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-su_tu_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-su_tu}
+    ports:
+      - "${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - su_tu_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-su_tu}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: ../../apps/api
+      dockerfile: Dockerfile
+      target: development
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
+    command: >
+      sh -c "uv sync --frozen 2>/dev/null || uv sync;
+             uv run alembic upgrade head"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    build:
+      context: ../../apps/api
+      dockerfile: Dockerfile
+      target: development
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
+    command: >
+      sh -c "uv sync --frozen 2>/dev/null || uv sync;
+             uv run python -m app.core.seed;
+             uv run python -m etl.load_pbf_confluences
+               --json etl/fixtures/osm_confluences_cz.json
+               --source-version osm-pbf-2026-12-10"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    build:
+      context: ../../apps/api
+      dockerfile: Dockerfile
+      target: development
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-development}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:15173,http://127.0.0.1:15173,http://nas.lan:15173}
+      ENV: development
+    ports:
+      - "${API_PORT:-18000}:8000"
+    volumes:
+      - ../../apps/api:/app:cached
+      - /app/.venv
+      - /app/__pycache__
+    command: >
+      sh -c "uv sync --frozen 2>/dev/null || uv sync;
+             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      target: development
+    restart: unless-stopped
+    working_dir: /app
+    ports:
+      - "${WEB_PORT:-15173}:5173"
+    volumes:
+      - ../..:/app:cached
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/packages/shared/node_modules
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://nas.lan:18000/api/v1}
+    command: >
+      sh -c "pnpm install --frozen-lockfile 2>/dev/null || pnpm install;
+             pnpm --filter @su-tu/web dev --host 0.0.0.0 --port 5173"
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  su_tu_pgdata:
