@@ -67,6 +67,11 @@ def test_strahler_fallback_and_missing_metadata():
     assert difficulty_multiplier(None, None) == 1.0
 
 
+@pytest.mark.parametrize("elevation", [-500, -1000])
+def test_negative_elevation_clamps_to_flat_difficulty(elevation):
+    assert difficulty_multiplier(elevation, None) == 1.0
+
+
 @pytest.mark.parametrize(
     ("rank", "pct"), [(1, 100), (2, 90), (3, 80), (10, 10), (11, 0), (None, 0)]
 )
