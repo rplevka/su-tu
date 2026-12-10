@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from etl.ingest import haversine_m
 from etl.launch_volume import LaunchCandidate, apply_launch_to_pois
 
-_SEASONAL_VALUES = {"yes", "spring", "summer", "autumn", "winter"}
 _PRIVATE_ACCESS_VALUES = {"private", "no"}
 _SPRING_TYPES = {"spring_box": "spring_box", "water_well": "well"}
 
@@ -37,7 +36,8 @@ def is_importable_spring(tags: Mapping[str, str]) -> bool:
         return False
     if not spring_name(tags):
         return False
-    if str(tags.get("seasonal") or "").strip().lower() in _SEASONAL_VALUES:
+    seasonal = str(tags.get("seasonal") or "").strip().lower()
+    if seasonal and seasonal not in {"no", "none"}:
         return False
     if str(tags.get("intermittent") or "").strip().lower() == "yes":
         return False
@@ -71,6 +71,7 @@ def spring_metadata(tags: Mapping[str, str], node_id: int) -> dict[str, Any]:
         "permanence": "perennial",
         "spring_type": _SPRING_TYPES.get(man_made, "spring"),
         "osm_node_id": node_id,
+        "requires_review": False,
     }
     for key in (
         "drinking_water",
@@ -149,25 +150,52 @@ async def _seed_points(session: AsyncSession) -> list[tuple[float, float]]:
     return [(float(row[0]), float(row[1])) for row in result.all()]
 
 
+async def _existing_prameny(
+    session: AsyncSession,
+) -> list[tuple[str | None, float, float]]:
+    result = await session.execute(
+        text(
+            "SELECT source_id, ST_X(geom::geometry), ST_Y(geom::geometry) "
+            "FROM pois "
+            "WHERE category_id = (SELECT id FROM categories WHERE slug='pramen') "
+            "AND status='published'"
+        )
+    )
+    return [(row[0], float(row[1]), float(row[2])) for row in result.all()]
+
+
 async def load_rows(
     session: AsyncSession,
     rows: list[LaunchCandidate],
     *,
     seed_radius_m: float = 1000.0,
 ) -> dict[str, int]:
-    """Load spring rows, skipping the protected seed prameny."""
+    """Load spring rows, protecting seeds and every existing pramen within 100 m."""
     seeds = await _seed_points(session)
+    existing = await _existing_prameny(session)
+    existing_ids = {source_id for source_id, _lon, _lat in existing}
     kept: list[LaunchCandidate] = []
     skipped_seed_nearby = 0
+    skipped_existing_nearby = 0
     for row in rows:
+        if row.source_id in existing_ids:
+            kept.append(row)
+            continue
         if any(
             haversine_m(row.lon, row.lat, seed_lon, seed_lat) <= seed_radius_m
             for seed_lon, seed_lat in seeds
         ):
             skipped_seed_nearby += 1
             continue
+        if any(
+            haversine_m(row.lon, row.lat, existing_lon, existing_lat) <= 100.0
+            for _source_id, existing_lon, existing_lat in existing
+        ):
+            skipped_existing_nearby += 1
+            continue
         kept.append(row)
     stats = await apply_launch_to_pois(kept, session)
+    stats["skipped_nearby"] += skipped_existing_nearby
     stats["skipped_seed_nearby"] = skipped_seed_nearby
     stats["total"] = len(rows)
     return stats
