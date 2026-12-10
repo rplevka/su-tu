@@ -17,4 +17,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build & push (placeholder)
-        run: echo "TODO: build and push to GHCR, then ssh deploy"
+        run: 'echo "TODO: build and push to GHCR, then ssh deploy"'

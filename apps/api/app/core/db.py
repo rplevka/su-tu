@@ -1,5 +1,7 @@
 """Async SQLAlchemy engine + session + declarative Base (§8.1, §14)."""
 
+from collections.abc import AsyncIterator
+
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -21,6 +23,6 @@ engine: AsyncEngine = create_async_engine(settings.database_url, echo=False, fut
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
-async def get_session():
+async def get_session() -> AsyncIterator[AsyncSession]:
     async with AsyncSessionLocal() as session:
         yield session

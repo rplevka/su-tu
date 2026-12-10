@@ -1,5 +1,7 @@
 """Users router - GET/PATCH /me + stats/export/delete (§13.1, §4, §12)."""
 
+from typing import Any
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete, select
@@ -24,7 +26,7 @@ router = APIRouter()
 async def get_me_stats(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> MeStatsResponse:
     data = await get_user_stats(session, current_user.id)
     # Validate shape via pydantic for by_category
     by_cat = [ByCategoryStat(**row) for row in data["by_category"]]
@@ -45,7 +47,7 @@ async def get_me_stats(
 async def export_me(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> JSONResponse:
     # GDPR export per §13.1 - user + visits
     result = await session.execute(
         select(Visit).where(Visit.user_id == current_user.id).order_by(Visit.visited_at)
@@ -82,7 +84,7 @@ async def export_me(
 async def delete_me(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> JSONResponse:
     # GDPR delete per §13.1, §12 - hard delete PII, cascade visits + refresh tokens
     user_id = current_user.id
     # Delete refresh tokens first (cascade would also handle)
@@ -98,7 +100,7 @@ async def delete_me(
 async def get_me(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008, ARG001
-):
+) -> Any:
     return current_user
 
 
@@ -107,7 +109,7 @@ async def patch_me(
     payload: PatchMeRequest,
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     current_user.display_name = payload.display_name.strip()
     await session.commit()
     await session.refresh(current_user)

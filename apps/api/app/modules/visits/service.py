@@ -63,8 +63,8 @@ async def get_poi_with_category(session: AsyncSession, poi_id: int) -> tuple[Poi
     row = result.first()
     if row is None:
         return None
-    poi, cat = row  # type: ignore[misc]
-    return poi, cat  # type: ignore[return-value]
+    poi, cat = row
+    return poi, cat
 
 
 async def compute_distance_m(session: AsyncSession, poi_id: int, lat: float, lon: float) -> float:
@@ -72,7 +72,7 @@ async def compute_distance_m(session: AsyncSession, poi_id: int, lat: float, lon
     wkt = f"SRID=4326;POINT({lon} {lat})"
     # ST_Distance(poi.geom, ST_GeogFromText(wkt))
     stmt = select(
-        func.ST_Distance(Poi.geom, func.ST_GeogFromText(wkt))  # type: ignore[arg-type]
+        func.ST_Distance(Poi.geom, func.ST_GeogFromText(wkt))
     ).where(Poi.id == poi_id)
     result = await session.execute(stmt)
     dist = result.scalar()
@@ -205,7 +205,7 @@ async def create_visit(
         if v is None:
             raise RuntimeError("visit insert failed")
         return v
-    visit_id, visited_at = row  # type: ignore[misc]
+    visit_id, visited_at = row
     await session.commit()
     # Fetch full object
     visit = await get_visit_by_id(session, visit_id)

@@ -250,7 +250,11 @@ async def patch_staging(
         from geoalchemy2.shape import to_shape
 
         old_shape = to_shape(row.geom)
-        before = {"lon": old_shape.x, "lat": old_shape.y, "metadata": row.metadata_}
+        move_before: dict[str, Any] = {
+            "lon": old_shape.x,
+            "lat": old_shape.y,
+            "metadata": row.metadata_,
+        }
         admin_id = admin.id
         wkt = f"SRID=4326;POINT({payload.lon} {payload.lat})"
         await session.execute(
@@ -273,12 +277,16 @@ async def patch_staging(
         from geoalchemy2.shape import to_shape as _to_shape
 
         new_shape = _to_shape(updated.geom)
-        after = {"lon": new_shape.x, "lat": new_shape.y, "metadata": updated.metadata_}
+        move_after: dict[str, Any] = {
+            "lon": new_shape.x,
+            "lat": new_shape.y,
+            "metadata": updated.metadata_,
+        }
         admin_service.log_admin_action(
             admin_id,
             "staging.move",
             f"staging:{staging_id}",
-            {"before": before, "after": after},
+            {"before": move_before, "after": move_after},
             request_id,
         )
         return JSONResponse(content={"staging": admin_service.staging_to_dict(updated)})
