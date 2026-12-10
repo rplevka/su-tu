@@ -30,12 +30,14 @@ export function BottomSheet({
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
+  const [visitResult, setVisitResult] = useState<VisitSuccess | null>(null);
 
   const poiId = poi?.properties.id ?? null;
   useEffect(() => {
     setCollecting(false);
     setCollectMsg(null);
     setCollectOk(false);
+    setVisitResult(null);
   }, [poiId]);
 
   // Replay the pending offline queue on mount with poi set.
@@ -49,6 +51,7 @@ export function BottomSheet({
     setCollecting(true);
     setCollectMsg(null);
     setCollectOk(false);
+    setVisitResult(null);
     const clientUuid =
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
@@ -66,6 +69,7 @@ export function BottomSheet({
     try {
       const visit = await postVisit(payload);
       setCollectOk(true);
+      setVisitResult(visit);
       setCollectMsg(
         visit.was_already_collected ? t("detail.alreadyCollected") : t("detail.collectedOk"),
       );
@@ -169,6 +173,18 @@ export function BottomSheet({
 
   const metaEntries = Object.entries(props.metadata ?? {}).filter(([, v]) => v != null && v !== "");
 
+  const rankNote = visitResult?.revisit_capped
+    ? null
+    : visitResult && (visitResult.points_breakdown?.revisit_awarded ?? 0) > 0
+      ? t("detail.revisitNote")
+      : visitResult?.visit_rank === 1
+        ? t("detail.firstFinder")
+        : visitResult?.visit_rank != null && visitResult.visit_rank <= 10
+          ? t("detail.topTen")
+          : visitResult
+            ? t("detail.regularFinder")
+            : null;
+
   return (
     <div className="bottom-sheet" data-testid="bottom-sheet">
       <div className="bottom-sheet__header">
@@ -216,6 +232,13 @@ export function BottomSheet({
             </span>
           )}
         </div>
+
+        {props.points_value != null && (
+          <div className="bottom-sheet__points" data-testid="points-value">
+            <strong>{t("detail.pointsValue")}: {props.points_value}</strong>
+            <span className="hint--muted"> - {t("detail.pointsValueHint")}</span>
+          </div>
+        )}
 
         {metaEntries.length > 0 && (
           <div className="bottom-sheet__metadata">
@@ -293,6 +316,34 @@ export function BottomSheet({
             role="status"
           >
             {collectMsg}
+          </div>
+        )}
+
+        {visitResult && (
+          <div className="visit-points" data-testid="visit-points">
+            <div className="visit-points__award">
+              <strong>
+                {t("detail.visitPoints", { points: visitResult.points_awarded ?? 0 })}
+              </strong>
+              {visitResult.visit_rank != null && (
+                <span className="visit-points__rank" data-testid="visit-rank">
+                  {t("detail.visitRank", { rank: visitResult.visit_rank })}
+                </span>
+              )}
+              {rankNote && <span className="visit-points__note">{rankNote}</span>}
+            </div>
+            {visitResult.revisit_capped && (
+              <div className="visit-points__capped" data-testid="revisit-capped">
+                {t("detail.revisitCapped")}
+              </div>
+            )}
+            {visitResult.next_revisit_at && (
+              <div className="visit-points__next" data-testid="next-revisit">
+                {t("detail.nextRevisit", {
+                  date: new Date(visitResult.next_revisit_at).toLocaleString(),
+                })}
+              </div>
+            )}
           </div>
         )}
         {!userPosition && !isCollected && (
