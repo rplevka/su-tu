@@ -204,3 +204,19 @@ Tests:
 ```
 uv run pytest --noconftest apps/api/tests/test_bank_pins.py
 ```
+
+Apply reviewed pins to Postgres:
+
+```
+cd apps/api
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-cz.json --dry-run
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-cz.json
+```
+
+Only `pin_rule=wedge_tip` rows are written, matched by `source_id` on
+`source='osm'`. The update sets the point geometry, adds `pin_rule`,
+`original_lon`, `original_lat`, and `pin_moved_m` to metadata, and keeps
+the primary key, name, and visits unchanged. Rows already deduplicated or
+deleted are reported as missing and skipped.
