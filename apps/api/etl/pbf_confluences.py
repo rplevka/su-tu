@@ -19,8 +19,10 @@ from pathlib import Path
 from typing import Any
 
 _NUMERIC_NAME_RE = re.compile(r"^[0-9][0-9-]*$")
+_WIDTH_NUMBER_RE = re.compile(r"[0-9]+(?:[.,][0-9]+)?")
 _WATERWAY_VALUES = {"river", "stream"}
 _INFRA_TUNNEL_VALUES = {"yes", "culvert", "flooded"}
+_DEFAULT_WIDTH_M = {"river": 10.0, "stream": 3.0}
 
 
 def is_real_name(name: str) -> bool:
@@ -31,6 +33,30 @@ def is_real_name(name: str) -> bool:
     return _NUMERIC_NAME_RE.fullmatch(value) is None
 
 
+def parse_width_m(value: str | None) -> float | None:
+    """Parse an OSM width tag into meters, or None when unusable."""
+    if not value:
+        return None
+    match = _WIDTH_NUMBER_RE.search(value)
+    if match is None:
+        return None
+    try:
+        width = float(match.group(0).replace(",", "."))
+    except ValueError:
+        return None
+    if not 0.5 <= width <= 1000.0:
+        return None
+    return width
+
+
+def waterway_width_m(waterway: str, width_tag: str | None) -> float:
+    """Return tagged width or a class default for a river or stream."""
+    tagged = parse_width_m(width_tag)
+    if tagged is not None:
+        return tagged
+    return _DEFAULT_WIDTH_M.get(waterway, _DEFAULT_WIDTH_M["stream"])
+
+
 @dataclass(frozen=True)
 class WayRecord:
     """One open named river or stream way."""
@@ -38,6 +64,8 @@ class WayRecord:
     way_id: int
     name: str
     node_refs: tuple[int, ...]
+    waterway: str = "stream"
+    width_m: float = 3.0
 
 
 @dataclass(frozen=True)
@@ -435,7 +463,7 @@ def read_waterway_ways(path: Path) -> tuple[list[WayRecord], set[int]]:
             relevant_key_indexes = {
                 index
                 for index, value in enumerate(strings)
-                if value in ("waterway", "tunnel", "covered")
+                if value in ("waterway", "tunnel", "covered", "width")
             }
             for field, wire, value in _iter_fields(group):
                 if field != 3 or wire != 2:
@@ -459,7 +487,13 @@ def read_waterway_ways(path: Path) -> tuple[list[WayRecord], set[int]]:
                 if is_real_name(name):
                     refs = _decode_refs(refs_data)
                     if refs:
-                        ways.append(WayRecord(way_id, name.strip(), refs))
+                        waterway = tags["waterway"]
+                        width_m = waterway_width_m(waterway, tags.get("width"))
+                        ways.append(
+                            WayRecord(
+                                way_id, name.strip(), refs, waterway=waterway, width_m=width_m
+                            )
+                        )
     return ways, infra_nodes
 
 
@@ -484,7 +518,7 @@ def read_bank_inputs(path: Path) -> tuple[list[WayRecord], set[int], list[WaterP
             relevant_key_indexes = {
                 index
                 for index, value in enumerate(strings)
-                if value in ("waterway", "tunnel", "covered", "natural", "water")
+                if value in ("waterway", "tunnel", "covered", "natural", "water", "width")
             }
             for field, wire, value in _iter_fields(group):
                 if field == 4 and wire == 2:
@@ -517,7 +551,17 @@ def read_bank_inputs(path: Path) -> tuple[list[WayRecord], set[int], list[WaterP
                     if is_real_name(name):
                         refs = _decode_refs(refs_data)
                         if refs:
-                            ways.append(WayRecord(way_id, name.strip(), refs))
+                            waterway = tags["waterway"]
+                            width_m = waterway_width_m(waterway, tags.get("width"))
+                            ways.append(
+                                WayRecord(
+                                    way_id,
+                                    name.strip(),
+                                    refs,
+                                    waterway=waterway,
+                                    width_m=width_m,
+                                )
+                            )
                 if _is_water_tags(tags):
                     refs = _decode_refs(refs_data)
                     if len(refs) >= 4 and refs[0] == refs[-1]:

@@ -163,7 +163,7 @@ async def list_pois(
         min_lon, min_lat, max_lon, max_lat = bbox_params
         wkt = bbox_wkt(min_lon, min_lat, max_lon, max_lat)
         # ST_Intersects(geom, ST_GeogFromText(:wkt))
-        filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))  # type: ignore[arg-type]
+        filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))
 
     # We need category_slug for each POI for properties - join or lookup map
     # Build category map for all needed
@@ -187,8 +187,8 @@ async def list_pois(
 
     # Items query - ordered by id for deterministic pagination
     stmt = select(Poi).where(and_(*filters)).order_by(Poi.id).limit(limit).offset(offset)
-    result = await session.execute(stmt)
-    pois = list(result.scalars().all())
+    poi_result = await session.execute(stmt)
+    pois: list[Poi] = list(poi_result.scalars().all())
 
     features = []
     for poi in pois:
@@ -209,8 +209,8 @@ async def get_poi_by_id(session: AsyncSession, poi_id: int) -> tuple[Poi, str] |
     row = result.first()
     if row is None:
         return None
-    poi, cat_slug = row  # type: ignore[misc]
-    return poi, cat_slug  # type: ignore[return-value]
+    poi, cat_slug = row
+    return poi, cat_slug
 
 
 async def list_pois_near(
@@ -263,7 +263,7 @@ async def list_pois_near(
     point_geog = func.ST_GeogFromText(point_wkt)
 
     # ST_DWithin filter - uses GIST
-    filters.append(func.ST_DWithin(Poi.geom, point_geog, radius_m))  # type: ignore[arg-type]
+    filters.append(func.ST_DWithin(Poi.geom, point_geog, radius_m))
 
     # Category map
     cats = await list_categories(session)
@@ -288,16 +288,16 @@ async def list_pois_near(
     rows = result.all()
 
     features: list[dict[str, Any]] = []
-    for poi, dist in rows:  # type: ignore[misc]
-        slug = category_slug_by_id.get(poi.category_id, "")  # type: ignore[union-attr]
-        shape = to_shape(poi.geom)  # type: ignore[arg-type]
+    for poi, dist in rows:
+        slug = category_slug_by_id.get(poi.category_id, "")
+        shape = to_shape(poi.geom)
         features.append(
             _poi_to_feature(
                 poi,
                 slug,
                 lon=shape.x,
                 lat=shape.y,
-                distance_m=float(dist) if dist is not None else None,  # type: ignore[union-attr]
+                distance_m=float(dist) if dist is not None else None,
             )
         )
 
