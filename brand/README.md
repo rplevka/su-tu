@@ -1,35 +1,30 @@
 # Brand assets
 
-Mark for **Soutoky** (label `Soutok-Y`). Concept: a circle holding two rivers
-that merge and read as the letter Y. The mark can stand in for the trailing Y
-of the wordmark.
+Logo for **Soutoky**. A circular badge: two rivers enter the disc, meet, and
+leave as one. Flat geometric shapes, no gradients, drawn in the spirit of the
+hory.app mark.
 
 ## Files
 
-### Line mark
+- `soutok-logo.svg` - primary, 512 px default, viewBox 0 0 1024 1024,
+  transparent outside the circle
+- `soutok-logo-bright.svg` - lighter palette variant
+- `soutok-logo-1024.png` - raster of the primary
+- `png/soutok-logo-{24,48,96,192,512}.png` - size exports of the primary
 
-- `soutok-mark.svg` - vector, 512 px default, viewBox 0 0 832 832, single path,
-  transparent background, fill `#34334a`
-- `soutok-mark.png` - 832 x 832 PNG of the same mark on white
+## Palette
 
-### Map pin
+| element | primary | bright variant |
+|---|---|---|
+| disc field | `#bfe3f2` | `#dff2fa` |
+| water | `#0b3352` | `#14608f` |
+| highlight | `#ffffff` | `#ffffff` |
 
-Solid circular badge, transparent outside the circle, for markers in the web
-and mobile map.
-
-- `soutok-pin.svg` - navy `#34334a` disc, white Y, 512 px default
-- `soutok-pin-gradient.svg` - same shape, disc gradient `#34334a` to `#21a3d6`
-- `png/soutok-pin-{24,48,72,96,144}.png` - raster exports of `soutok-pin.svg`
-
-The pin keeps only the circle and a simplified Y. The Y uses three round-capped
-strokes instead of the double-line outline of the line mark, because the outline
-collapses below roughly 64 px. Both files share the same 832 x 832 coordinate
-space, so a marker anchor maps to the circle centre at `416,416`.
+The disc fills the viewBox, so a map marker anchor is the centre, `50% 50%`.
+Clip the circle yourself if a smaller badge is needed.
 
 ## Origin
 
-The line mark comes from draft `Y6`, a compact lockup generated with Recraft
-v4.1 raster. The mark was located in that image by pixel scan, cropped to a
-square with 6 percent padding, upscaled to 832 px with Lanczos, then traced to a
-single filled path with potrace. The pin was redrawn from that geometry.
-Draft images were removed from the repository.
+Chosen from a Recraft v4.1 raster draft (`h3`). The draft was split into flat
+colour masks, each traced to a single filled path with potrace, then recomposed
+on a circle with a new palette. No generator was used for the final SVG.
