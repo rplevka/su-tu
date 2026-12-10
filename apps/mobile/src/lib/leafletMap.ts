@@ -4,6 +4,7 @@
  */
 
 import { LEAFLET_CSS, LEAFLET_JS } from "./leafletAssets.ts";
+import { SOUTOK_LOGO_SVG } from "./soutokLogo.ts";
 
 export type LeafletRegion = {
   latitude: number;
@@ -54,6 +55,7 @@ export function zoomForLatitudeDelta(latitudeDelta: number): number {
 /** HTML document loaded once by the WebView. */
 export function leafletHtml(center: LeafletRegion): string {
   const zoom = zoomForLatitudeDelta(center.latitudeDelta);
+  const logoLiteral = JSON.stringify(SOUTOK_LOGO_SVG);
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -63,9 +65,10 @@ export function leafletHtml(center: LeafletRegion): string {
 <style>
   html, body, #map { height: 100%; margin: 0; background: #e5e7eb; }
   .pin-wrap, .cluster { box-sizing: border-box; }
-  .pin-wrap { line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45)); }
-  .pin-wrap.collected { filter: grayscale(1) drop-shadow(0 1px 3px rgba(0,0,0,0.35)); opacity: 0.82; }
-  .pin-wrap.selected { filter: drop-shadow(0 0 5px #f59e0b) drop-shadow(0 1px 3px rgba(0,0,0,0.4)); }
+  .badge-wrap { line-height: 0; border-radius: 50%; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45)); }
+  .badge-wrap svg { width: 40px; height: 40px; display: block; }
+  .badge-wrap.collected { filter: grayscale(1) drop-shadow(0 1px 3px rgba(0,0,0,0.35)); opacity: 0.82; }
+  .badge-wrap.selected { filter: drop-shadow(0 0 6px #f59e0b) drop-shadow(0 1px 3px rgba(0,0,0,0.4)); }
   .user-heading { line-height: 0; }
   .cluster { display: block; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 600 14px/38px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
   .leaflet-control-attribution { font-size: 9px; }
@@ -94,6 +97,7 @@ export function leafletHtml(center: LeafletRegion): string {
   var markerLayer = L.layerGroup().addTo(map);
   var userLayer = L.layerGroup().addTo(map);
   var targetLayer = L.layerGroup().addTo(map);
+  var logoSvg = ${logoLiteral};
 
   map.on("moveend", function () {
     var c = map.getCenter();
@@ -151,26 +155,21 @@ export function leafletHtml(center: LeafletRegion): string {
     var markers = (payload && payload.markers) || [];
     markers.forEach(function (m) {
       var selected = payload && String(payload.selectedId) === String(m.id);
-      var size = m.kind === "cluster" ? 42 : 30;
+      var size = m.kind === "cluster" ? 42 : 40;
       var height = m.kind === "cluster" ? 42 : 40;
       var html;
       if (m.kind === "cluster") {
         html = '<div class="cluster" style="width:42px;height:42px;line-height:38px;background:' + m.color + ';opacity:' + m.opacity + '">' + (m.count || "") + '</div>';
       } else {
-        var pin =
-          '<svg width="30" height="40" viewBox="0 0 30 40" xmlns="http://www.w3.org/2000/svg">' +
-          '<path d="M15 1.5C7.5 1.5 1.5 7.5 1.5 15c0 10 13.5 23.5 13.5 23.5S28.5 25 28.5 15C28.5 7.5 22.5 1.5 15 1.5z" fill="' + m.color + '" stroke="#fff" stroke-width="2.5"/>' +
-          '<path d="M9 11l6 8 6-8M15 19v9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
-          '</svg>';
         var state = m.opacity < 1 ? " collected" : "";
         if (selected) state += " selected";
-        html = '<div class="pin-wrap' + state + '">' + pin + '</div>';
+        html = '<div class="badge-wrap' + state + '">' + logoSvg + '</div>';
       }
       var icon = L.divIcon({
         html: html,
         className: "",
         iconSize: [size, height],
-        iconAnchor: m.kind === "cluster" ? [21, 21] : [15, 40]
+        iconAnchor: m.kind === "cluster" ? [21, 21] : [20, 20]
       });
       var marker = L.marker([m.latitude, m.longitude], { icon: icon, title: m.title || "" })
         .addTo(markerLayer);

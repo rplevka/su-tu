@@ -9,6 +9,7 @@ import {
   parseLeafletMessage,
   zoomForLatitudeDelta,
 } from "../src/lib/leafletMap.ts";
+import { SOUTOK_LOGO_SVG } from "../src/lib/soutokLogo.ts";
 
 describe("leaflet map html", () => {
   it("loads Leaflet inline and OpenStreetMap tiles around the initial center", () => {
@@ -29,9 +30,16 @@ describe("leaflet map html", () => {
     assert.ok(html.includes("window.updateUser"), "missing user marker hook");
     assert.ok(html.includes("window.flyTo"), "missing camera hook");
     assert.ok(html.includes("user-heading"), "missing heading marker");
-    assert.ok(html.includes("pin-wrap"), "missing game pin marker");
-    assert.ok(html.includes('viewBox="0 0 30 40"'), "missing pin icon viewBox");
+    assert.ok(html.includes("badge-wrap"), "missing brand badge marker");
+    assert.ok(html.includes('0 0 1024 1024'), "missing brand logo viewBox");
+    assert.ok(html.includes("#bfe3f2"), "missing brand disc color");
     assert.ok(html.includes("grayscale"), "collected markers must turn grey");
+  });
+
+  it("uses the pushed brand badge source", () => {
+    assert.ok(SOUTOK_LOGO_SVG.includes('viewBox="0 0 1024 1024"'), "wrong logo viewBox");
+    assert.ok(SOUTOK_LOGO_SVG.includes("#bfe3f2"), "missing disc field");
+    assert.ok(SOUTOK_LOGO_SVG.includes("#0b3352"), "missing water color");
   });
 
   it("derives integer zoom from latitude delta", () => {
