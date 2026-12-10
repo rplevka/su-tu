@@ -110,3 +110,113 @@ follow-up before any tip pin ships again.
 Scale note: A02 yields about 7400 named junctions after 100 m dedup vs the
 section 6.5 estimate of 800 theoretical; the estimate counted significant
 rivers only, while A02 names every potok (5565 distinct names).
+
+## Local named-waterway extraction - PBF (section 6.2)
+
+`etl/pbf_confluences.py` is a dependency-free streaming alternative to the
+Overpass endpoint query. It reads the Geofabrik Czechia `.osm.pbf` directly,
+keeps open `waterway=river|stream` ways with a real name, and returns
+endpoint nodes shared by at least two distinct waterway names. Numeric-only
+names, tunnel ways, and covered ways are excluded.
+
+It emits raw JSON candidates with stable `osm:node:<id>` source keys. This
+is not the final POI set: it does not yet apply 100 m deduplication,
+confidence scoring, or pin placement.
+
+Download the source outside the repo (about 911 MB, ODbL):
+
+```
+mkdir -p /tmp/opencode/su-tu-pbf
+curl -L -o /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf \
+  https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf
+curl -L -o /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf.md5 \
+  https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf.md5
+cd /tmp/opencode/su-tu-pbf && md5sum -c czech-republic-latest.osm.pbf.md5
+```
+
+Run:
+
+```
+cd apps/api
+uv run python -m etl.pbf_confluences \
+  --pbf /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf \
+  --out /tmp/opencode/su-tu-pbf/confluences-cz.json
+```
+
+Use `--stats-only` to print counts without the candidate list. The extractor
+reads the PBF twice, once for ways and once for node coordinates, so a full
+Czechia run takes several minutes.
+
+Load into Postgres after categories are seeded:
+
+```
+cd apps/api
+uv run python -m app.core.seed
+uv run python -m etl.load_pbf_confluences \
+  --json etl/fixtures/osm_confluences_cz.json \
+  --source-version osm-pbf-2026-12-10
+```
+
+The loader reuses the published-POI path from `launch_volume`: idempotent
+on `(source, source_id)`, skips existing rows within 100 m, and never
+deletes. `--dry-run` validates the JSON without touching the database.
+
+Tests:
+
+```
+uv run pytest --noconftest apps/api/tests/test_pbf_confluences.py
+```
+
+## Bank pin wedge pass - dry run
+
+`etl/bank_pins.py` moves each candidate from the river centerline to the
+nearest water-land boundary vertex inside the upstream wedge between river
+A and river B. The pin is an exact boundary vertex; there is no inland
+offset. The configurable collection radius is expected to cover standing
+on the bank.
+
+Rules:
+
+- The crossing must be inside a water area or on its boundary. A nearby
+  unrelated water polygon cannot supply a vertex.
+- Boundary vertices that are also named-waterway centerline nodes are
+  skipped: they are water-mapping artifacts, not land tips.
+- Water areas come from closed `natural=water`, `water=*`, or
+  `waterway=riverbank` ways and from multipolygon relations. Relation
+  outer member ways are stitched into rings; inner rings are ignored.
+- Movement is capped at 300 m. If no wedge vertex is available, the pin
+  stays at the crossing.
+- The pass is dry-run only and writes JSON; it never touches Postgres.
+
+```
+cd apps/api
+uv run python -m etl.bank_pins \
+  --pbf /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf \
+  --candidates etl/fixtures/osm_confluences_cz.json \
+  --out /tmp/opencode/su-tu-pbf/bank-pins-cz.json
+```
+
+The PBF is read three times: relations and ways, relation member way refs,
+then node coordinates.
+
+Tests:
+
+```
+uv run pytest --noconftest apps/api/tests/test_bank_pins.py
+```
+
+Apply reviewed pins to Postgres:
+
+```
+cd apps/api
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-cz.json --dry-run
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-cz.json
+```
+
+Only `pin_rule=wedge_tip` rows are written, matched by `source_id` on
+`source='osm'`. The update sets the point geometry, adds `pin_rule`,
+`original_lon`, `original_lat`, and `pin_moved_m` to metadata, and keeps
+the primary key, name, and visits unchanged. Rows already deduplicated or
+deleted are reported as missing and skipped.
