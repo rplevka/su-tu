@@ -1,16 +1,16 @@
 # Brand assets
 
-Logo for **Soutoky**. A circular badge: two rivers enter the disc, meet, and
-leave as one. Flat geometric shapes, no gradients, drawn in the spirit of the
-the reference app mark.
+Logo family for **Soutoky**. Circular badges, flat geometric shapes, no
+gradients, one colour field and one water colour plus a white glint.
 
-## Files
+## Marks
 
-- `soutok-logo.svg` - primary, 512 px default, viewBox 0 0 1024 1024,
-  transparent outside the circle
-- `soutok-logo-bright.svg` - lighter palette variant
-- `soutok-logo-1024.png` - raster of the primary
-- `png/soutok-logo-{24,48,96,192,512}.png` - size exports of the primary
+- `soutok-logo.svg` - confluence: two rivers enter, meet, leave as one
+- `soutok-spring.svg` - spring: a drop over two ripples, water rising from the
+  ground
+- `soutok-*-bright.svg` - lighter water variant of each
+- `soutok-*-1024.png` - rasters
+- `png/soutok-{logo,spring}-{24,48,96,192,512}.png` - size exports
 
 ## Palette
 
@@ -20,11 +20,11 @@ the reference app mark.
 | water | `#0b3352` | `#14608f` |
 | highlight | `#ffffff` | `#ffffff` |
 
-The disc fills the viewBox, so a map marker anchor is the centre, `50% 50%`.
-Clip the circle yourself if a smaller badge is needed.
+Both discs fill the viewBox, so a map marker anchor is the centre, `50% 50%`.
 
 ## Origin
 
-Chosen from a Recraft v4.1 raster draft (`h3`). The draft was split into flat
-colour masks, each traced to a single filled path with potrace, then recomposed
-on a circle with a new palette. No generator was used for the final SVG.
+- Confluence: chosen from Recraft v4.1 draft `h3`, split into flat colour masks,
+  each traced to a filled path with potrace, recomposed on a circle with a
+  deeper palette.
+- Spring: drawn by hand as SVG to match the confluence geometry and palette.
