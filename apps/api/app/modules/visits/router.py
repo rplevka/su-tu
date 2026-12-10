@@ -1,4 +1,4 @@
-"""Visit router - Phase 1 write + history per §11.1, §13.1, §13.2, §8.3, §8.4, §5.2."""
+"""Visit router - write, history, undo and points (§11.1, §13.1, §13.2, §8.3)."""
 
 import logging
 from datetime import UTC, datetime
@@ -15,7 +15,9 @@ from app.core.logging import get_request_id_from_request
 from app.core.redis import redis_client
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
+from app.modules.gamification import service as gamification_service
 from app.modules.visits import service
+from app.modules.visits.models import Visit
 from app.modules.visits.schemas import VisitCreateRequest
 from app.modules.visits.validation import GpsFix, get_strategy
 
@@ -89,8 +91,34 @@ def _get_ip(request: Request) -> str:
     return "unknown"
 
 
+async def _replay_response(
+    session: AsyncSession, visit: Visit, user_id: int
+) -> JSONResponse:
+    """Idempotent reply for an existing client_uuid, with its original points."""
+    if visit.deleted_at is not None:
+        return problem_response(
+            410,
+            "Visit undone",
+            "This visit was undone and cannot be replayed",
+            "VISIT_UNDONE",
+            type_url="https://su-tu.cz/errors/visit_undone",
+        )
+    breakdown = await gamification_service.points_for_visit(session, visit.id)
+    poi_cat = await service.get_poi_with_category(session, visit.poi_id)
+    cooldown_end = service.revisit_allowed_at(visit, poi_cat[1]) if poi_cat else None
+    total = await gamification_service.total_points(session, user_id)
+    body = service.format_visit_response(
+        visit,
+        breakdown,
+        was_already_collected=True,
+        total_points=total,
+        next_revisit_at=cooldown_end,
+    )
+    return JSONResponse(content=body, status_code=200)
+
+
 # ---------------------------------------------------------------------------
-# POST /visits - server-validated collect + idempotent §11.1 §13.2
+# POST /visits - server-validated collect, cooldown revisit §11.1 §13.1 §13.2
 # ---------------------------------------------------------------------------
 @router.post("")
 @router.post("/")
@@ -100,16 +128,15 @@ async def create_visit(
     current_user: User = Depends(get_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> Any:
-    # 1) Idempotency on client_uuid (§13.2 offline replay) - before validation per spec
-    #    return existing visit with was_already_collected true (200)
+    # 1) Idempotency on client_uuid (§13.2 offline replay) - before validation
+    #    and before the cooldown check.
     if payload.client_uuid:
         existing_uuid = await service.get_visit_by_client_uuid(session, payload.client_uuid)
         if existing_uuid is not None:
             # If same user, idempotent return; if different user, conflict
             if existing_uuid.user_id == current_user.id:
                 # Return same visit irrespective of poi_id mismatch - idempotent on client_uuid
-                resp = service.format_visit_response(existing_uuid, was_already_collected=True)
-                return JSONResponse(content=resp, status_code=200)
+                return await _replay_response(session, existing_uuid, current_user.id)
             # Collision across users - unlikely but handle as conflict
             return problem_response(
                 409,
@@ -118,28 +145,19 @@ async def create_visit(
                 "CLIENT_UUID_CONFLICT",
             )
 
-    # 2) Idempotency on (user_id, poi_id) - §13.2 second call returns existing
-    existing_up = await service.get_visit_by_user_poi(session, current_user.id, payload.poi_id)
-    if existing_up is not None:
-        resp = service.format_visit_response(existing_up, was_already_collected=True)
-        return JSONResponse(content=resp, status_code=200)
-
-    # 3) Load POI + category (taxonomy data-driven §5.2)
+    # 2) Load POI + category (taxonomy data-driven §5.2)
     poi_cat = await service.get_poi_with_category(session, payload.poi_id)
     if poi_cat is None:
         return problem_response(404, "Not Found", f"POI {payload.poi_id} not found", "NOT_FOUND")
     poi, category = poi_cat
 
-    # Optional: reject hidden POIs? Keep permissive - only block if pending
-    # but we enforce published for consistency with map filter §5.4
-    # If status != published, treat as not found for non-admins
-    # For now allow any status; uncomment to enforce:
-    # if poi.status != "published":
-    #     return problem_response(
-    #         404, "Not Found", f"POI {payload.poi_id} not available", "NOT_FOUND"
-    #     )
+    # Hidden and pending POIs stay invisible to visitors (§5.4).
+    if poi.status != "published":
+        return problem_response(
+            404, "Not Found", f"POI {payload.poi_id} not available", "NOT_FOUND"
+        )
 
-    # 4) Rate limiting - per user + IP (§8.5)
+    # 3) Rate limiting - per user + IP (§8.5)
     # Order unchanged: idempotency checks above run before rate limit.
     ip = _get_ip(request)
     limited, retry_after = await _check_rate_limit(current_user.id, ip)
@@ -161,7 +179,7 @@ async def create_visit(
             headers=rate_headers,
         )
 
-    # 5) Compute distance server-side (§11.1, §8.5 no trust client)
+    # 4) Compute distance server-side (§11.1, §8.5 no trust client)
     try:
         distance_m = await service.compute_distance_m(session, poi.id, payload.lat, payload.lon)
     except Exception as e:
@@ -169,7 +187,7 @@ async def create_visit(
             500, "Internal Server Error", f"Distance computation failed: {e}", "SERVER_ERROR"
         )
 
-    # 6) Validation dispatch via Category.validation_config.strategy §5.2 §8.3
+    # 5) Validation dispatch via Category.validation_config.strategy §5.2 §8.3
     # Hardening v1 plumbing per §11.3: pass is_mock and speed_mps through,
     # validation returns MOCK_LOCATION or TOO_FAST only when enabled.
     now = datetime.now(UTC)
@@ -219,12 +237,13 @@ async def create_visit(
             request_id=rid,
         )
 
-    # 7) Insert verified visit - visited_at = now, fix fields stored (§14 DDL)
+    # 6) Lock, check cooldown, insert verified visit, award points (§14 DDL)
     try:
-        visit = await service.create_visit(
+        visit, breakdown = await service.create_visit(
             session,
-            user_id=current_user.id,
-            poi_id=payload.poi_id,
+            user=current_user,
+            poi=poi,
+            category=category,
             lat=payload.lat,
             lon=payload.lon,
             accuracy=payload.accuracy,
@@ -233,33 +252,49 @@ async def create_visit(
             distance_m=distance_m,
             now=now,
         )
-    except IntegrityError:
-        # Race on unique constraints - fetch existing and return idempotent
+    except service.VisitCooldownError as exc:
         await session.rollback()
-        # Try client_uuid first, then user+poi
+        cooldown_end = exc.next_revisit_at.isoformat()
+        return problem_response(
+            409,
+            "Revisit cooldown",
+            f"This POI can be revisited on {cooldown_end}.",
+            "REVISIT_COOLDOWN",
+            type_url="https://su-tu.cz/errors/revisit_cooldown",
+            extra={"next_revisit_at": cooldown_end},
+        )
+    except service.PoiNotPublishedError:
+        await session.rollback()
+        return problem_response(
+            404, "Not Found", f"POI {payload.poi_id} not available", "NOT_FOUND"
+        )
+    except IntegrityError:
+        # Only client_uuid races remain after revisits are allowed.
+        await session.rollback()
         if payload.client_uuid:
             v = await service.get_visit_by_client_uuid(session, payload.client_uuid)
             if v is not None and v.user_id == current_user.id:
-                resp = service.format_visit_response(v, was_already_collected=True)
-                return JSONResponse(content=resp, status_code=200)
-        v2 = await service.get_visit_by_user_poi(session, current_user.id, payload.poi_id)
-        if v2 is not None:
-            resp = service.format_visit_response(v2, was_already_collected=True)
-            return JSONResponse(content=resp, status_code=200)
+                return await _replay_response(session, v, current_user.id)
         return problem_response(
             500, "Internal Server Error", "Failed to create visit", "SERVER_ERROR"
         )
 
-    resp = service.format_visit_response(visit, was_already_collected=False)
+    total = await gamification_service.total_points(session, current_user.id)
+    resp = service.format_visit_response(
+        visit,
+        breakdown,
+        was_already_collected=False,
+        total_points=total,
+        next_revisit_at=service.revisit_allowed_at(visit, category),
+    )
     # Appendix A shows 200 OK; allow 200 for first collect (idempotent retry also 200)
     return JSONResponse(content=resp, status_code=200)
 
 
 # ---------------------------------------------------------------------------
 # DELETE /visits/{id} - undo own visit within 24h §13.1
-# Own recent delete succeeds and returns deleted id, foreign id is
-# forbidden, older than 24h is expired, missing is not-found.
-# Creation plus listing plus idempotency above stays unchanged.
+# Soft-deletes the row and reverses its points. Own recent delete succeeds,
+# foreign id is forbidden, older than 24h is expired, missing is not-found.
 # ---------------------------------------------------------------------------
 UNDO_WINDOW_SECONDS = 24 * 60 * 60
 
@@ -281,6 +316,8 @@ async def delete_visit(
             "FORBIDDEN",
             type_url="https://su-tu.cz/errors/forbidden",
         )
+    if visit.deleted_at is not None:
+        return problem_response(404, "Not Found", f"Visit {visit_id} not found", "NOT_FOUND")
     now = datetime.now(UTC)
     ref = getattr(visit, "visited_at", None) or getattr(visit, "created_at", None)
     if ref is not None:
@@ -298,9 +335,19 @@ async def delete_visit(
                 )
         except Exception:
             pass
-    deleted_id = visit.id
-    await service.delete_visit(session, visit_id)
-    return JSONResponse(content={"id": deleted_id, "deleted_id": deleted_id}, status_code=200)
+    await service.soft_delete_visit(session, visit=visit, now=now)
+    breakdown = await gamification_service.points_for_visit(session, visit.id)
+    poi_cat = await service.get_poi_with_category(session, visit.poi_id)
+    cooldown_end = service.revisit_allowed_at(visit, poi_cat[1]) if poi_cat else None
+    total = await gamification_service.total_points(session, current_user.id)
+    resp = service.format_visit_response(
+        visit,
+        breakdown,
+        was_already_collected=False,
+        total_points=total,
+        next_revisit_at=cooldown_end,
+    )
+    return JSONResponse(content=resp, status_code=200)
 
 
 # ---------------------------------------------------------------------------
@@ -357,12 +404,9 @@ async def list_my_visits(
             }
         )
 
-    # History - no poi_id filter: return list of visits
+    # History - no poi_id filter: return list of non-deleted visits
     visits = await service.list_visits_for_user(session, current_user.id)
     # Shape: list of visits; keep compatibility with object wrapper
-    # Tests for history may expect raw list or object with visits.
-    # We return list for simplicity.
-    # Could also return {"visits": list} when Accept header? For now list.
     payload = [
         {
             "id": v.id,
@@ -374,5 +418,4 @@ async def list_my_visits(
         }
         for v in visits
     ]
-    # Return JSON array; FastAPI will JSON encode
     return JSONResponse(content=payload)

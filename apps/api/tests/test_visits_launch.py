@@ -261,16 +261,17 @@ async def test_launch_visit_lifecycle_at_volume(
         assert r.status_code == 400, r.text
         assert r.json()["code"] == "TOO_FAR"
 
-        # Retry same user plus poi returns was_already_collected.
-        retry_payload = _visit_payload(soutok_id, soutok_lon, soutok_lat)
+        # Retry the same client_uuid returns was_already_collected.
+        retry_payload = dict(payload)
         r = await client.post("/api/v1/visits", json=retry_payload, headers=headers)
         assert r.status_code == 200, r.text
         retry_json: dict[str, Any] = r.json()
         assert retry_json["was_already_collected"] is True
         assert retry_json["id"] == first_visit["id"]
 
-        # Far retry on already-collected POI stays idempotent, not TOO_FAR.
+        # Far retry with the same client_uuid stays idempotent, not TOO_FAR.
         far_retry = _visit_payload(soutok_id, soutok_lon + 0.05, soutok_lat + 0.05)
+        far_retry["client_uuid"] = payload["client_uuid"]
         r = await client.post("/api/v1/visits", json=far_retry, headers=headers)
         assert r.status_code == 200, r.text
         assert r.json()["was_already_collected"] is True
