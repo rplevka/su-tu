@@ -117,6 +117,8 @@ def _tiny_pbf(path: Path, *, compressed: bool = False) -> None:
         "Lake",
         "outer",
         "inner",
+        "width",
+        "12",
     ]
     stringtable = b"".join(_field_bytes(1, value.encode()) for value in strings)
 
@@ -127,8 +129,8 @@ def _tiny_pbf(path: Path, *, compressed: bool = False) -> None:
     )
     upstream = _way(
         10,
-        keys=[1, 3],
-        vals=[2, 4],
+        keys=[1, 3, 18],
+        vals=[2, 4, 19],
         refs=[1, 2],
     )
     tributary = _way(
@@ -205,6 +207,10 @@ def test_read_pbf_waterways_and_infrastructure(tmp_path: Path) -> None:
     assert [(way.way_id, way.name, way.node_refs) for way in ways] == [
         (10, "Vltava", (1, 2)),
         (11, "Berounka", (3, 2)),
+    ]
+    assert [(way.waterway, way.width_m) for way in ways] == [
+        ("river", 12.0),
+        ("stream", 3.0),
     ]
     assert infra_nodes == {9, 10}
 

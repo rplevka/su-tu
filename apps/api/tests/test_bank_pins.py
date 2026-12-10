@@ -6,12 +6,14 @@ import pytest
 
 from etl.bank_pins import (
     containing_polygons,
+    find_synthetic_bank_vertex,
     find_wedge_vertex,
     neighbor_nodes,
     point_in_polygon,
+    upstream_branches,
     upstream_vectors,
 )
-from etl.pbf_confluences import ConfluenceCandidate, WayRecord
+from etl.pbf_confluences import ConfluenceCandidate, WayRecord, parse_width_m, waterway_width_m
 
 
 def test_wedge_picks_nearest_boundary_vertex_between_upstream_branches() -> None:
@@ -232,3 +234,99 @@ def test_wedge_skips_waterway_centerline_vertices() -> None:
     assert result is not None
     assert result[0] == 0.001
     assert result[1] == 0.001
+
+
+def test_synthetic_bank_intersects_equal_width_banks() -> None:
+    result = find_synthetic_bank_vertex(
+        crossing=(0.0, 0.0),
+        upstream_a=(0.0, 1.0),
+        upstream_b=(1.0, 0.0),
+        width_a_m=10.0,
+        width_b_m=10.0,
+    )
+
+    assert result is not None
+    lon, lat, distance = result
+    assert lon == pytest.approx(10.0 / 111_320.0, rel=1e-3)
+    assert lat == pytest.approx(10.0 / 110_540.0, rel=1e-3)
+    assert distance == pytest.approx(14.142, rel=1e-3)
+
+
+def test_synthetic_bank_uses_wider_river_offset() -> None:
+    result = find_synthetic_bank_vertex(
+        crossing=(0.0, 0.0),
+        upstream_a=(0.0, 1.0),
+        upstream_b=(1.0, 0.0),
+        width_a_m=20.0,
+        width_b_m=6.0,
+    )
+
+    assert result is not None
+    lon, lat, distance = result
+    assert lon == pytest.approx(20.0 / 111_320.0, rel=1e-3)
+    assert lat == pytest.approx(6.0 / 110_540.0, rel=1e-3)
+    assert distance == pytest.approx(20.88, rel=1e-2)
+
+
+def test_synthetic_bank_rejects_parallel_branches() -> None:
+    assert (
+        find_synthetic_bank_vertex(
+            crossing=(0.0, 0.0),
+            upstream_a=(0.0, 1.0),
+            upstream_b=(0.0, 1.0),
+            width_a_m=10.0,
+            width_b_m=10.0,
+        )
+        is None
+    )
+
+
+def test_synthetic_bank_respects_max_distance() -> None:
+    assert (
+        find_synthetic_bank_vertex(
+            crossing=(0.0, 0.0),
+            upstream_a=(0.0, 1.0),
+            upstream_b=(1.0, 0.0),
+            width_a_m=300.0,
+            width_b_m=300.0,
+        )
+        is None
+    )
+
+
+def test_width_tags_and_waterway_defaults() -> None:
+    assert parse_width_m("12.5 m") == 12.5
+    assert parse_width_m("7,5") == 7.5
+    assert parse_width_m(None) is None
+    assert waterway_width_m("river", None) == 10.0
+    assert waterway_width_m("stream", None) == 3.0
+    assert waterway_width_m("river", "6") == 6.0
+
+
+def test_upstream_branches_carry_waterway_width() -> None:
+    ways = {
+        1: WayRecord(1, "A", (10, 20), waterway="river", width_m=12.0),
+        2: WayRecord(2, "B", (30, 20), waterway="stream", width_m=3.0),
+    }
+    candidate = ConfluenceCandidate(
+        node_id=20,
+        lon=0.0,
+        lat=0.0,
+        names=("A", "B"),
+        way_ids=(1, 2),
+    )
+    coords = {
+        10: (0.0, 0.001),
+        20: (0.0, 0.0),
+        30: (0.001, 0.0),
+    }
+
+    branches = upstream_branches(candidate, ways, coords)
+
+    assert branches is not None
+    assert branches[0].name == "A"
+    assert branches[0].waterway == "river"
+    assert branches[0].width_m == 12.0
+    assert branches[1].name == "B"
+    assert branches[1].waterway == "stream"
+    assert branches[1].width_m == 3.0
