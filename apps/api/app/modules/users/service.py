@@ -1,5 +1,7 @@
 """Users service - stats computation on read per §14, §4, §13.1."""
 
+from typing import Any
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,7 +9,7 @@ from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
 
-async def get_user_stats(session: AsyncSession, user_id: int) -> dict:
+async def get_user_stats(session: AsyncSession, user_id: int) -> dict[str, Any]:
     """Compute stats for user - by_category, total, completion% per §13.1 + §4.
 
     Stats are computed on read for v1 (no materialized view). Returns dict with:
@@ -40,7 +42,7 @@ async def get_user_stats(session: AsyncSession, user_id: int) -> dict:
         )
         t_res = await session.execute(t_stmt)
         for row in t_res.all():
-            cid, cnt = row  # type: ignore[misc]
+            cid, cnt = row
             totals_by_cat[int(cid)] = int(cnt)
             total_pois += int(cnt)
 
@@ -59,7 +61,7 @@ async def get_user_stats(session: AsyncSession, user_id: int) -> dict:
     )
     v_res = await session.execute(v_stmt)
     for row in v_res.all():
-        cid, cnt = row  # type: ignore[misc]
+        cid, cnt = row
         collected_by_cat[int(cid)] = int(cnt)
         total_collected += int(cnt)
 

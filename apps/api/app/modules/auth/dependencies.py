@@ -1,6 +1,7 @@
 """Auth dependencies - get_current_user via Bearer access token (§12)."""
 
 from fastapi import Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,7 +54,7 @@ class _Unauthorized(Exception):
         super().__init__(detail)
 
 
-async def unauthorized_handler(request: Request, exc: _Unauthorized):
+async def unauthorized_handler(request: Request, exc: _Unauthorized) -> JSONResponse:
     return problem_response(
         status=401,
         title="Unauthorized",

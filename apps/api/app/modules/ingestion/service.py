@@ -1,6 +1,7 @@
 """Admin service - staging review, publish, POI edit, category config (§6.4, §13.1, §14)."""
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from geoalchemy2.shape import to_shape
@@ -249,15 +250,13 @@ async def get_ingest_status(
     }
 
 
-def resolve_ingest_fixture(fixture: str | None):
+def resolve_ingest_fixture(fixture: str | None) -> Path:
     """Resolve fixture path for POST /admin/ingest/run (§6.4).
 
     Default is etl/fixtures/sample.json. Accepts absolute paths or paths
     relative to the API root (apps/api). Raises ValueError when missing
     or not a JSON file so the router can return 422.
     """
-    from pathlib import Path
-
     from etl.ingest import default_fixture_path
 
     if fixture is None or not str(fixture).strip():

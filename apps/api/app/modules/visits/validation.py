@@ -68,7 +68,7 @@ def resolve_max_speed_mps(cfg: dict[str, Any]) -> float | None:
     if raw is None:
         return None
     try:
-        val = float(raw)  # type: ignore[arg-type]
+        val = float(raw)
     except (TypeError, ValueError):
         return None
     if val < 0:
@@ -243,7 +243,7 @@ def get_strategy(category: Any) -> ValidationStrategy:
     if strat_key is None:
         vc = cfg.get("validation_config")
         if isinstance(vc, dict):
-            strat_key = vc.get("strategy")  # type: ignore[assignment]
+            strat_key = vc.get("strategy")
     if strat_key is None:
         # No explicit strategy - default proximity per §8.3 / §11
         return proximity_strategy
