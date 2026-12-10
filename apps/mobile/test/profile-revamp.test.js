@@ -66,6 +66,7 @@ describe("profile header revamp", () => {
     assert.ok(app.includes('{profile ? ('), "danger zone requires a profile");
     assert.ok(app.includes("{stats ? ("), "count is guarded by stats");
     assert.ok(app.includes("disabled={editBusy || !editName.trim()}"), "empty name cannot save");
+    assert.ok(app.includes("edit-cancel"), "edit mode has a cancel exit");
   });
 
   it("cannot dismiss the delete modal while the request runs", () => {

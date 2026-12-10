@@ -904,6 +904,18 @@ export default function App() {
                               {editBusy ? t("auth.saving") : t("profile.saveName")}
                             </Text>
                           </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.profileEditCancel}
+                            testID="edit-cancel"
+                            onPress={() => {
+                              setEditNameMode(false);
+                              setEditError(null);
+                              setEditSuccess(null);
+                            }}
+                            disabled={editBusy}
+                          >
+                            <Text style={styles.profileEditCancelText}>{t("profile.cancel")}</Text>
+                          </TouchableOpacity>
                         </View>
                       ) : (
                         <View style={styles.profileNameRow}>
@@ -1807,6 +1819,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#1e40af",
   },
   profileSaveChipText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+  profileEditCancel: { marginLeft: 8, paddingVertical: 4 },
+  profileEditCancelText: { color: "#64748b", fontSize: 12, fontWeight: "600" },
   dangerZone: {
     marginTop: 24,
     paddingTop: 12,
