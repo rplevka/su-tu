@@ -42,4 +42,17 @@ describe("profile header revamp", () => {
       assert.ok(en.includes(`"${key}"`), `en missing ${key}`);
     }
   });
+
+  it("makes delete a quiet danger action with a modal", () => {
+    assert.ok(app.includes("profile-danger-zone"), "danger zone testID");
+    assert.ok(app.includes("delete-confirm-modal"), "modal testID");
+    assert.ok(app.includes("styles.dangerLink"), "quiet red link style");
+  });
+
+  it("ships delete modal copy in both locales", () => {
+    for (const key of ["profile.deleteModalTitle", "profile.deleteModalBody"]) {
+      assert.ok(cs.includes(`"${key}"`), `cs missing ${key}`);
+      assert.ok(en.includes(`"${key}"`), `en missing ${key}`);
+    }
+  });
 });

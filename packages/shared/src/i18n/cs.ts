@@ -163,6 +163,8 @@ export const cs: Record<keyof typeof en, string> = {
   "profile.cancel": "Zrusit",
   "profile.dangerZone": "Nebezpecna zona",
   "profile.deleteAccount": "Smazat ucet",
+  "profile.deleteModalTitle": "Smazat ucet?",
+  "profile.deleteModalBody": "Smazeme ucet i celou historii navstev. Tuto akci nelze vratit.",
   "profile.deleteAccountGdpr": "Smazat ucet (GDPR)",
   "profile.deleteConfirmText": "Smazat ucet trvale? Tuto akci nelze vratit.",
   "profile.confirmDelete": "Potvrdit smazani",

@@ -5,14 +5,15 @@
  * Search plus collected-state filters are in-memory only on top of the
  * paged full load - no extra network request per keystroke.
  * Profile management alongside stats plus history: GET /me via fetchMe
- * (fetchProfile alias) showing display name plus email, PATCH /me with
- * display_name via patchMe (updateProfile alias) with edit-displayname plus
- * edit-save plus profile-save and edit-error, GET /me/export via fetchExport
- * (exportProfile alias) with export-btn plus profile-export surfacing
- * export-data plus export-result and export-error, DELETE /me via deleteMe
- * (deleteProfile alias) with delete-account plus profile-delete guarded by
- * confirmDelete plus delete-confirm plus delete-cancel and delete-error,
- * each with its own inline error display, local logout clears cached profile.
+ * (fetchProfile alias) showing avatar plus display name plus collected count
+ * plus email, PATCH /me with display_name via patchMe (updateProfile alias)
+ * behind profile-name-edit plus profile-inline-name plus edit-save and
+ * edit-error, GET /me/export via fetchExport (exportProfile alias) with
+ * export-btn plus profile-export surfacing export-data plus export-result
+ * and export-error, DELETE /me via deleteMe (deleteProfile alias) with
+ * delete-account plus profile-delete guarded by delete-confirm-modal plus
+ * delete-confirm plus delete-cancel and delete-error, local logout clears
+ * cached profile.
  * History undo: DELETE /visits/{id} via deleteVisit with per-row Undo plus
  * confirm-undo plus undo-error inline display, reloads visits plus stats on
  * success, keeps the row on 403 plus 404 plus 410 without clearing the list.
@@ -394,7 +395,7 @@ export default function App() {
   }, [registerEmail, registerPassword, registerDisplayName]);
 
   const handleSaveDisplayName = useCallback(async () => {
-    // PATCH /me with display_name - inline edit-error stays on the form.
+    // PATCH /me with display_name - inline edit-error stays under the name row.
     const next = editName.trim();
     if (!next || editBusy) return;
     setEditBusy(true);
@@ -1090,46 +1091,6 @@ export default function App() {
                       {exportJson}
                     </Text>
                   ) : null}
-                  {!confirmDelete ? (
-                    <TouchableOpacity
-                      style={styles.loginButton}
-                      testID="delete-account"
-                      accessibilityLabel="profile-delete"
-                      onPress={handleDeleteAccount}
-                      disabled={deleteBusy}
-                    >
-                      <Text style={styles.loginButtonText}>{t("profile.deleteAccount")}</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View testID="delete-confirm-step">
-                      <Text style={styles.statsText} testID="delete-confirm-text">
-                        {t("profile.deleteConfirmText")}
-                      </Text>
-                      <TouchableOpacity
-                        style={styles.loginButton}
-                        testID="delete-confirm"
-                        accessibilityLabel="confirm-delete"
-                        onPress={handleDeleteAccount}
-                        disabled={deleteBusy}
-                      >
-                        <Text style={styles.loginButtonText}>
-                          {deleteBusy ? t("profile.deleting") : t("profile.confirmDelete")}
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.loginButton}
-                        testID="delete-cancel"
-                        onPress={handleCancelDelete}
-                      >
-                        <Text style={styles.loginButtonText}>{t("profile.cancel")}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                  {deleteError ? (
-                    <Text style={styles.errorText} testID="delete-error">
-                      {deleteError}
-                    </Text>
-                  ) : null}
                 </View>
                 <View style={styles.statsBox} testID="stats-card">
                   <Text style={styles.statsText} testID="stats-total">
@@ -1253,6 +1214,57 @@ export default function App() {
                 </>
               )}
             </View>
+            <View style={styles.dangerZone} testID="profile-danger-zone">
+              <TouchableOpacity
+                style={styles.dangerLink}
+                testID="delete-account"
+                accessibilityLabel="profile-delete"
+                accessibilityRole="button"
+                onPress={() => setConfirmDelete(true)}
+              >
+                <Text style={styles.dangerLinkText}>{t("profile.deleteAccount")}</Text>
+              </TouchableOpacity>
+            </View>
+            <Modal
+              visible={confirmDelete}
+              transparent
+              animationType="fade"
+              onRequestClose={handleCancelDelete}
+              testID="delete-confirm-modal"
+            >
+              <View style={styles.modalBackdrop}>
+                <View style={styles.modalCard}>
+                  <Text style={styles.modalTitle}>{t("profile.deleteModalTitle")}</Text>
+                  <Text style={styles.modalBody}>{t("profile.deleteModalBody")}</Text>
+                  {deleteError ? (
+                    <Text style={styles.errorText} testID="delete-error">
+                      {deleteError}
+                    </Text>
+                  ) : null}
+                  <View style={styles.modalActions}>
+                    <TouchableOpacity
+                      style={styles.modalCancel}
+                      testID="delete-cancel"
+                      onPress={handleCancelDelete}
+                      disabled={deleteBusy}
+                    >
+                      <Text style={styles.modalCancelText}>{t("profile.cancel")}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.dangerConfirm}
+                      testID="delete-confirm"
+                      accessibilityLabel="confirm-delete"
+                      onPress={handleDeleteAccount}
+                      disabled={deleteBusy}
+                    >
+                      <Text style={styles.dangerConfirmText}>
+                        {deleteBusy ? t("profile.deleting") : t("profile.deleteAccount")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
           </ScrollView>
         )}
       </View>
@@ -1781,6 +1793,44 @@ const styles = StyleSheet.create({
     backgroundColor: "#1e40af",
   },
   profileSaveChipText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+  dangerZone: {
+    marginTop: 24,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#e2e8f0",
+    alignItems: "flex-start",
+  },
+  dangerLink: { paddingVertical: 4 },
+  dangerLinkText: { color: "#b91c1c", fontSize: 13, fontWeight: "600" },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: { backgroundColor: "#fff", borderRadius: 14, padding: 20 },
+  modalTitle: { fontSize: 18, fontWeight: "700", color: "#0f172a" },
+  modalBody: { fontSize: 14, color: "#334155", marginTop: 8, lineHeight: 20 },
+  modalActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 8,
+    marginTop: 16,
+  },
+  modalCancel: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8,
+    backgroundColor: "#f1f5f9",
+  },
+  modalCancelText: { color: "#334155", fontWeight: "600" },
+  dangerConfirm: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8,
+    backgroundColor: "#b91c1c",
+  },
+  dangerConfirmText: { color: "#fff", fontWeight: "700" },
   avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#e2e8f0" },
   avatarFallback: {
     width: 64,

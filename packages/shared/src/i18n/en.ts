@@ -161,6 +161,8 @@ export const en = {
   "profile.cancel": "Cancel",
   "profile.dangerZone": "Danger zone",
   "profile.deleteAccount": "Delete account",
+  "profile.deleteModalTitle": "Delete account?",
+  "profile.deleteModalBody": "This deletes your account and all visit history. This cannot be undone.",
   "profile.deleteAccountGdpr": "Delete account (GDPR)",
   "profile.deleteConfirmText": "Delete account permanently? This cannot be undone.",
   "profile.confirmDelete": "Confirm delete",
