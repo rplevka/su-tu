@@ -4,10 +4,11 @@ Awards write one positive event per points kind. Undo writes one negative
 `reversal` event per positive event, so a visit's net points stay auditable.
 """
 
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -19,10 +20,260 @@ from app.modules.gamification.scoring import (
     score_revisit,
 )
 from app.modules.pois.models import Category, Poi
+from app.modules.visits.models import Visit
 
 DEFAULT_BASE_POINTS = 100
 DEFAULT_REVISIT_POINTS_PCT = 25
 DEFAULT_MAX_PAID_REVISITS_PER_YEAR = 4
+
+PERIODS = ("all", "year", "month")
+
+
+@dataclass(frozen=True)
+class LeaderboardRow:
+    """One leaderboard entry: ledger total plus visit coverage stats."""
+
+    user_id: int
+    display_name: str
+    points: int
+    rank: int | None
+    poi_count: int
+    first_finds: int
+
+
+def period_start(period: str, *, now: datetime | None = None) -> datetime | None:
+    """Return the first instant of the period in UTC, or None for all time."""
+    if period not in PERIODS:
+        raise ValueError("period must be one of all, year, month")
+    if period == "all":
+        return None
+    current = now or datetime.now(UTC)
+    if period == "year":
+        return datetime(current.year, 1, 1, tzinfo=UTC)
+    return datetime(current.year, current.month, 1, tzinfo=UTC)
+
+
+async def _resolve_category_id(
+    session: AsyncSession, category_slug: str | None
+) -> tuple[bool, int | None]:
+    """Resolve a slug to an id. Returns (found, id); unknown slugs are not found."""
+    if not category_slug:
+        return True, None
+    result = await session.execute(
+        select(Category.id).where(Category.slug == category_slug)
+    )
+    category_id = result.scalar_one_or_none()
+    return category_id is not None, category_id
+
+
+def _points_subquery(*, since: datetime | None, category_id: int | None) -> Any:
+    stmt = (
+        select(
+            PointEvent.user_id.label("user_id"),
+            func.sum(PointEvent.points).label("points"),
+        )
+        .group_by(PointEvent.user_id)
+        .having(func.sum(PointEvent.points) > 0)
+    )
+    if category_id is not None:
+        stmt = stmt.join(Poi, PointEvent.poi_id == Poi.id).where(
+            Poi.category_id == category_id
+        )
+    if since is not None:
+        stmt = stmt.where(PointEvent.created_at >= since)
+    return stmt.subquery()
+
+
+def _visit_stats_subquery(*, since: datetime | None, category_id: int | None) -> Any:
+    stmt = (
+        select(
+            Visit.user_id.label("user_id"),
+            func.count(func.distinct(Visit.poi_id)).label("poi_count"),
+            func.count().filter(Visit.poi_visit_rank == 1).label("first_finds"),
+        )
+        .where(Visit.deleted_at.is_(None))
+        .group_by(Visit.user_id)
+    )
+    if category_id is not None:
+        stmt = stmt.join(Poi, Visit.poi_id == Poi.id).where(
+            Poi.category_id == category_id
+        )
+    if since is not None:
+        stmt = stmt.where(Visit.visited_at >= since)
+    return stmt.subquery()
+
+
+async def get_leaderboard(
+    session: AsyncSession,
+    *,
+    period: str = "all",
+    category_slug: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[LeaderboardRow], int]:
+    """Rank users with positive points, ties broken by user id ascending."""
+    if limit < 1 or limit > 100:
+        raise ValueError("limit must be between 1 and 100")
+    if offset < 0:
+        raise ValueError("offset must be >= 0")
+    since = period_start(period)
+    found, category_id = await _resolve_category_id(session, category_slug)
+    if not found:
+        return [], 0
+
+    points = _points_subquery(since=since, category_id=category_id)
+    ranked = (
+        select(
+            points.c.user_id,
+            points.c.points,
+            func.row_number()
+            .over(
+                order_by=(points.c.points.desc(), points.c.user_id.asc())
+            )
+            .label("rank"),
+        )
+        .subquery()
+    )
+    visits = _visit_stats_subquery(since=since, category_id=category_id)
+
+    total_result = await session.execute(select(func.count()).select_from(ranked))
+    total = int(total_result.scalar_one())
+
+    stmt = (
+        select(
+            ranked.c.user_id,
+            ranked.c.rank,
+            ranked.c.points,
+            User.display_name,
+            func.coalesce(visits.c.poi_count, 0).label("poi_count"),
+            func.coalesce(visits.c.first_finds, 0).label("first_finds"),
+        )
+        .join(User, User.id == ranked.c.user_id)
+        .outerjoin(visits, visits.c.user_id == ranked.c.user_id)
+        .order_by(ranked.c.rank)
+        .offset(offset)
+        .limit(limit)
+    )
+    result = await session.execute(stmt)
+    rows = [
+        LeaderboardRow(
+            user_id=int(row.user_id),
+            display_name=row.display_name,
+            points=int(row.points),
+            rank=int(row.rank),
+            poi_count=int(row.poi_count),
+            first_finds=int(row.first_finds),
+        )
+        for row in result.all()
+    ]
+    return rows, total
+
+
+async def get_user_leaderboard_row(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    period: str = "all",
+    category_slug: str | None = None,
+) -> LeaderboardRow:
+    """Return one user's points and rank. No points yields rank None."""
+    since = period_start(period)
+    found, category_id = await _resolve_category_id(session, category_slug)
+    user_result = await session.execute(
+        select(User.display_name).where(User.id == user_id)
+    )
+    display_name = user_result.scalar_one()
+
+    if not found:
+        return LeaderboardRow(user_id, display_name, 0, None, 0, 0)
+
+    points_stmt = select(func.coalesce(func.sum(PointEvent.points), 0)).where(
+        PointEvent.user_id == user_id
+    )
+    if category_id is not None:
+        points_stmt = points_stmt.join(Poi, PointEvent.poi_id == Poi.id).where(
+            Poi.category_id == category_id
+        )
+    if since is not None:
+        points_stmt = points_stmt.where(PointEvent.created_at >= since)
+    points_result = await session.execute(points_stmt)
+    points = int(points_result.scalar_one())
+
+    rank: int | None = None
+    if points > 0:
+        all_points = _points_subquery(since=since, category_id=category_id)
+        rank_result = await session.execute(
+            select(func.count())
+            .select_from(all_points)
+            .where(
+                or_(
+                    all_points.c.points > points,
+                    and_(
+                        all_points.c.points == points,
+                        all_points.c.user_id < user_id,
+                    ),
+                )
+            )
+        )
+        rank = int(rank_result.scalar_one()) + 1
+
+    visit_stmt = (
+        select(
+            func.count(func.distinct(Visit.poi_id)),
+            func.count().filter(Visit.poi_visit_rank == 1),
+        )
+        .select_from(Visit)
+        .where(Visit.user_id == user_id, Visit.deleted_at.is_(None))
+    )
+    if category_id is not None:
+        visit_stmt = visit_stmt.join(Poi, Visit.poi_id == Poi.id).where(
+            Poi.category_id == category_id
+        )
+    if since is not None:
+        visit_stmt = visit_stmt.where(Visit.visited_at >= since)
+    visit_result = await session.execute(visit_stmt)
+    poi_count, first_finds = visit_result.one()
+
+    return LeaderboardRow(
+        user_id=user_id,
+        display_name=display_name,
+        points=points,
+        rank=rank,
+        poi_count=int(poi_count or 0),
+        first_finds=int(first_finds or 0),
+    )
+
+
+async def list_point_events(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[tuple[PointEvent, str | None]], int]:
+    """List one user's ledger rows newest first, with the POI name when present."""
+    if limit < 1 or limit > 100:
+        raise ValueError("limit must be between 1 and 100")
+    if offset < 0:
+        raise ValueError("offset must be >= 0")
+
+    total_result = await session.execute(
+        select(func.count())
+        .select_from(PointEvent)
+        .where(PointEvent.user_id == user_id)
+    )
+    total = int(total_result.scalar_one())
+
+    stmt = (
+        select(PointEvent, Poi.name)
+        .outerjoin(Poi, PointEvent.poi_id == Poi.id)
+        .where(PointEvent.user_id == user_id)
+        .order_by(PointEvent.created_at.desc(), PointEvent.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    result = await session.execute(stmt)
+    return [(event, poi_name) for event, poi_name in result.all()], total
 
 
 def config_int(config: dict[str, Any] | None, key: str, default: int) -> int:

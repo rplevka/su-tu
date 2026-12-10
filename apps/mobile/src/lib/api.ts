@@ -44,6 +44,7 @@ export type PoiProperties = {
   metadata: Record<string, unknown>;
   accuracy_m?: number | null;
   distance_m?: number | null;
+  points_value?: number | null;
 };
 
 export type PoiFeature = {

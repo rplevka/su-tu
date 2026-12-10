@@ -3,7 +3,7 @@
 import asyncio
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from geoalchemy2.elements import WKTElement
@@ -56,9 +56,17 @@ async def _register_and_login(client, prefix="gam"):
 _CREATED_POI_IDS: list[int] = []
 
 
-async def _make_poi(db_session, suffix: str, *, lon=14.4, lat=50.0, status="published") -> int:
+async def _make_poi(
+    db_session,
+    suffix: str,
+    *,
+    lon=14.4,
+    lat=50.0,
+    status="published",
+    category_id: int = 1,
+) -> int:
     poi = Poi(
-        category_id=1,
+        category_id=category_id,
         slug=f"test-gamification-{suffix}",
         name=f"Test gamification POI {suffix}",
         geom=WKTElement(f"POINT({lon} {lat})", srid=4326),
@@ -553,3 +561,312 @@ async def test_revisit_does_not_consume_top_ten_slot(client, db_session):
         assert second.json()["visit_rank"] == 2
     finally:
         await _restore_category_config(db_session, 1, original)
+
+
+# ---------------------------------------------------------------------------
+# Leaderboard, points history, and POI point values
+# ---------------------------------------------------------------------------
+async def _insert_point_event(
+    db_session,
+    user_id: int,
+    points: int,
+    *,
+    created_at: datetime | None = None,
+    kind: str = "visit",
+    poi_id: int | None = None,
+) -> int:
+    result = await db_session.execute(
+        text(
+            "insert into point_events (user_id, poi_id, kind, points, metadata, created_at) "
+            "values (:u, :poi, :k, :p, '{}'::jsonb, coalesce(:c, now())) returning id"
+        ),
+        {"u": user_id, "poi": poi_id, "k": kind, "p": points, "c": created_at},
+    )
+    event_id = int(result.scalar_one())
+    await db_session.commit()
+    return event_id
+
+
+async def test_leaderboard_orders_by_points(client, db_session):
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    access_a, email_a = await _register_and_login(client, prefix="board_a")
+    access_b, email_b = await _register_and_login(client, prefix="board_b")
+    user_a = await _user_id(db_session, email_a)
+    user_b = await _user_id(db_session, email_b)
+    first = await client.post(
+        "/api/v1/visits", headers=_auth(access_a), json=_visit_payload(poi_id)
+    )
+    assert first.status_code == 200, first.text
+    second = await client.post(
+        "/api/v1/visits", headers=_auth(access_b), json=_visit_payload(poi_id)
+    )
+    assert second.status_code == 200, second.text
+
+    # The shared test DB keeps points from earlier runs, so push these two to
+    # the top with adjustment rows. Cleanup keeps later runs deterministic.
+    top_a = await _insert_point_event(db_session, user_a, 1_000_000, kind="adjustment")
+    top_b = await _insert_point_event(db_session, user_b, 900_000, kind="adjustment")
+    try:
+        r = await client.get("/api/v1/leaderboard", params={"limit": 100})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        items = body["items"]
+        assert len(items) >= 2
+        assert body["total"] >= 2
+        assert [row["rank"] for row in items] == list(range(1, len(items) + 1))
+        for higher, lower in zip(items, items[1:], strict=False):
+            assert higher["points"] >= lower["points"]
+        assert "first_finds" in items[0]
+        assert "poi_count" in items[0]
+
+        assert items[0]["user_id"] == user_a
+        assert items[1]["user_id"] == user_b
+        assert items[0]["rank"] == 1
+        assert items[0]["points"] > items[1]["points"]
+        assert items[0]["first_finds"] >= 1
+        assert items[0]["poi_count"] >= 1
+    finally:
+        for event_id in (top_a, top_b):
+            await db_session.execute(
+                text("delete from point_events where id=:i"), {"i": event_id}
+            )
+        await db_session.commit()
+
+
+async def test_leaderboard_ties_break_by_user_id(client, db_session):
+    access_a, email_a = await _register_and_login(client, prefix="tie_a")
+    access_b, email_b = await _register_and_login(client, prefix="tie_b")
+    user_a = await _user_id(db_session, email_a)
+    user_b = await _user_id(db_session, email_b)
+    low, high = sorted((user_a, user_b))
+    tie_a = await _insert_point_event(db_session, low, 950_000, kind="adjustment")
+    tie_b = await _insert_point_event(db_session, high, 950_000, kind="adjustment")
+    try:
+        r = await client.get("/api/v1/leaderboard", params={"limit": 100})
+        assert r.status_code == 200, r.text
+        items = r.json()["items"]
+        positions = {row["user_id"]: i for i, row in enumerate(items)}
+        assert positions[low] < positions[high]
+        assert items[positions[low]]["points"] == items[positions[high]]["points"]
+    finally:
+        for event_id in (tie_a, tie_b):
+            await db_session.execute(
+                text("delete from point_events where id=:i"), {"i": event_id}
+            )
+        await db_session.commit()
+
+
+async def test_leaderboard_category_filter(client, db_session):
+    category_rows = (
+        await db_session.execute(
+            text("select id, slug from categories order by id limit 2")
+        )
+    ).all()
+    if len(category_rows) < 2:
+        pytest.skip("need two categories")
+    cat_a_id, cat_a_slug = category_rows[0]
+    cat_b_id, cat_b_slug = category_rows[1]
+
+    access, email = await _register_and_login(client, prefix="board_category")
+    user_id = await _user_id(db_session, email)
+    poi_a = await _make_poi(db_session, uuid.uuid4().hex, category_id=cat_a_id)
+    poi_b = await _make_poi(db_session, uuid.uuid4().hex, category_id=cat_b_id)
+    visit_a = await client.post(
+        "/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_a)
+    )
+    assert visit_a.status_code == 200, visit_a.text
+    visit_b = await client.post(
+        "/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_b)
+    )
+    assert visit_b.status_code == 200, visit_b.text
+
+    top_up = await _insert_point_event(
+        db_session, user_id, 1_000_000, kind="adjustment", poi_id=poi_a
+    )
+    try:
+        r = await client.get(
+            "/api/v1/leaderboard",
+            params={"category": cat_a_slug, "limit": 100},
+        )
+        assert r.status_code == 200, r.text
+        items = r.json()["items"]
+        assert items[0]["user_id"] == user_id
+        assert items[0]["points"] >= 1_000_000
+        assert items[0]["poi_count"] >= 1
+        assert items[0]["first_finds"] >= 1
+
+        only_b = await client.get(
+            "/api/v1/leaderboard",
+            params={"category": cat_b_slug, "limit": 100},
+        )
+        assert only_b.status_code == 200, only_b.text
+        row_b = next(
+            row for row in only_b.json()["items"] if row["user_id"] == user_id
+        )
+        assert row_b["points"] == visit_b.json()["points_awarded"]
+        assert row_b["poi_count"] == 1
+
+        me = await client.get(
+            "/api/v1/leaderboard/me",
+            headers=_auth(access),
+            params={"category": cat_b_slug},
+        )
+        assert me.status_code == 200, me.text
+        assert me.json()["points"] == visit_b.json()["points_awarded"]
+
+        unknown = await client.get(
+            "/api/v1/leaderboard", params={"category": "no-such-category"}
+        )
+        assert unknown.status_code == 200, unknown.text
+        assert unknown.json()["items"] == []
+        assert unknown.json()["total"] == 0
+    finally:
+        await db_session.execute(
+            text("delete from point_events where id=:i"), {"i": top_up}
+        )
+        await db_session.commit()
+
+
+async def test_leaderboard_me_returns_current_user(client, db_session):
+    access, email = await _register_and_login(client, prefix="me_board")
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    visit = await client.post(
+        "/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_id)
+    )
+    assert visit.status_code == 200, visit.text
+
+    r = await client.get("/api/v1/leaderboard/me", headers=_auth(access))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["points"] == visit.json()["points_awarded"]
+    assert isinstance(body["rank"], int)
+    assert body["rank"] >= 1
+    assert body["user_id"] == await _user_id(db_session, email)
+    assert body["poi_count"] == 1
+    assert body["first_finds"] == 1
+
+
+async def test_leaderboard_me_without_points_has_zero_and_no_rank(client, db_session):
+    access, _ = await _register_and_login(client, prefix="me_board_zero")
+    r = await client.get("/api/v1/leaderboard/me", headers=_auth(access))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["points"] == 0
+    assert body["rank"] is None
+    assert body["poi_count"] == 0
+    assert body["first_finds"] == 0
+
+
+async def test_leaderboard_me_requires_auth(client):
+    r = await client.get("/api/v1/leaderboard/me")
+    assert r.status_code == 401
+
+
+async def test_leaderboard_period_filter_uses_event_time(client, db_session):
+    access_old, email_old = await _register_and_login(client, prefix="period_old")
+    access_new, email_new = await _register_and_login(client, prefix="period_new")
+    old_id = await _user_id(db_session, email_old)
+    new_id = await _user_id(db_session, email_new)
+    old_event = await _insert_point_event(
+        db_session,
+        old_id,
+        1_000_000,
+        created_at=datetime.now(UTC) - timedelta(days=400),
+        kind="adjustment",
+    )
+    new_event = await _insert_point_event(
+        db_session, new_id, 1_000_001, kind="adjustment"
+    )
+    try:
+        month = await client.get(
+            "/api/v1/leaderboard", params={"period": "month", "limit": 100}
+        )
+        assert month.status_code == 200, month.text
+        month_ids = {row["user_id"] for row in month.json()["items"]}
+        assert new_id in month_ids
+        assert old_id not in month_ids
+
+        everything = await client.get(
+            "/api/v1/leaderboard", params={"period": "all", "limit": 100}
+        )
+        assert everything.status_code == 200, everything.text
+        all_ids = {row["user_id"] for row in everything.json()["items"]}
+        assert {new_id, old_id} <= all_ids
+    finally:
+        for event_id in (old_event, new_event):
+            await db_session.execute(
+                text("delete from point_events where id=:i"), {"i": event_id}
+            )
+        await db_session.commit()
+
+
+async def test_leaderboard_rejects_unknown_period(client):
+    r = await client.get("/api/v1/leaderboard", params={"period": "week"})
+    assert r.status_code == 422
+
+
+async def test_points_history_lists_events(client, db_session):
+    access, _ = await _register_and_login(client, prefix="points_history")
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    visit = await client.post(
+        "/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_id)
+    )
+    assert visit.status_code == 200, visit.text
+
+    r = await client.get("/api/v1/points/me", headers=_auth(access))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["total"] >= 1
+    assert body["items"][0]["kind"] in ("visit", "discovery_bonus")
+    assert body["items"][0]["points"] > 0
+    assert body["items"][0]["poi_id"] == poi_id
+    assert body["items"][0]["poi_name"].startswith("Test gamification POI")
+    assert body["items"][0]["visit_id"] == visit.json()["id"]
+
+
+async def test_points_history_includes_reversals(client, db_session):
+    access, _ = await _register_and_login(client, prefix="points_reversal")
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    visit = await client.post(
+        "/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_id)
+    )
+    assert visit.status_code == 200, visit.text
+    deleted = await client.delete(
+        f"/api/v1/visits/{visit.json()['id']}", headers=_auth(access)
+    )
+    assert deleted.status_code == 200, deleted.text
+
+    r = await client.get("/api/v1/points/me", headers=_auth(access))
+    assert r.status_code == 200, r.text
+    kinds = [row["kind"] for row in r.json()["items"]]
+    assert "reversal" in kinds
+    net = sum(row["points"] for row in r.json()["items"])
+    assert net == 0
+
+
+async def test_points_history_requires_auth(client):
+    r = await client.get("/api/v1/points/me")
+    assert r.status_code == 401
+
+
+async def test_poi_feature_has_points_value(client, db_session):
+    await _register_and_login(client, prefix="poi_points")
+    poi_id = await _make_poi(db_session, "points_value", lon=14.4, lat=50.0)
+    r = await client.get(f"/api/v1/pois/{poi_id}")
+    assert r.status_code == 200, r.text
+    properties = r.json()["properties"]
+    assert isinstance(properties["points_value"], int)
+    # Default base 100, elevation 200 m gives 1 + 200 / 1200.
+    assert properties["points_value"] == round(100 * (1 + 200 / 1200))
+
+
+async def test_poi_list_feature_has_points_value(client, db_session):
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    r = await client.get(
+        "/api/v1/pois", params={"bbox": "14.3,49.9,14.5,50.1", "limit": 100}
+    )
+    assert r.status_code == 200, r.text
+    match = [f for f in r.json()["features"] if f["properties"]["id"] == poi_id]
+    assert match
+    assert isinstance(match[0]["properties"]["points_value"], int)
+    assert match[0]["properties"]["points_value"] > 0

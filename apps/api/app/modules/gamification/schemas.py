@@ -1,4 +1,4 @@
-"""Gamification response schemas - points breakdown (§14 DDL, §5.3 config)."""
+"""Gamification response schemas - points breakdown, leaderboard (§14 DDL, §5.3 config)."""
 
 from datetime import datetime
 from typing import Any
@@ -24,6 +24,7 @@ class PointEventResponse(BaseModel):
     kind: str
     points: int
     poi_id: int | None = None
+    poi_name: str | None = None
     visit_id: int | None = None
     reverses_event_id: int | None = None
     created_at: datetime
@@ -33,3 +34,33 @@ class PointEventResponse(BaseModel):
     )
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PointEventListResponse(BaseModel):
+    """One page of a user's points history."""
+
+    items: list[PointEventResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class LeaderboardRowResponse(BaseModel):
+    """One ranked user, with visit coverage for the same period and category."""
+
+    user_id: int
+    display_name: str
+    points: int
+    rank: int | None
+    poi_count: int
+    first_finds: int
+
+
+class LeaderboardResponse(BaseModel):
+    """One page of the public leaderboard."""
+
+    items: list[LeaderboardRowResponse]
+    total: int
+    limit: int
+    offset: int
+    period: str
