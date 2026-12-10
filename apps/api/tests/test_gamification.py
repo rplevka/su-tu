@@ -1,6 +1,12 @@
-"""Gamification schema - migration 005 (§14 DDL, §5.3 config)."""
+"""Gamification schema and visit awards - migration 005 (§14 DDL, §5.3 config)."""
+
+import asyncio
+import json
+import uuid
+from datetime import UTC, datetime
 
 import pytest
+from geoalchemy2.elements import WKTElement
 from sqlalchemy import text
 
 from app.modules.gamification.scoring import (
@@ -10,6 +16,112 @@ from app.modules.gamification.scoring import (
     score_first_visit,
     score_revisit,
 )
+from app.modules.pois.models import Poi
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _visit_payload(poi_id: int) -> dict:
+    return {
+        "poi_id": poi_id,
+        "lat": 50.0,
+        "lon": 14.4,
+        "accuracy": 5,
+        "timestamp": _now_iso(),
+        "client_uuid": str(uuid.uuid4()),
+    }
+
+
+async def _register_and_login(client, prefix="gam"):
+    email = f"{prefix}_{uuid.uuid4().hex[:8]}@example.com"
+    r = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": "password123",
+            "display_name": "Gamification Tester",
+        },
+    )
+    assert r.status_code == 201, r.text
+    r = await client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "password123"},
+    )
+    assert r.status_code == 200, r.text
+    return (r.json().get("access_token") or r.json().get("access")), email
+
+
+_CREATED_POI_IDS: list[int] = []
+
+
+async def _make_poi(db_session, suffix: str, *, lon=14.4, lat=50.0, status="published") -> int:
+    poi = Poi(
+        category_id=1,
+        slug=f"test-gamification-{suffix}",
+        name=f"Test gamification POI {suffix}",
+        geom=WKTElement(f"POINT({lon} {lat})", srid=4326),
+        source="manual",
+        source_id=f"test:gamification:{suffix}",
+        confidence="high",
+        status=status,
+        metadata_={"elevation_m": 200, "strahler_order": 3},
+    )
+    db_session.add(poi)
+    await db_session.commit()
+    await db_session.refresh(poi)
+    _CREATED_POI_IDS.append(poi.id)
+    return poi.id
+
+
+@pytest.fixture(autouse=True)
+async def _cleanup_gamification_pois(db_session):
+    """Remove POIs made by these tests so seed-count assertions stay stable."""
+    _CREATED_POI_IDS.clear()
+    yield
+    ids = list(_CREATED_POI_IDS)
+    _CREATED_POI_IDS.clear()
+    for poi_id in ids:
+        await db_session.execute(
+            text("delete from visits where poi_id=:p"), {"p": poi_id}
+        )
+        await db_session.execute(text("delete from pois where id=:p"), {"p": poi_id})
+    if ids:
+        await db_session.commit()
+
+
+def _auth(access: str) -> dict:
+    return {"Authorization": f"Bearer {access}"}
+
+
+async def _user_id(db_session, email: str) -> int:
+    result = await db_session.execute(
+        text("select id from users where email=:email"), {"email": email}
+    )
+    return int(result.scalar_one())
+
+
+async def _patch_category_config(db_session, category_id: int, patch: dict) -> dict:
+    result = await db_session.execute(
+        text("select config from categories where id=:i"), {"i": category_id}
+    )
+    original = dict(result.scalar_one())
+    merged = {**original, **patch}
+    await db_session.execute(
+        text("update categories set config=CAST(:c AS jsonb) where id=:i"),
+        {"c": json.dumps(merged), "i": category_id},
+    )
+    await db_session.commit()
+    return original
+
+
+async def _restore_category_config(db_session, category_id: int, original: dict) -> None:
+    await db_session.execute(
+        text("update categories set config=CAST(:c AS jsonb) where id=:i"),
+        {"c": json.dumps(original), "i": category_id},
+    )
+    await db_session.commit()
 
 
 async def test_gamification_tables_and_visit_columns(db_session):
@@ -101,3 +213,233 @@ def test_capped_revisit_is_zero():
     result = score_revisit(100, 1400, None, 25, capped=True)
     assert result.total == 0
     assert result.revisit_capped is True
+
+
+# ---------------------------------------------------------------------------
+# Visit flow - first visit, ranks, cooldown, cap, undo
+# ---------------------------------------------------------------------------
+async def test_first_visit_awards_full_bonus(client, db_session):
+    access, _ = await _register_and_login(client)
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    r = await client.post(
+        "/api/v1/visits",
+        headers=_auth(access),
+        json={
+            "poi_id": poi_id,
+            "lat": 50.0,
+            "lon": 14.4,
+            "accuracy": 5,
+            "timestamp": _now_iso(),
+            "client_uuid": str(uuid.uuid4()),
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["visit_rank"] == 1
+    assert body["points_breakdown"]["discovery_bonus"] > 0
+    assert (
+        body["points_breakdown"]["base_awarded"]
+        + body["points_breakdown"]["discovery_bonus"]
+        + body["points_breakdown"]["revisit_awarded"]
+        == body["points_awarded"]
+    )
+    assert body["revisit_capped"] is False
+    assert body["total_points"] == body["points_awarded"]
+    assert body["next_revisit_at"] is not None
+
+
+async def test_second_visit_before_cooldown_returns_409(client, db_session):
+    access, _ = await _register_and_login(client)
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    headers = _auth(access)
+    first = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+    assert first.status_code == 200, first.text
+    second = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+    assert second.status_code == 409
+    assert second.json()["code"] == "REVISIT_COOLDOWN"
+    assert second.json()["next_revisit_at"] == first.json()["next_revisit_at"]
+
+
+async def test_second_visitor_gets_next_rank(client, db_session):
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    access_a, _ = await _register_and_login(client, prefix="rank_a")
+    access_b, _ = await _register_and_login(client, prefix="rank_b")
+    first = await client.post(
+        "/api/v1/visits", headers=_auth(access_a), json=_visit_payload(poi_id)
+    )
+    second = await client.post(
+        "/api/v1/visits", headers=_auth(access_b), json=_visit_payload(poi_id)
+    )
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert first.json()["visit_rank"] == 1
+    assert second.json()["visit_rank"] == 2
+    assert (
+        second.json()["points_breakdown"]["discovery_bonus"]
+        < first.json()["points_breakdown"]["discovery_bonus"]
+    )
+
+
+async def test_revisit_after_cooldown_awards_partial_points(client, db_session):
+    original = await _patch_category_config(db_session, 1, {"revisit_cooldown_days": 0})
+    try:
+        access, _ = await _register_and_login(client, prefix="revisit")
+        poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+        headers = _auth(access)
+        first = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+        assert first.status_code == 200, first.text
+        second = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+        assert second.status_code == 200, second.text
+        body = second.json()
+        assert body["visit_rank"] is None
+        assert body["points_breakdown"]["base_awarded"] == 0
+        assert body["points_breakdown"]["discovery_bonus"] == 0
+        assert body["points_breakdown"]["revisit_awarded"] > 0
+        assert body["points_awarded"] == body["points_breakdown"]["revisit_awarded"]
+    finally:
+        await _restore_category_config(db_session, 1, original)
+
+
+async def test_fifth_paid_revisit_is_capped(client, db_session):
+    original = await _patch_category_config(db_session, 1, {"revisit_cooldown_days": 0})
+    try:
+        access, _ = await _register_and_login(client, prefix="cap")
+        poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+        headers = _auth(access)
+        first = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+        assert first.status_code == 200, first.text
+        for _ in range(4):
+            paid = await client.post(
+                "/api/v1/visits", headers=headers, json=_visit_payload(poi_id)
+            )
+            assert paid.status_code == 200, paid.text
+            assert paid.json()["revisit_capped"] is False
+            assert paid.json()["points_awarded"] > 0
+        capped = await client.post(
+            "/api/v1/visits", headers=headers, json=_visit_payload(poi_id)
+        )
+        assert capped.status_code == 200, capped.text
+        assert capped.json()["revisit_capped"] is True
+        assert capped.json()["points_awarded"] == 0
+    finally:
+        await _restore_category_config(db_session, 1, original)
+
+
+async def test_client_uuid_retry_returns_same_points_without_duplicate_events(client, db_session):
+    access, _ = await _register_and_login(client, prefix="uuid")
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    headers = _auth(access)
+    payload = _visit_payload(poi_id)
+    first = await client.post("/api/v1/visits", headers=headers, json=payload)
+    assert first.status_code == 200, first.text
+    visit_id = first.json()["id"]
+    event_count = (
+        await db_session.execute(
+            text("select count(*) from point_events where visit_id=:v"), {"v": visit_id}
+        )
+    ).scalar_one()
+    assert event_count >= 1
+    retry = await client.post("/api/v1/visits", headers=headers, json=payload)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["id"] == visit_id
+    assert retry.json()["was_already_collected"] is True
+    assert retry.json()["points_awarded"] == first.json()["points_awarded"]
+    assert retry.json()["points_breakdown"] == first.json()["points_breakdown"]
+    retry_count = (
+        await db_session.execute(
+            text("select count(*) from point_events where visit_id=:v"), {"v": visit_id}
+        )
+    ).scalar_one()
+    assert retry_count == event_count
+
+
+async def test_undo_reverses_points_and_keeps_rank(client, db_session):
+    access, email = await _register_and_login(client, prefix="undo")
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    headers = _auth(access)
+    payload = _visit_payload(poi_id)
+    created = await client.post("/api/v1/visits", headers=headers, json=payload)
+    assert created.status_code == 200, created.text
+    visit_id = created.json()["id"]
+    deleted = await client.delete(f"/api/v1/visits/{visit_id}", headers=headers)
+    assert deleted.status_code == 200, deleted.text
+    total = (
+        await db_session.execute(
+            text(
+                "select coalesce(sum(points),0) from point_events "
+                "where user_id = (select id from users where email=:email)"
+            ),
+            {"email": email},
+        )
+    ).scalar_one()
+    assert total == 0
+    # The row is soft-deleted and the first-visit rank is kept.
+    row = (
+        await db_session.execute(
+            text("select deleted_at, poi_visit_rank from visits where id=:i"), {"i": visit_id}
+        )
+    ).one()
+    assert row[0] is not None
+    assert row[1] == 1
+    again = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+    assert again.status_code == 409
+    assert again.json()["code"] == "REVISIT_COOLDOWN"
+    # Replaying the undone visit by client_uuid reports it as undone.
+    replay = await client.post(
+        "/api/v1/visits",
+        headers=headers,
+        json={
+            "poi_id": poi_id,
+            "lat": 50.0,
+            "lon": 14.4,
+            "accuracy": 5,
+            "timestamp": _now_iso(),
+            "client_uuid": payload["client_uuid"],
+        },
+    )
+    assert replay.status_code == 410
+    assert replay.json()["code"] == "VISIT_UNDONE"
+
+
+async def test_hidden_and_pending_pois_reject_visit(client, db_session):
+    access, _ = await _register_and_login(client, prefix="status")
+    headers = _auth(access)
+    for status in ("hidden", "pending"):
+        poi_id = await _make_poi(db_session, uuid.uuid4().hex, status=status)
+        r = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+        assert r.status_code == 404, (status, r.text)
+        assert r.json()["code"] == "NOT_FOUND"
+
+
+async def test_concurrent_first_visits_get_distinct_ranks(client, db_session):
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    access_a, _ = await _register_and_login(client, prefix="conc_a")
+    access_b, _ = await _register_and_login(client, prefix="conc_b")
+    first, second = await asyncio.gather(
+        client.post("/api/v1/visits", headers=_auth(access_a), json=_visit_payload(poi_id)),
+        client.post("/api/v1/visits", headers=_auth(access_b), json=_visit_payload(poi_id)),
+    )
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    ranks = sorted([first.json()["visit_rank"], second.json()["visit_rank"]])
+    assert ranks == [1, 2]
+
+
+async def test_concurrent_same_user_visits_cannot_both_pass_cooldown(client, db_session):
+    access, email = await _register_and_login(client, prefix="conc_same")
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    headers = _auth(access)
+    first, second = await asyncio.gather(
+        client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id)),
+        client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id)),
+    )
+    statuses = sorted([first.status_code, second.status_code])
+    assert statuses == [200, 409]
+    user_id = await _user_id(db_session, email)
+    count = (
+        await db_session.execute(
+            text("select count(*) from visits where user_id=:u and poi_id=:p"),
+            {"u": user_id, "p": poi_id},
+        )
+    ).scalar_one()
+    assert count == 1
