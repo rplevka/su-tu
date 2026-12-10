@@ -828,7 +828,12 @@ export default function App() {
         )}
 
         {activeTab === "profile" && (
-          <View style={styles.profileWrap} testID="profile-screen">
+          <ScrollView
+            style={styles.profileWrap}
+            contentContainerStyle={styles.profileContent}
+            keyboardShouldPersistTaps="handled"
+            testID="profile-screen"
+          >
             <TouchableOpacity
               onPress={() => setActiveTab("map")}
               accessibilityRole="button"
@@ -1226,7 +1231,7 @@ export default function App() {
                 </>
               )}
             </View>
-          </View>
+          </ScrollView>
         )}
       </View>
 
@@ -1718,7 +1723,8 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1 },
   rowName: { fontSize: 15, fontWeight: "600" },
   rowMeta: { fontSize: 12, color: "#64748b", marginTop: 2 },
-  profileWrap: { flex: 1, padding: 16 },
+  profileWrap: { flex: 1 },
+  profileContent: { padding: 16, paddingBottom: 40 },
   profileTitle: { fontSize: 20, fontWeight: "700", marginBottom: 8 },
   profileBack: { color: "#1e40af", fontWeight: "600", marginBottom: 8 },
   avatarRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
