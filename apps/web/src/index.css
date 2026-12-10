@@ -704,3 +704,264 @@ html, body, #root {
   padding: 8px 0;
   border-top: 1px solid #e2e8f0;
 }
+
+/* Gamification pages §13.1, rulebook */
+.page-shell {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--su-tu-blue);
+}
+
+.page-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.page-nav {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.page-state {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.page-error {
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.page-footer {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid #e2e8f0;
+}
+
+.leaderboard-filters {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.leaderboard-filters select {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+  background: white;
+}
+
+.leaderboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.leaderboard-table th,
+.leaderboard-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.leaderboard-table th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+}
+
+.leaderboard-row--me {
+  background: #eff6ff;
+  font-weight: 700;
+}
+
+.leaderboard-me {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.leaderboard-me h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.leaderboard-me__row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.rules-section {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rules-section h2 {
+  margin: 0;
+  font-size: 17px;
+  color: #0f172a;
+}
+
+.rules-section p {
+  margin: 0;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.rules-section ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.rules-formula {
+  margin: 0;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.rules-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.rules-table th,
+.rules-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.rules-table th {
+  background: #f8fafc;
+  color: #334155;
+}
+
+/* Profile points card */
+.points-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.points-stat {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+}
+
+.points-stat__value {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--su-tu-blue);
+}
+
+.points-stat__label {
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* Bottom sheet gamification */
+.bottom-sheet__points {
+  font-size: 13px;
+  color: #334155;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.visit-points {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: #1e3a8a;
+}
+
+.visit-points__award {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.visit-points__rank {
+  font-weight: 700;
+}
+
+.visit-points__note {
+  color: #475569;
+}
+
+.visit-points__capped {
+  color: #b45309;
+}
+
+.visit-points__next {
+  color: #475569;
+  font-size: 12px;
+}

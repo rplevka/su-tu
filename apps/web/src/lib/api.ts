@@ -468,12 +468,27 @@ export type PostVisitInput = {
   speed_mps?: number | null;
 };
 
+export type PointsBreakdown = {
+  base_points: number;
+  difficulty: number;
+  base_value: number;
+  base_awarded: number;
+  discovery_bonus: number;
+  revisit_awarded: number;
+};
+
 export type VisitSuccess = {
   id: number;
   poi_id: number;
   was_already_collected: boolean;
   distance_m: number | null;
   visited_at: string | null;
+  visit_rank?: number | null;
+  points_awarded?: number;
+  points_breakdown?: PointsBreakdown | null;
+  total_points?: number;
+  next_revisit_at?: string | null;
+  revisit_capped?: boolean;
 };
 
 export type ProblemJson = {
@@ -892,6 +907,104 @@ export async function runIngest(opts?: IngestRunOptions): Promise<IngestRunResul
   }
   const data = (await res.json()) as IngestRunResult;
   return data;
+}
+
+export type LeaderboardPeriod = "all" | "year" | "month";
+
+export type LeaderboardItem = {
+  rank: number | null;
+  user_id: number;
+  display_name: string;
+  points: number;
+  poi_count: number;
+  first_finds: number;
+};
+
+export type LeaderboardResponse = {
+  items: LeaderboardItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  period: LeaderboardPeriod;
+  category?: string | null;
+};
+
+export type FetchLeaderboardParams = {
+  period?: LeaderboardPeriod;
+  category?: string | null;
+  limit?: number;
+  offset?: number;
+};
+
+function leaderboardQuery(params: FetchLeaderboardParams): string {
+  const q = new URLSearchParams();
+  q.set("period", params.period ?? "all");
+  if (params.category) q.set("category", params.category);
+  if (params.limit != null) q.set("limit", String(params.limit));
+  if (params.offset != null) q.set("offset", String(params.offset));
+  return q.toString();
+}
+
+/** GET /leaderboard - public ranked board per §13.1. */
+export async function fetchLeaderboard(
+  params: FetchLeaderboardParams = {},
+): Promise<LeaderboardResponse> {
+  const res = await apiFetch(`/leaderboard?${leaderboardQuery(params)}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /leaderboard failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as LeaderboardResponse;
+}
+
+/** GET /leaderboard/me - current user's row, rank null when unranked. */
+export async function fetchMyLeaderboard(
+  params: Pick<FetchLeaderboardParams, "period" | "category"> = {},
+): Promise<LeaderboardItem> {
+  const q = new URLSearchParams();
+  q.set("period", params.period ?? "all");
+  if (params.category) q.set("category", params.category);
+  const res = await apiFetch(`/leaderboard/me?${q.toString()}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /leaderboard/me failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as LeaderboardItem;
+}
+
+export type PointEvent = {
+  id: number;
+  kind: string;
+  points: number;
+  poi_id: number | null;
+  poi_name: string | null;
+  visit_id: number | null;
+  reverses_event_id: number | null;
+  created_at: string;
+  metadata: Record<string, unknown>;
+};
+
+export type PointsHistoryResponse = {
+  items: PointEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+/** GET /points/me - the caller's append-only points ledger. */
+export async function fetchMyPoints(
+  limit = 50,
+  offset = 0,
+): Promise<PointsHistoryResponse> {
+  const q = new URLSearchParams();
+  q.set("limit", String(limit));
+  q.set("offset", String(offset));
+  const res = await apiFetch(`/points/me?${q.toString()}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /points/me failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as PointsHistoryResponse;
 }
 
 /** Check if bbox string is valid and within 2deg limit (§13.3). Returns true if usable. */
