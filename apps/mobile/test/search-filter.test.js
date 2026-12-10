@@ -328,6 +328,11 @@ describe("search plus collected UI stays in memory with no extra request", () =>
     assert.ok(m.includes("watchHeadingAsync"), "must watch compass heading");
     assert.ok(m.includes("leafletUserScript"), "must update the user heading marker");
     assert.ok(m.includes("centerOnFix"), "locate must center when the fix arrives");
+    assert.ok(m.includes("locateGlyph"), "locate must use a map crosshair icon");
+    assert.ok(
+      m.includes("centerOnFix.current = false"),
+      "locate must center on the last known fix immediately",
+    );
     assert.ok(m.includes("visitedIds"), "MapScreen must keep visitedIds set");
     assert.ok(m.includes("opacity"), "MapScreen must keep collected dimming via opacity");
   });

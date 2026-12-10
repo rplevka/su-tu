@@ -247,7 +247,20 @@ export default function MapScreen({
   };
 
   const handleLocatePress = () => {
-    centerOnFix.current = true;
+    if (userLocation) {
+      centerOnFix.current = false;
+      animateToRegion(
+        {
+          latitude: userLocation.lat,
+          longitude: userLocation.lon,
+          latitudeDelta: 0.02,
+          longitudeDelta: 0.02,
+        },
+        400,
+      );
+    } else {
+      centerOnFix.current = true;
+    }
     onLocate();
   };
 
@@ -505,15 +518,21 @@ export default function MapScreen({
       )}
 
       <TouchableOpacity
-        style={styles.locateButton}
+        style={[styles.locateButton, selected && styles.locateButtonRaised]}
         onPress={handleLocatePress}
         accessibilityRole="button"
         accessibilityLabel={t("map.locateMe")}
+        accessibilityState={{ busy: locating }}
         testID="locate-button"
       >
-        <Text style={styles.locateText}>
-          {locating ? t("map.locating") : t("map.locateMe")}
-        </Text>
+        <View style={[styles.locateGlyph, locating && styles.locateGlyphBusy]}>
+          <View style={styles.locateRing} />
+          <View style={styles.locateDot} />
+          <View style={[styles.locateTick, styles.locateTickTop]} />
+          <View style={[styles.locateTick, styles.locateTickBottom]} />
+          <View style={[styles.locateTick, styles.locateTickLeft]} />
+          <View style={[styles.locateTick, styles.locateTickRight]} />
+        </View>
       </TouchableOpacity>
 
       {locationError && (
@@ -623,14 +642,51 @@ const styles = StyleSheet.create({
   locateButton: {
     position: "absolute",
     right: 12,
-    bottom: 140,
+    bottom: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: "#fff",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    elevation: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
-  locateText: { color: "#1e40af", fontWeight: "600" },
+  locateButtonRaised: { bottom: 220 },
+  locateGlyph: {
+    width: 26,
+    height: 26,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  locateGlyphBusy: { opacity: 0.45 },
+  locateRing: {
+    position: "absolute",
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: "#1e40af",
+  },
+  locateDot: {
+    position: "absolute",
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#1e40af",
+  },
+  locateTick: {
+    position: "absolute",
+    backgroundColor: "#1e40af",
+    borderRadius: 1,
+  },
+  locateTickTop: { width: 2, height: 5, top: 0, left: 12 },
+  locateTickBottom: { width: 2, height: 5, bottom: 0, left: 12 },
+  locateTickLeft: { width: 5, height: 2, left: 0, top: 12 },
+  locateTickRight: { width: 5, height: 2, right: 0, top: 12 },
   errorBox: {
     position: "absolute",
     left: 12,
