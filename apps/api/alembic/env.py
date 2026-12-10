@@ -10,11 +10,14 @@ import app.modules.auth.models  # noqa: F401
 import app.modules.pois.models  # noqa: F401
 import app.modules.visits.models  # noqa: F401
 from alembic import context
+from app.core.config import settings
 from app.core.db import Base
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
+
+config.set_main_option("sqlalchemy.url", settings.database_url)
 
 target_metadata = Base.metadata
 
