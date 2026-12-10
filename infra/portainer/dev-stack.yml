@@ -16,7 +16,8 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-su_tu}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 30
+      start_period: 180s
 
   redis:
     image: redis:7-alpine
@@ -52,9 +53,7 @@ services:
     command: >
       sh -c "uv sync --frozen 2>/dev/null || uv sync;
              uv run python -m app.core.seed;
-             uv run python -m etl.load_pbf_confluences
-               --json etl/fixtures/osm_confluences_cz.json
-               --source-version osm-pbf-2026-12-10"
+             uv run python -m etl.load_pbf_confluences --json etl/fixtures/osm_confluences_cz.json --source-version osm-pbf-2026-12-10"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -70,10 +69,21 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-development}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:15173,http://127.0.0.1:15173,http://nas.lan:15173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:15173,http://127.0.0.1:15173,http://nas.lan:15173,https://su-tu.lan.plevka.cz,https://su-tu.lan}
       ENV: development
     ports:
       - "${API_PORT:-18000}:8000"
+    networks:
+      - default
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik
+      - traefik.http.services.su-tu-api.loadbalancer.server.port=8000
+      - 'traefik.http.routers.su-tu-api.rule=(Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)) && PathPrefix(`/api`)'
+      - traefik.http.routers.su-tu-api.entrypoints=websecure
+      - traefik.http.routers.su-tu-api.tls.certresolver=le
+      - traefik.http.routers.su-tu-api.priority=100
     volumes:
       - ../../apps/api:/app:cached
       - /app/.venv
@@ -103,8 +113,23 @@ services:
       - /app/node_modules
       - /app/apps/web/node_modules
       - /app/packages/shared/node_modules
+    networks:
+      - default
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik
+      - traefik.http.services.su-tu.loadbalancer.server.port=5173
+      - 'traefik.http.routers.su-tu.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)'
+      - traefik.http.routers.su-tu.entrypoints=websecure
+      - traefik.http.routers.su-tu.tls.certresolver=le
+      - traefik.http.routers.su-tu.priority=10
+      - 'traefik.http.routers.su-tu-http.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)'
+      - traefik.http.routers.su-tu-http.entrypoints=web
+      - traefik.http.routers.su-tu-http.middlewares=su-tu-https
+      - traefik.http.middlewares.su-tu-https.redirectscheme.scheme=https
     environment:
-      VITE_API_URL: ${VITE_API_URL:-http://nas.lan:18000/api/v1}
+      VITE_API_URL: ${VITE_API_URL:-https://su-tu.lan.plevka.cz/api/v1}
     command: >
       sh -c "pnpm install --frozen-lockfile 2>/dev/null || pnpm install;
              pnpm --filter @su-tu/web dev --host 0.0.0.0 --port 5173"
@@ -114,3 +139,8 @@ services:
 
 volumes:
   su_tu_pgdata:
+
+networks:
+  default:
+  traefik:
+    external: true
