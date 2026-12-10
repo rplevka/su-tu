@@ -37,6 +37,7 @@ def difficulty_multiplier(elevation_m: float | None, strahler_order: int | None)
     capped at 1.6. No metadata at all yields 1.0.
     """
     if elevation_m is not None:
+        elevation_m = max(0.0, elevation_m)
         return min(MAX_DIFFICULTY, 1 + elevation_m / (elevation_m + 1000))
     if strahler_order is not None:
         return min(
