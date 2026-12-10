@@ -3,6 +3,7 @@
 Docker Compose and deployment config (§15).
 
 - `docker-compose.yml` and `docker-compose.dev.yml` live at repo root for `docker compose -f ...` usage.
+- `portainer/dev-stack.yml` is a Portainer Docker standalone stack for the dev app. Deploy it from this Git repository with Compose path `infra/portainer/dev-stack.yml`; it builds the API and web images from the checkout, runs migrations and the PBF confluence seed job, then starts the API and Vite web server.
 - This folder holds auxiliary configs (Caddy, tiles, deploy scripts).
 
 See `docs/design.md §15` and `§18.1`.
