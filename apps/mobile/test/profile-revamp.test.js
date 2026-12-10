@@ -1,0 +1,45 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const app = fs.readFileSync(path.join(here, "../src/App.tsx"), "utf8");
+const cs = fs.readFileSync(
+  path.join(here, "../../../packages/shared/src/i18n/cs.ts"),
+  "utf8",
+);
+const en = fs.readFileSync(
+  path.join(here, "../../../packages/shared/src/i18n/en.ts"),
+  "utf8",
+);
+
+describe("profile header revamp", () => {
+  it("has no title and edits the name inline", () => {
+    assert.ok(!app.includes("styles.profileTitle"), "old Profile title removed");
+    assert.ok(app.includes("profile-name-edit"), "pencil testID");
+    assert.ok(app.includes("profile-inline-name"), "inline input testID");
+    assert.ok(app.includes("edit-save"), "save chip testID");
+    assert.ok(
+      !app.includes('testID="edit-displayname"'),
+      "old standalone name form removed",
+    );
+  });
+
+  it("shows the collected count in brackets behind the name", () => {
+    assert.ok(app.includes("profile-name-count"), "count testID");
+    assert.ok(app.includes("stats.collected"), "uses collected total");
+  });
+
+  it("ships the new copy in both locales", () => {
+    for (const key of [
+      "profile.editName",
+      "profile.saveName",
+      "profile.removePhotoShort",
+    ]) {
+      assert.ok(cs.includes(`"${key}"`), `cs missing ${key}`);
+      assert.ok(en.includes(`"${key}"`), `en missing ${key}`);
+    }
+  });
+});

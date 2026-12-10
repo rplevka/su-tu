@@ -124,6 +124,9 @@ export const en = {
   "auth.syncHint": "Log in to sync visits across web and mobile. Anonymous browsing stays read-only.",
 
   "profile.title": "Profile",
+  "profile.editName": "Edit name",
+  "profile.saveName": "Save",
+  "profile.removePhotoShort": "Remove photo",
   "profile.changePhoto": "Change photo",
   "profile.removePhoto": "Remove photo",
   "profile.avatarSaving": "Saving...",

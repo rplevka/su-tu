@@ -148,6 +148,7 @@ export default function App() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editBusy, setEditBusy] = useState(false);
+  const [editNameMode, setEditNameMode] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -404,6 +405,7 @@ export default function App() {
       setProfile(updated);
       setEditSuccess(t("auth.savedAs", { name: updated.display_name }));
       setEditName("");
+      setEditNameMode(false);
       setProfileError(null);
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Save failed");
@@ -841,8 +843,6 @@ export default function App() {
             >
               <Text style={styles.profileBack}>{"< " + t("nav.map")}</Text>
             </TouchableOpacity>
-            <Text style={styles.profileTitle}>{t("profile.title")}</Text>
-            <Text style={styles.profileText}>{t("auth.syncHint")}</Text>
             {statsLoading && !stats ? (
               <View style={styles.statsBox} testID="stats-loading">
                 <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
@@ -950,7 +950,6 @@ export default function App() {
             ) : stats ? (
               <>
                 <View style={styles.statsBox} testID="profile-card">
-                  <Text style={styles.statsText}>Profile info</Text>
                   {profileLoading && !profile ? (
                     <Text style={styles.statsText} testID="profile-loading">
                       {t("profile.loading")}
@@ -963,89 +962,112 @@ export default function App() {
                   ) : null}
                   {profile ? (
                     <>
-                      <View style={styles.avatarRow}>
-                        {avatarUrl(profile) ? (
-                          <Image
-                            source={{ uri: avatarUrl(profile) as string }}
-                            style={styles.avatar}
-                            testID="profile-avatar"
-                          />
-                        ) : (
-                          <View style={styles.avatarFallback} testID="profile-avatar-fallback">
-                            <Text style={styles.avatarInitial}>
-                              {profile.display_name.trim().charAt(0).toUpperCase() || "?"}
+                      <View style={styles.profileHeader}>
+                        <TouchableOpacity
+                          onPress={handlePickAvatar}
+                          disabled={avatarBusy}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("profile.changePhoto")}
+                          testID="avatar-pick"
+                        >
+                          {avatarUrl(profile) ? (
+                            <Image
+                              source={{ uri: avatarUrl(profile) as string }}
+                              style={styles.avatar}
+                              testID="profile-avatar"
+                            />
+                          ) : (
+                            <View style={styles.avatarFallback} testID="profile-avatar-fallback">
+                              <Text style={styles.avatarInitial}>
+                                {profile.display_name.trim().charAt(0).toUpperCase() || "?"}
+                              </Text>
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                        <View style={styles.profileIdentity}>
+                          {editNameMode ? (
+                            <View style={styles.profileNameRow}>
+                              <TextInput
+                                style={styles.profileNameInput}
+                                testID="profile-inline-name"
+                                accessibilityLabel="display-name"
+                                value={editName}
+                                onChangeText={setEditName}
+                                autoCapitalize="none"
+                                autoFocus
+                              />
+                              <TouchableOpacity
+                                style={styles.profileSaveChip}
+                                testID="edit-save"
+                                accessibilityLabel="profile-save"
+                                onPress={handleSaveDisplayName}
+                                disabled={editBusy || !editName.trim()}
+                              >
+                                <Text style={styles.profileSaveChipText}>
+                                  {editBusy ? t("auth.saving") : t("profile.saveName")}
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                          ) : (
+                            <View style={styles.profileNameRow}>
+                              <Text style={styles.profileName} testID="profile-displayname">
+                                {profile.display_name}
+                              </Text>
+                              {stats ? (
+                                <Text style={styles.profileNameCount} testID="profile-name-count">
+                                  ({stats.collected})
+                                </Text>
+                              ) : null}
+                              <TouchableOpacity
+                                style={styles.profileEditButton}
+                                onPress={() => {
+                                  setEditName(profile.display_name);
+                                  setEditError(null);
+                                  setEditSuccess(null);
+                                  setEditNameMode(true);
+                                }}
+                                disabled={editBusy}
+                                accessibilityRole="button"
+                                accessibilityLabel={t("profile.editName")}
+                                testID="profile-name-edit"
+                              >
+                                <Text style={styles.profileEditIcon}>✎</Text>
+                              </TouchableOpacity>
+                            </View>
+                          )}
+                          <Text style={styles.profileEmail} testID="profile-email">
+                            {profile.email}
+                          </Text>
+                          {avatarError ? (
+                            <Text style={styles.errorText} testID="avatar-error">
+                              {avatarError}
                             </Text>
-                          </View>
-                        )}
-                        <View style={styles.avatarActions}>
-                          <TouchableOpacity
-                            style={styles.avatarButton}
-                            onPress={handlePickAvatar}
-                            disabled={avatarBusy}
-                            accessibilityRole="button"
-                            testID="avatar-pick"
-                          >
-                            <Text style={styles.avatarButtonText}>
-                              {avatarBusy ? t("profile.avatarSaving") : t("profile.changePhoto")}
+                          ) : null}
+                          {editError ? (
+                            <Text style={styles.errorText} testID="edit-error">
+                              {editError}
                             </Text>
-                          </TouchableOpacity>
+                          ) : null}
+                          {editSuccess ? (
+                            <Text style={styles.statsText} testID="edit-success">
+                              {editSuccess}
+                            </Text>
+                          ) : null}
                           {avatarUrl(profile) ? (
                             <TouchableOpacity
-                              style={styles.avatarButton}
                               onPress={handleRemoveAvatar}
                               disabled={avatarBusy}
                               accessibilityRole="button"
                               testID="avatar-remove"
                             >
-                              <Text style={styles.avatarButtonText}>
-                                {t("profile.removePhoto")}
+                              <Text style={styles.profileRemoveLink}>
+                                {t("profile.removePhotoShort")}
                               </Text>
                             </TouchableOpacity>
                           ) : null}
                         </View>
                       </View>
-                      {avatarError ? (
-                        <Text style={styles.errorText} testID="avatar-error">
-                          {avatarError}
-                        </Text>
-                      ) : null}
-                      <Text style={styles.statsText} testID="profile-displayname">
-                        {profile.display_name}
-                      </Text>
-                      <Text style={styles.statsText} testID="profile-email">
-                        {profile.email}
-                      </Text>
                     </>
-                  ) : null}
-                  <TextInput
-                    style={styles.input}
-                    testID="edit-displayname"
-                    accessibilityLabel="display-name"
-                    value={editName}
-                    onChangeText={setEditName}
-                    placeholder={t("auth.newDisplayName")}
-                    autoCapitalize="none"
-                  />
-                  <TouchableOpacity
-                    style={styles.loginButton}
-                    testID="edit-save"
-                    accessibilityLabel="profile-save"
-                    onPress={handleSaveDisplayName}
-                    disabled={editBusy}
-                  >
-                    <Text style={styles.loginButtonText}>
-                      {editBusy ? t("auth.saving") : t("auth.saveName")}
-                    </Text>
-                  </TouchableOpacity>
-                  {editError ? (
-                    <Text style={styles.errorText} testID="edit-error">
-                      {editError}
-                    </Text>
-                  ) : null}
-                  {editSuccess ? (
-                    <Text style={styles.statsText} testID="edit-success">
-                      {editSuccess}
-                    </Text>
                   ) : null}
                   <TouchableOpacity
                     style={styles.loginButton}
@@ -1725,9 +1747,40 @@ const styles = StyleSheet.create({
   rowMeta: { fontSize: 12, color: "#64748b", marginTop: 2 },
   profileWrap: { flex: 1 },
   profileContent: { padding: 16, paddingBottom: 40 },
-  profileTitle: { fontSize: 20, fontWeight: "700", marginBottom: 8 },
   profileBack: { color: "#1e40af", fontWeight: "600", marginBottom: 8 },
-  avatarRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+  profileHeader: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
+  profileIdentity: { flex: 1 },
+  profileNameRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
+  profileName: { fontSize: 22, fontWeight: "700", color: "#0f172a" },
+  profileNameCount: { fontSize: 16, color: "#64748b", marginLeft: 5, fontWeight: "600" },
+  profileEditButton: { marginLeft: 8, padding: 4 },
+  profileEditIcon: { fontSize: 18, color: "#1e40af" },
+  profileEmail: { fontSize: 13, color: "#64748b", marginTop: 2 },
+  profileRemoveLink: {
+    fontSize: 12,
+    color: "#64748b",
+    marginTop: 8,
+    textDecorationLine: "underline",
+  },
+  profileNameInput: {
+    flex: 1,
+    minWidth: 120,
+    fontSize: 18,
+    fontWeight: "600",
+    color: "#0f172a",
+    borderBottomWidth: 1,
+    borderBottomColor: "#94a3b8",
+    paddingVertical: 2,
+    paddingHorizontal: 0,
+  },
+  profileSaveChip: {
+    marginLeft: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: "#1e40af",
+  },
+  profileSaveChipText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#e2e8f0" },
   avatarFallback: {
     width: 64,
@@ -1738,15 +1791,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarInitial: { fontSize: 26, fontWeight: "700", color: "#475569" },
-  avatarActions: { marginLeft: 12, flexDirection: "row", gap: 8 },
-  avatarButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: "#f1f5f9",
-  },
-  avatarButtonText: { color: "#1e40af", fontSize: 12, fontWeight: "600" },
-  profileText: { marginTop: 8, color: "#475569" },
   statsBox: {
     marginTop: 12,
     padding: 12,
