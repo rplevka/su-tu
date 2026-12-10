@@ -314,7 +314,7 @@ describe("search plus collected UI stays in memory with no extra request", () =>
     const t = read(appPath);
     assert.ok(t.includes("tab-map"), "missing tab-map");
     assert.ok(t.includes("tab-list"), "missing tab-list");
-    assert.ok(t.includes("tab-profile"), "missing tab-profile");
+    assert.ok(t.includes("settings-profile"), "missing settings-profile");
     assert.ok(t.includes("profile-screen"), "missing profile-screen");
     assert.ok(t.includes("stats-card"), "missing stats-card");
     assert.ok(t.includes("login-hint"), "missing login-hint");

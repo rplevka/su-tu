@@ -126,6 +126,10 @@ export const cs: Record<keyof typeof en, string> = {
   "auth.syncHint": "Prihlaste se pro synchronizaci navstev mezi webem a mobilem. Anonymni prohlizeni je jen pro cteni.",
 
   "profile.title": "Profil",
+  "profile.changePhoto": "Zmenit fotku",
+  "profile.removePhoto": "Odebrat fotku",
+  "profile.avatarSaving": "Ukladam...",
+  "profile.avatarFailed": "Fotku se nepodarilo ulozit.",
   "profile.loading": "Nacitam profil...",
   "profile.loadFailed": "Nepodarilo se nacist profil: {message}",
   "profile.stats": "Statistiky",

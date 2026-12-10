@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  Image,
   Modal,
   SafeAreaView,
   ScrollView,
@@ -30,6 +31,8 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import { haversineMeters, t as tr, type Locale } from "@su-tu/shared";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
 import { FunnelIcon, GearIcon } from "./components/MapIcons";
@@ -62,10 +65,13 @@ import {
   fetchMyVisits,
   fetchPoiById,
   fetchStats,
+  avatarUrl,
+  deleteAvatar,
   login,
   logout,
   patchMe,
   register,
+  uploadAvatar,
   type Category,
   type MeResponse,
   type MyVisit,
@@ -144,6 +150,8 @@ export default function App() {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [exportJson, setExportJson] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -403,6 +411,48 @@ export default function App() {
       setEditBusy(false);
     }
   }, [editName, editBusy, t]);
+
+  const handlePickAvatar = useCallback(async () => {
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+      });
+      const asset = picked.canceled ? null : picked.assets?.[0];
+      if (!asset?.uri) return;
+      // Downscale before upload: the API caps avatars at 512 KB.
+      const resized = await ImageManipulator.manipulateAsync(
+        asset.uri,
+        [{ resize: { width: 512 } }],
+        { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG, base64: true },
+      );
+      if (!resized.base64) return;
+      await uploadAvatar(resized.base64, "image/jpeg");
+      setProfile(await fetchMe());
+    } catch {
+      setAvatarError(t("profile.avatarFailed"));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }, [avatarBusy, t]);
+
+  const handleRemoveAvatar = useCallback(async () => {
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    setAvatarError(null);
+    try {
+      await deleteAvatar();
+      setProfile(await fetchMe());
+    } catch {
+      setAvatarError(t("profile.avatarFailed"));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }, [avatarBusy, t]);
 
   const handleExportProfile = useCallback(async () => {
     // GET /me/export - surfaces the exported JSON inline via export-data.
@@ -779,23 +829,14 @@ export default function App() {
 
         {activeTab === "profile" && (
           <View style={styles.profileWrap} testID="profile-screen">
+            <TouchableOpacity
+              onPress={() => setActiveTab("map")}
+              accessibilityRole="button"
+              testID="profile-back"
+            >
+              <Text style={styles.profileBack}>{"< " + t("nav.map")}</Text>
+            </TouchableOpacity>
             <Text style={styles.profileTitle}>{t("profile.title")}</Text>
-            <View style={styles.langRow} testID="lang-toggle-profile">
-              <TouchableOpacity
-                style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
-                onPress={() => setLocale("cs")}
-                testID="lang-cs-profile"
-              >
-                <Text style={styles.filterChipText}>CS</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
-                onPress={() => setLocale("en")}
-                testID="lang-en-profile"
-              >
-                <Text style={styles.filterChipText}>EN</Text>
-              </TouchableOpacity>
-            </View>
             <Text style={styles.profileText}>{t("auth.syncHint")}</Text>
             {statsLoading && !stats ? (
               <View style={styles.statsBox} testID="stats-loading">
@@ -917,6 +958,52 @@ export default function App() {
                   ) : null}
                   {profile ? (
                     <>
+                      <View style={styles.avatarRow}>
+                        {avatarUrl(profile) ? (
+                          <Image
+                            source={{ uri: avatarUrl(profile) as string }}
+                            style={styles.avatar}
+                            testID="profile-avatar"
+                          />
+                        ) : (
+                          <View style={styles.avatarFallback} testID="profile-avatar-fallback">
+                            <Text style={styles.avatarInitial}>
+                              {profile.display_name.trim().charAt(0).toUpperCase() || "?"}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={styles.avatarActions}>
+                          <TouchableOpacity
+                            style={styles.avatarButton}
+                            onPress={handlePickAvatar}
+                            disabled={avatarBusy}
+                            accessibilityRole="button"
+                            testID="avatar-pick"
+                          >
+                            <Text style={styles.avatarButtonText}>
+                              {avatarBusy ? t("profile.avatarSaving") : t("profile.changePhoto")}
+                            </Text>
+                          </TouchableOpacity>
+                          {avatarUrl(profile) ? (
+                            <TouchableOpacity
+                              style={styles.avatarButton}
+                              onPress={handleRemoveAvatar}
+                              disabled={avatarBusy}
+                              accessibilityRole="button"
+                              testID="avatar-remove"
+                            >
+                              <Text style={styles.avatarButtonText}>
+                                {t("profile.removePhoto")}
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </View>
+                      </View>
+                      {avatarError ? (
+                        <Text style={styles.errorText} testID="avatar-error">
+                          {avatarError}
+                        </Text>
+                      ) : null}
                       <Text style={styles.statsText} testID="profile-displayname">
                         {profile.display_name}
                       </Text>
@@ -1162,16 +1249,6 @@ export default function App() {
         >
           <Text style={[styles.tabText, activeTab === "list" && styles.tabTextActive]}>
             {t("nav.list")}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === "profile" && styles.tabActive]}
-          onPress={() => setActiveTab("profile")}
-          accessibilityRole="button"
-          testID="tab-profile"
-        >
-          <Text style={[styles.tabText, activeTab === "profile" && styles.tabTextActive]}>
-            {t("nav.profile")}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1642,7 +1719,27 @@ const styles = StyleSheet.create({
   rowName: { fontSize: 15, fontWeight: "600" },
   rowMeta: { fontSize: 12, color: "#64748b", marginTop: 2 },
   profileWrap: { flex: 1, padding: 16 },
-  profileTitle: { fontSize: 20, fontWeight: "700" },
+  profileTitle: { fontSize: 20, fontWeight: "700", marginBottom: 8 },
+  profileBack: { color: "#1e40af", fontWeight: "600", marginBottom: 8 },
+  avatarRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#e2e8f0" },
+  avatarFallback: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarInitial: { fontSize: 26, fontWeight: "700", color: "#475569" },
+  avatarActions: { marginLeft: 12, flexDirection: "row", gap: 8 },
+  avatarButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: "#f1f5f9",
+  },
+  avatarButtonText: { color: "#1e40af", fontSize: 12, fontWeight: "600" },
   profileText: { marginTop: 8, color: "#475569" },
   statsBox: {
     marginTop: 12,

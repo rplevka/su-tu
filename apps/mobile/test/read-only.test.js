@@ -215,14 +215,15 @@ describe("MapScreen", () => {
 });
 
 describe("App tabs scaffold", () => {
-  it("has Map List Profile bottom tabs with Map primary", () => {
+  it("has Map and List bottom tabs with profile in settings", () => {
     const t = read(appPath);
     assert.ok(t.includes("nav.map"), "Map tab must use nav.map i18n key");
     assert.ok(t.includes("nav.list"), "List tab must use nav.list i18n key");
-    assert.ok(t.includes("nav.profile"), "Profile tab must use nav.profile i18n key");
     assert.ok(t.includes("tab-map"), "missing tab-map testID");
     assert.ok(t.includes("tab-list"), "missing tab-list testID");
-    assert.ok(t.includes("tab-profile"), "missing tab-profile testID");
+    assert.ok(!t.includes("tab-profile"), "Profile must not be a bottom tab");
+    assert.ok(t.includes("settings-profile"), "missing settings-profile testID");
+    assert.ok(t.includes("profile-back"), "missing profile-back testID");
   });
 
   it("List shows same filtered POIs", () => {

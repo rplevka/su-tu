@@ -392,7 +392,7 @@ describe("stats plus history plus map plus list plus tabs still work", () => {
     const t = read(appPath);
     assert.ok(t.includes("tab-map"), "missing tab-map");
     assert.ok(t.includes("tab-list"), "missing tab-list");
-    assert.ok(t.includes("tab-profile"), "missing tab-profile");
+    assert.ok(t.includes("settings-profile"), "missing settings-profile");
     assert.ok(t.includes("search-input"), "missing search-input");
     assert.ok(t.includes("filter-collected"), "missing collected selector");
     assert.ok(t.includes("filterPoisBySearch"), "must keep search filter");

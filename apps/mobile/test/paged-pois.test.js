@@ -294,7 +294,7 @@ describe("paged full-dataset loading through existing POI endpoint", () => {
     const app = read(appPath);
     assert.ok(app.includes("tab-map"), "missing tab-map");
     assert.ok(app.includes("tab-list"), "missing tab-list");
-    assert.ok(app.includes("tab-profile"), "missing tab-profile");
+    assert.ok(app.includes("settings-profile"), "missing settings-profile");
     assert.ok(app.includes("FlatList") || app.includes("filteredPois"), "List must show filtered POIs");
     assert.ok(app.includes("filteredPois"), "missing shared filtered state");
     assert.ok(app.includes("profile-screen"), "missing profile-screen");

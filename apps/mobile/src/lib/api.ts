@@ -113,6 +113,7 @@ export type MeResponse = {
   role: string;
   created_at: string | null;
   is_active: boolean;
+  avatar_updated_at?: string | null;
 };
 
 export type ProfileResponse = MeResponse;
@@ -176,6 +177,46 @@ export async function updateProfile(display_name: string): Promise<ProfileRespon
     throw new Error(`PATCH /me failed ${res.status} ${t.slice(0, 300)}`);
   }
   return (await res.json()) as ProfileResponse;
+}
+
+/** PUT /me/avatar - upload a base64 image, max 512 KB server-side. */
+export async function uploadAvatar(
+  image_base64: string,
+  mime: string,
+): Promise<{ avatar_updated_at: string | null }> {
+  const res = await apiFetch("/me/avatar", {
+    method: "PUT",
+    body: JSON.stringify({ image_base64, mime }),
+  });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PUT /me/avatar failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as { avatar_updated_at: string | null };
+}
+
+/** DELETE /me/avatar - remove the current profile picture. */
+export async function deleteAvatar(): Promise<void> {
+  const res = await apiFetch("/me/avatar", { method: "DELETE" });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`DELETE /me/avatar failed ${res.status} ${t.slice(0, 300)}`);
+  }
+}
+
+/** Public avatar URL with a cache-busting timestamp. */
+export function avatarUrl(
+  profile: Pick<MeResponse, "id" | "avatar_updated_at"> | null | undefined,
+): string | null {
+  if (!profile?.avatar_updated_at) return null;
+  const version = encodeURIComponent(profile.avatar_updated_at);
+  return `${getApiBase()}/users/${profile.id}/avatar?v=${version}`;
 }
 
 /** GET /me/export - GDPR export per S12 S13.1. Uses SecureStore bearer via apiFetch. */
