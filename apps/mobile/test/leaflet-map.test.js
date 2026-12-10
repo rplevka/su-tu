@@ -10,7 +10,7 @@ import {
 } from "../src/lib/leafletMap.ts";
 
 describe("leaflet map html", () => {
-  it("loads Leaflet and OpenStreetMap tiles around the initial center", () => {
+  it("loads Leaflet inline and OpenStreetMap tiles around the initial center", () => {
     const html = leafletHtml({
       latitude: 49.8,
       longitude: 15.5,
@@ -18,13 +18,17 @@ describe("leaflet map html", () => {
       longitudeDelta: 6.0,
     });
 
-    assert.ok(html.includes("unpkg.com/leaflet@1.9.4"), "missing Leaflet CDN");
+    assert.ok(html.includes("Leaflet 1.9.4"), "missing inlined Leaflet source");
+    assert.ok(!html.includes("unpkg.com"), "Leaflet must not depend on a CDN");
     assert.ok(html.includes("tile.openstreetmap.org"), "missing OSM tile layer");
     assert.ok(html.includes("OpenStreetMap"), "missing OSM attribution");
     assert.ok(html.includes("setView([49.8,15.5]"), "missing initial center");
     assert.ok(html.includes("ReactNativeWebView.postMessage"), "missing native bridge");
     assert.ok(html.includes("window.updateMap"), "missing marker update hook");
     assert.ok(html.includes("window.flyTo"), "missing camera hook");
+    assert.ok(html.includes("pin-wrap"), "missing game pin marker");
+    assert.ok(html.includes('viewBox="0 0 30 40"'), "missing pin icon viewBox");
+    assert.ok(html.includes("grayscale"), "collected markers must turn grey");
   });
 
   it("derives integer zoom from latitude delta", () => {
@@ -60,6 +64,7 @@ describe("leaflet marker updates", () => {
       ],
       user: { lat: 50.0, lon: 14.0, accuracy: 20 },
       target: { lat: 50.1, lon: 14.2, radius: 50 },
+      selectedId: 7,
     });
 
     assert.ok(script.startsWith("window.updateMap("));
@@ -77,6 +82,7 @@ describe("leaflet marker updates", () => {
     assert.equal(payload.markers[1].count, 12);
     assert.deepEqual(payload.user, { lat: 50.0, lon: 14.0, accuracy: 20 });
     assert.deepEqual(payload.target, { lat: 50.1, lon: 14.2, radius: 50 });
+    assert.equal(payload.selectedId, 7);
   });
 
   it("builds a fly-to script with coordinates and duration", () => {

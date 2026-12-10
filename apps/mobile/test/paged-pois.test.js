@@ -167,14 +167,16 @@ describe("paged full-dataset loading through existing POI endpoint", () => {
     assert.ok(calls.length >= 17, `expected >=17 pages got ${calls.length}`);
   });
 
-  it("keeps viewport bbox request when usable and falls back to global otherwise", async () => {
+  it("loads the visible bbox and caps wide views", async () => {
     const mod = await import("../src/lib/pagedPois.ts");
     const api = read(apiPath);
     assert.ok(api.includes("isBboxUsable"), "api must keep bbox guard");
     const app = read(appPath);
-    assert.ok(app.includes("isBboxUsable"), "App must keep bbox guard");
+    assert.ok(app.includes("isDetailedViewport"), "App must use the viewport policy");
+    assert.ok(app.includes("onPage"), "App must render pages progressively");
+    assert.ok(app.includes("maxPages"), "App must cap wide viewport paging");
+    assert.ok(!app.includes("effectiveBbox"), "App must not fall back to a global load");
     assert.ok(app.includes("fetchAllPois"), "App must load via paged endpoint");
-    assert.ok(app.includes("effectiveBbox"), "App must keep effectiveBbox");
     assert.ok(api.includes("fetchAllPois"), "api must export fetchAllPois");
 
     const all = loadFixture();

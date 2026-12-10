@@ -161,7 +161,13 @@ export default function MapScreen({
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
-  const mapSource = useMemo(() => ({ html: leafletHtml(CZ_INITIAL_REGION) }), []);
+  const mapSource = useMemo(
+    () => ({
+      html: leafletHtml(CZ_INITIAL_REGION),
+      baseUrl: "https://su-tu.lan.plevka.cz/",
+    }),
+    [],
+  );
 
   const sendMap = (script: string) => {
     webRef.current?.injectJavaScript(script);
@@ -274,6 +280,7 @@ export default function MapScreen({
               radius: targetCircleRadius,
             }
           : null,
+        selectedId: selected?.properties.id ?? null,
       }),
     );
   }, [mapReady, clustered, userLocation, selected, visitedIds, targetCircleRadius]);
@@ -427,6 +434,7 @@ export default function MapScreen({
           originWhitelist={["*"]}
           source={mapSource}
           onMessage={handleMapMessage}
+          onLoadEnd={() => setMapReady(true)}
           javaScriptEnabled
           domStorageEnabled
           setSupportMultipleWindows={false}

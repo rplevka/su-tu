@@ -295,9 +295,9 @@ describe("search plus collected UI stays in memory with no extra request", () =>
 
   it("typing never triggers a paged load", () => {
     const t = read(appPath);
-    assert.ok(t.includes("fetchAllPois"), "must keep paged full load");
-    assert.ok(t.includes("effectiveBbox"), "must keep viewport plus global fallback");
-    assert.ok(t.includes("isBboxUsable"), "must keep bbox guard");
+    assert.ok(t.includes("fetchAllPois"), "must keep paged load");
+    assert.ok(t.includes("isDetailedViewport"), "must keep viewport lazy load");
+    assert.ok(t.includes("maxPages"), "must cap wide viewport paging");
     assert.ok(t.includes("no extra network request per keystroke"), "must document in-memory typing");
     assert.ok(t.includes("handleSearchChange"), "missing search change handler");
     assert.ok(t.includes("handleCollectedFilterChange"), "missing collected change handler");

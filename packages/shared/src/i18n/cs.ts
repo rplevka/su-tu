@@ -30,6 +30,7 @@ export const cs: Record<keyof typeof en, string> = {
   "filter.mapLinkCopied": "Odkaz na mapu zkopirovan",
   "filter.loginHint": "Prihlaste se pro filtrovani podle sebranych - zatim se ukazuje vse.",
   "filter.loginTitle": "Prihlaste se pro filtr sebranych",
+  "filter.zoomForMore": "Priblizte pro vice bodu ({loaded} z {total})",
 
   "map.locate": "Lokalizovat",
   "map.locating": "Lokalizuji...",

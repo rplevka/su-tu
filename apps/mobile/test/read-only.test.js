@@ -128,6 +128,7 @@ describe("MapScreen", () => {
     const t = read(mapPath);
     assert.ok(t.includes("react-native-webview"), "missing react-native-webview");
     assert.ok(t.includes("leafletHtml"), "missing Leaflet map html");
+    assert.ok(t.includes("onLoadEnd"), "must mark the map ready when the page loads");
     assert.ok(t.includes("leafletUpdateScript"), "missing Leaflet marker updates");
     assert.ok(t.includes("bboxFromRegion"), "missing bboxFromRegion");
     assert.ok(t.includes("onRegionChange"), "missing region to bbox wiring");

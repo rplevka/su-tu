@@ -18,7 +18,7 @@
  * success, keeps the row on 403 plus 404 plus 410 without clearing the list.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   SafeAreaView,
@@ -29,10 +29,11 @@ import {
   View,
 } from "react-native";
 import { haversineMeters, t as tr, type Locale } from "@su-tu/shared";
-import MapScreen from "./screens/MapScreen";
+import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
 import { useLocation } from "./hooks/useLocation";
 import { getInitialLocale, loadStoredLocale, persistLocale } from "./lib/locale";
 import {
+  bboxFromRegion,
   buildVisitHistory,
   filterPoisByCategory,
   filterPoisByCollected,
@@ -40,6 +41,7 @@ import {
   sortPoisForList,
   type CollectedFilter,
 } from "./lib/clustering";
+import { isDetailedViewport } from "./lib/pagedPois";
 import {
   deleteMe,
   deleteVisit,
@@ -49,7 +51,6 @@ import {
   fetchMe,
   fetchMyVisits,
   fetchStats,
-  isBboxUsable,
   login,
   logout,
   patchMe,
@@ -63,6 +64,8 @@ import {
 } from "./lib/api";
 
 type Tab = "map" | "list" | "profile";
+
+const INITIAL_BBOX = bboxFromRegion(CZ_INITIAL_REGION);
 
 export default function App() {
   const [locale, setLocaleState] = useState<Locale>(() => getInitialLocale());
@@ -89,9 +92,12 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [collectedFilter, setCollectedFilter] = useState<CollectedFilter>("all");
   const [visitsUnauthorized, setVisitsUnauthorized] = useState(true);
-  const [bbox, setBbox] = useState<string | null>(null);
+  const [bbox, setBbox] = useState<string>(INITIAL_BBOX);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pois, setPois] = useState<PoiFeature[]>([]);
+  const [poiTotal, setPoiTotal] = useState(0);
+  const [truncated, setTruncated] = useState(false);
+  const requestSeq = useRef(0);
   const [visits, setVisits] = useState<MyVisit[]>([]);
   const [visitedIds, setVisitedIds] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<PoiFeature | null>(null);
@@ -145,37 +151,54 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        // Keep the viewport bbox request when usable (<=2deg per 13.3) and
-        // fall back to global loading otherwise, then page through
-        // limit/offset/total until the full published dataset is in memory.
-        const effectiveBbox = bbox && isBboxUsable(bbox) ? bbox : undefined;
-        const data = await fetchAllPois({
-          bbox: effectiveBbox,
-          category: activeCategory ?? undefined,
-          status: "published",
-          limit: 100,
-          offset: 0,
-          pageSize: 100,
-        });
-        if (!cancelled) {
-          setPois(data.features ?? []);
+    const requestId = ++requestSeq.current;
+    const detailed = isDetailedViewport(bbox);
+    setLoading(true);
+    setError(null);
+
+    const timer = setTimeout(() => {
+      async function load() {
+        try {
+          // Always load the visible bbox. Detailed views page through the
+          // whole result; wide country views stop after the first page so
+          // the map can render points immediately.
+          const data = await fetchAllPois({
+            bbox: detailed ? bbox : undefined,
+            category: activeCategory ?? undefined,
+            status: "published",
+            limit: 100,
+            offset: 0,
+            pageSize: 100,
+            maxPages: detailed ? 500 : 1,
+            onPage: (features, total) => {
+              if (cancelled || requestId !== requestSeq.current) return;
+              setPois(features);
+              setPoiTotal(total);
+              setTruncated(total > features.length);
+            },
+            shouldStop: () => cancelled || requestId !== requestSeq.current,
+          });
+          if (!cancelled && requestId === requestSeq.current) {
+            setPois(data.features ?? []);
+            setPoiTotal(data.total ?? data.features.length);
+            setTruncated((data.total ?? 0) > (data.features?.length ?? 0));
+          }
+        } catch (e) {
+          if (!cancelled && requestId === requestSeq.current) {
+            setError(e instanceof Error ? e.message : "Failed to load POIs");
+            setPois([]);
+            setTruncated(false);
+          }
+        } finally {
+          if (!cancelled && requestId === requestSeq.current) setLoading(false);
         }
-      } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Failed to load POIs");
-          setPois([]);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
-    }
-    load();
+      void load();
+    }, 250);
+
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [bbox, activeCategory]);
 
@@ -718,12 +741,22 @@ export default function App() {
               {filteredPois.length} / {pois.length}
             </Text>
           </View>
+          {truncated && (
+            <Text style={styles.filterHint} testID="filter-zoom-hint">
+              {t("filter.zoomForMore", { loaded: pois.length, total: poiTotal })}
+            </Text>
+          )}
           {visitsUnauthorized && collectedFilter !== "all" && (
             <Text style={styles.filterHint} testID="filter-hint">
               {t("filter.loginHint")}
             </Text>
           )}
         </View>
+      )}
+      {error && (
+        <Text style={styles.loadError} testID="load-error">
+          {error}
+        </Text>
       )}
       <View style={styles.content}>
         {activeTab === "map" && (
@@ -1173,6 +1206,13 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fff" },
   content: { flex: 1 },
+  loadError: {
+    color: "#b91c1c",
+    backgroundColor: "#fef2f2",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    fontSize: 12,
+  },
   filterBar: {
     paddingHorizontal: 12,
     paddingTop: 8,

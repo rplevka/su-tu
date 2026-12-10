@@ -527,7 +527,12 @@ export function mergePoiFeaturesDeduped(...pages: PoiFeature[][]): PoiFeature[] 
 }
 
 export async function fetchAllPois(
-  params: FetchPoisParams & { pageSize?: number; maxPages?: number },
+  params: FetchPoisParams & {
+    pageSize?: number;
+    maxPages?: number;
+    onPage?: (features: PoiFeature[], total: number) => void;
+    shouldStop?: () => boolean;
+  },
 ): Promise<PoiFeatureCollection> {
   const rawSize = params.pageSize ?? params.limit ?? 100;
   const pageSize = Math.min(Math.max(Math.floor(rawSize), 1), 100);
@@ -547,6 +552,7 @@ export async function fetchAllPois(
   let pagesFetched = 0;
 
   while (merged.size < total && pagesFetched < maxPages) {
+    if (params.shouldStop?.()) break;
     const page = await fetchPois({ ...base, limit: pageSize, offset });
     const pageTotal =
       typeof page.total === "number" && Number.isFinite(page.total) ? page.total : merged.size;
@@ -559,6 +565,16 @@ export async function fetchAllPois(
       }
     }
     pagesFetched += 1;
+    if (params.onPage) {
+      const snapshot = Array.from(merged.values()).sort(
+        (a, b) => a.properties.id - b.properties.id,
+      );
+      params.onPage(
+        snapshot,
+        Number.isFinite(total) ? Math.max(total, snapshot.length) : snapshot.length,
+      );
+    }
+    if (params.shouldStop?.()) break;
     if (features.length === 0) break;
     if (merged.size >= total) break;
     // Advance server offset by returned count so a short last page does not
