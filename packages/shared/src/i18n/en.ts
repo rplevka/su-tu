@@ -29,6 +29,13 @@ export const en = {
   "filter.loginHint": "Login to filter by collected state - currently showing all.",
   "filter.loginTitle": "Login to use collected filter",
   "filter.zoomForMore": "Zoom in for more points",
+  "filter.title": "Filter",
+  "filter.clear": "Clear",
+  "filter.done": "Done",
+  "settings.title": "Settings",
+  "settings.language": "Language",
+  "settings.profile": "Profile",
+  "settings.attribution": "Map data OpenStreetMap",
 
   "map.locate": "Locate",
   "map.locating": "Locating...",

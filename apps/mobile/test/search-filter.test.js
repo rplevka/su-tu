@@ -277,7 +277,12 @@ describe("search plus collected UI stays in memory with no extra request", () =>
     assert.ok(en.includes("Not collected"), "en dict must keep Not collected label");
     assert.ok(cs.includes("Nesebrane"), "cs dict must translate Not collected label");
     assert.ok(t.includes("filter-count"), "missing visible count");
-    assert.ok(t.includes("filter-bar"), "missing shared filter bar");
+    assert.ok(t.includes("filter-sheet"), "missing filter sheet");
+    assert.ok(t.includes("settings-sheet"), "missing settings sheet");
+    assert.ok(t.includes("open-filters"), "missing filter button");
+    assert.ok(t.includes("open-settings"), "missing settings button");
+    assert.ok(t.includes("FunnelIcon"), "missing funnel icon");
+    assert.ok(t.includes("GearIcon"), "missing gear icon");
     assert.ok(t.includes("lang-toggle"), "missing CS/EN language toggle");
   });
 

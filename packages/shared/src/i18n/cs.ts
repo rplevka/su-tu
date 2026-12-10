@@ -31,6 +31,13 @@ export const cs: Record<keyof typeof en, string> = {
   "filter.loginHint": "Prihlaste se pro filtrovani podle sebranych - zatim se ukazuje vse.",
   "filter.loginTitle": "Prihlaste se pro filtr sebranych",
   "filter.zoomForMore": "Priblizte pro vice bodu",
+  "filter.title": "Filtr",
+  "filter.clear": "Vymazat",
+  "filter.done": "Hotovo",
+  "settings.title": "Nastaveni",
+  "settings.language": "Jazyk",
+  "settings.profile": "Profil",
+  "settings.attribution": "Mapova data OpenStreetMap",
 
   "map.locate": "Lokalizovat",
   "map.locating": "Lokalizuji...",

@@ -21,7 +21,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
+  Modal,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -30,6 +32,7 @@ import {
 } from "react-native";
 import { haversineMeters, t as tr, type Locale } from "@su-tu/shared";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
+import { FunnelIcon, GearIcon } from "./components/MapIcons";
 import { useLocation } from "./hooks/useLocation";
 import { getInitialLocale, loadStoredLocale, persistLocale } from "./lib/locale";
 import {
@@ -88,6 +91,8 @@ export default function App() {
     };
   }, []);
   const [activeTab, setActiveTab] = useState<Tab>("map");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [collectedFilter, setCollectedFilter] = useState<CollectedFilter>("all");
@@ -546,6 +551,12 @@ export default function App() {
     setSelected(null);
   }, []);
 
+  const handleClearFilters = useCallback(() => {
+    handleSearchChange("");
+    handleCategoryChange(null);
+    handleCollectedFilterChange("all");
+  }, [handleSearchChange, handleCategoryChange, handleCollectedFilterChange]);
+
   const filteredPois = useMemo(() => {
     // In-memory only: search keystrokes and the All versus Collected versus
     // Not-collected selector never trigger fetchAllPois. The load effect above
@@ -628,120 +639,11 @@ export default function App() {
     [position, visitedIds, t],
   );
 
+  const hasActiveFilters =
+    search.trim().length > 0 || activeCategory !== null || collectedFilter !== "all";
+
   return (
     <SafeAreaView style={styles.safe}>
-      {(activeTab === "map" || activeTab === "list") && (
-        <View style={styles.filterBar} testID="filter-bar">
-          <TextInput
-            style={styles.searchInput}
-            testID="search-input"
-            accessibilityLabel="filter-search"
-            value={search}
-            onChangeText={handleSearchChange}
-            placeholder={t("filter.searchPlaceholder")}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-          />
-          <View style={styles.langRow} testID="lang-toggle">
-            <TouchableOpacity
-              style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
-              onPress={() => setLocale("cs")}
-              accessibilityRole="button"
-              testID="lang-cs"
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  locale === "cs" && styles.filterChipTextActive,
-                ]}
-              >
-                CS
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
-              onPress={() => setLocale("en")}
-              accessibilityRole="button"
-              testID="lang-en"
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  locale === "en" && styles.filterChipTextActive,
-                ]}
-              >
-                EN
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.filterRow}>
-            <View style={styles.filterChips} accessibilityLabel="Collected">
-              <TouchableOpacity
-                style={[styles.filterChip, collectedFilter === "all" && styles.filterChipActive]}
-                onPress={() => handleCollectedFilterChange("all")}
-                accessibilityRole="button"
-                testID="filter-all"
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    collectedFilter === "all" && styles.filterChipTextActive,
-                  ]}
-                >
-                  {t("filter.all")}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.filterChip,
-                  collectedFilter === "collected" && styles.filterChipActive,
-                ]}
-                onPress={() => handleCollectedFilterChange("collected")}
-                accessibilityRole="button"
-                accessibilityLabel="Collected"
-                testID="filter-collected"
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    collectedFilter === "collected" && styles.filterChipTextActive,
-                  ]}
-                >
-                  {t("filter.collected")}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.filterChip,
-                  collectedFilter === "not_collected" && styles.filterChipActive,
-                ]}
-                onPress={() => handleCollectedFilterChange("not_collected")}
-                accessibilityRole="button"
-                accessibilityLabel="Not collected"
-                testID="filter-not-collected"
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    collectedFilter === "not_collected" && styles.filterChipTextActive,
-                  ]}
-                >
-                  {t("filter.notCollected")}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.filterCount} testID="filter-count">
-              {filteredPois.length} / {pois.length}
-            </Text>
-          </View>
-          {visitsUnauthorized && collectedFilter !== "all" && (
-            <Text style={styles.filterHint} testID="filter-hint">
-              {t("filter.loginHint")}
-            </Text>
-          )}
-        </View>
-      )}
       {error && (
         <Text style={styles.loadError} testID="load-error">
           {error}
@@ -778,6 +680,30 @@ export default function App() {
             onCollected={handleCollected}
             locale={locale}
           />
+        )}
+
+        {activeTab === "map" && (
+          <>
+            <TouchableOpacity
+              style={[styles.mapControl, styles.mapControlLeft]}
+              onPress={() => setFiltersOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t("filter.title")}
+              testID="open-filters"
+            >
+              <FunnelIcon />
+              {hasActiveFilters && <View style={styles.filterDot} />}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.mapControl, styles.mapControlRight]}
+              onPress={() => setSettingsOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t("settings.title")}
+              testID="open-settings"
+            >
+              <GearIcon />
+            </TouchableOpacity>
+          </>
         )}
 
         {activeTab === "list" && (
@@ -1201,6 +1127,240 @@ export default function App() {
           </Text>
         </TouchableOpacity>
       </View>
+
+      <Modal
+        visible={filtersOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFiltersOpen(false)}
+      >
+        <View style={styles.sheetBackdrop}>
+          <TouchableOpacity
+            style={styles.sheetDismiss}
+            onPress={() => setFiltersOpen(false)}
+            accessibilityRole="button"
+          />
+          <View style={styles.sheet} testID="filter-sheet">
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>{t("filter.title")}</Text>
+              <TouchableOpacity onPress={handleClearFilters} testID="filter-clear">
+                <Text style={styles.sheetAction}>{t("filter.clear")}</Text>
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              style={styles.searchInput}
+              testID="search-input"
+              accessibilityLabel="filter-search"
+              value={search}
+              onChangeText={handleSearchChange}
+              placeholder={t("filter.searchPlaceholder")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+            />
+            <Text style={styles.sheetLabel}>{t("filter.category")}</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.sheetChips}
+            >
+              <TouchableOpacity
+                style={[styles.filterChip, activeCategory === null && styles.filterChipActive]}
+                onPress={() => handleCategoryChange(null)}
+                accessibilityRole="button"
+                testID="filter-category-all"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    activeCategory === null && styles.filterChipTextActive,
+                  ]}
+                >
+                  {t("filter.all")}
+                </Text>
+              </TouchableOpacity>
+              {categories.map((category) => {
+                const active = activeCategory === category.slug;
+                return (
+                  <TouchableOpacity
+                    key={category.slug}
+                    style={[styles.filterChip, active && styles.filterChipActive]}
+                    onPress={() =>
+                      handleCategoryChange(active ? null : category.slug)
+                    }
+                    accessibilityRole="button"
+                    testID={`filter-category-${category.slug}`}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        active && styles.filterChipTextActive,
+                      ]}
+                    >
+                      {locale === "en" && category.name_en
+                        ? category.name_en
+                        : category.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <Text style={styles.sheetLabel}>{t("filter.collectedGroup")}</Text>
+            <View style={styles.filterRow}>
+              <View style={styles.filterChips} accessibilityLabel="Collected">
+                <TouchableOpacity
+                  style={[
+                    styles.filterChip,
+                    collectedFilter === "all" && styles.filterChipActive,
+                  ]}
+                  onPress={() => handleCollectedFilterChange("all")}
+                  accessibilityRole="button"
+                  testID="filter-all"
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      collectedFilter === "all" && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {t("filter.all")}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.filterChip,
+                    collectedFilter === "collected" && styles.filterChipActive,
+                  ]}
+                  onPress={() => handleCollectedFilterChange("collected")}
+                  accessibilityRole="button"
+                  accessibilityLabel="Collected"
+                  testID="filter-collected"
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      collectedFilter === "collected" && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {t("filter.collected")}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.filterChip,
+                    collectedFilter === "not_collected" && styles.filterChipActive,
+                  ]}
+                  onPress={() => handleCollectedFilterChange("not_collected")}
+                  accessibilityRole="button"
+                  accessibilityLabel="Not collected"
+                  testID="filter-not-collected"
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      collectedFilter === "not_collected" && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {t("filter.notCollected")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.filterCount} testID="filter-count">
+                {filteredPois.length} / {pois.length}
+              </Text>
+            </View>
+            {visitsUnauthorized && collectedFilter !== "all" && (
+              <Text style={styles.filterHint} testID="filter-hint">
+                {t("filter.loginHint")}
+              </Text>
+            )}
+            <TouchableOpacity
+              style={styles.sheetDone}
+              onPress={() => setFiltersOpen(false)}
+              accessibilityRole="button"
+              testID="filter-done"
+            >
+              <Text style={styles.sheetDoneText}>{t("filter.done")}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={settingsOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSettingsOpen(false)}
+      >
+        <View style={styles.sheetBackdrop}>
+          <TouchableOpacity
+            style={styles.sheetDismiss}
+            onPress={() => setSettingsOpen(false)}
+            accessibilityRole="button"
+          />
+          <View style={styles.sheet} testID="settings-sheet">
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>{t("settings.title")}</Text>
+            </View>
+            <Text style={styles.sheetLabel}>{t("settings.language")}</Text>
+            <View style={styles.langRow} testID="lang-toggle">
+              <TouchableOpacity
+                style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
+                onPress={() => setLocale("cs")}
+                accessibilityRole="button"
+                testID="lang-cs"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    locale === "cs" && styles.filterChipTextActive,
+                  ]}
+                >
+                  CS
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
+                onPress={() => setLocale("en")}
+                accessibilityRole="button"
+                testID="lang-en"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    locale === "en" && styles.filterChipTextActive,
+                  ]}
+                >
+                  EN
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={styles.sheetRow}
+              onPress={() => {
+                setSettingsOpen(false);
+                setActiveTab("profile");
+              }}
+              accessibilityRole="button"
+              testID="settings-profile"
+            >
+              <Text style={styles.sheetRowText}>{t("settings.profile")}</Text>
+              <Text style={styles.sheetChevron}>{">"}</Text>
+            </TouchableOpacity>
+            <Text style={styles.sheetNote}>{t("settings.attribution")}</Text>
+            <TouchableOpacity
+              style={styles.sheetDone}
+              onPress={() => setSettingsOpen(false)}
+              accessibilityRole="button"
+              testID="settings-done"
+            >
+              <Text style={styles.sheetDoneText}>{t("filter.done")}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1230,14 +1390,93 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   zoomHintText: { color: "#334155", fontSize: 12 },
-  filterBar: {
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 4,
+  mapControl: {
+    position: "absolute",
+    top: 12,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: "#fff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 3,
+    zIndex: 10,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
+  mapControlLeft: { left: 12 },
+  mapControlRight: { right: 12 },
+  filterDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#dc2626",
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15,23,42,0.35)",
+    justifyContent: "flex-end",
+  },
+  sheetDismiss: { flex: 1 },
+  sheet: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 28,
+    maxHeight: "85%",
+  },
+  sheetHandle: {
+    alignSelf: "center",
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#cbd5e1",
+    marginBottom: 10,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  sheetTitle: { fontSize: 18, fontWeight: "700", color: "#0f172a" },
+  sheetAction: { color: "#1e40af", fontWeight: "600", fontSize: 13 },
+  sheetLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#64748b",
+    marginTop: 14,
+    marginBottom: 6,
+    textTransform: "uppercase",
+  },
+  sheetChips: { paddingRight: 12 },
+  sheetDone: {
+    marginTop: 18,
+    backgroundColor: "#1e40af",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  sheetDoneText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  sheetRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#e2e8f0",
+    marginTop: 10,
+  },
+  sheetRowText: { fontSize: 15, color: "#0f172a" },
+  sheetChevron: { color: "#94a3b8", fontSize: 18 },
+  sheetNote: { fontSize: 11, color: "#94a3b8", marginTop: 12 },
   searchInput: {
     paddingHorizontal: 10,
     paddingVertical: 8,
