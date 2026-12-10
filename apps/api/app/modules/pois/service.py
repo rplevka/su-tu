@@ -6,8 +6,11 @@ from geoalchemy2.shape import to_shape
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.gamification.scoring import difficulty_multiplier
-from app.modules.gamification.service import DEFAULT_BASE_POINTS, config_int
+from app.modules.gamification.scoring import (
+    DEFAULT_BASE_POINTS,
+    config_int,
+    first_visit_value,
+)
 from app.modules.pois.models import Category, Poi
 
 
@@ -77,16 +80,6 @@ def bbox_wkt(min_lon: float, min_lat: float, max_lon: float, max_lat: float) -> 
 # ---------------------------------------------------------------------------
 # POI helpers - GeoJSON conversion
 # ---------------------------------------------------------------------------
-def _points_value(poi: Poi, base_points: int) -> int:
-    """Award value for a first visit: base points scaled by difficulty."""
-    metadata = poi.metadata_ or {}
-    elevation = metadata.get("elevation_m")
-    strahler = metadata.get("strahler_order")
-    elevation_m = float(elevation) if elevation is not None else None
-    strahler_order = int(strahler) if strahler is not None else None
-    return round(base_points * difficulty_multiplier(elevation_m, strahler_order))
-
-
 def _category_base_points(category: Category) -> int:
     return config_int(category.config, "base_points", DEFAULT_BASE_POINTS)
 
@@ -95,7 +88,7 @@ def poi_points_value(poi: Poi, category: Category | None) -> int | None:
     """Public first-visit value for a POI, or None when its category is unknown."""
     if category is None:
         return None
-    return _points_value(poi, _category_base_points(category))
+    return first_visit_value(_category_base_points(category), poi.metadata_)
 
 
 def _poi_to_feature(  # noqa: E501
@@ -126,7 +119,7 @@ def _poi_to_feature(  # noqa: E501
         "accuracy_m": poi.accuracy_m,
     }
     if base_points is not None:
-        props["points_value"] = _points_value(poi, base_points)
+        props["points_value"] = first_visit_value(base_points, poi.metadata_)
     if distance_m is not None:
         props["distance_m"] = distance_m
     return {

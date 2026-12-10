@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import User
 from app.modules.gamification import service as gamification_service
-from app.modules.gamification.scoring import PointsBreakdown
+from app.modules.gamification.scoring import PointsBreakdown, config_int
 from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
@@ -41,7 +41,7 @@ def _aware(value: datetime) -> datetime:
 
 def cooldown_days(category: Category) -> int:
     """Read the category revisit cooldown, never negative."""
-    days = gamification_service.config_int(
+    days = config_int(
         category.config or {}, "revisit_cooldown_days", DEFAULT_REVISIT_COOLDOWN_DAYS
     )
     return max(0, days)

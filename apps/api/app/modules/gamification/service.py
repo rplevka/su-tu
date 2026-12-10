@@ -15,14 +15,16 @@ from sqlalchemy.orm import aliased
 from app.modules.auth.models import User
 from app.modules.gamification.models import PointEvent
 from app.modules.gamification.scoring import (
+    DEFAULT_BASE_POINTS,
     PointsBreakdown,
+    config_int,
+    poi_effort,
     score_first_visit,
     score_revisit,
 )
 from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
-DEFAULT_BASE_POINTS = 100
 DEFAULT_REVISIT_POINTS_PCT = 25
 DEFAULT_MAX_PAID_REVISITS_PER_YEAR = 4
 
@@ -276,26 +278,6 @@ async def list_point_events(
     return [(event, poi_name) for event, poi_name in result.all()], total
 
 
-def config_int(config: dict[str, Any] | None, key: str, default: int) -> int:
-    """Read an integer tunable from category config with a safe fallback."""
-    if not config:
-        return default
-    value = config.get(key, default)
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _poi_effort(poi: Poi) -> tuple[float | None, int | None]:
-    metadata = poi.metadata_ or {}
-    elevation = metadata.get("elevation_m")
-    strahler = metadata.get("strahler_order")
-    elevation_m = float(elevation) if elevation is not None else None
-    strahler_order = int(strahler) if strahler is not None else None
-    return elevation_m, strahler_order
-
-
 def _event_metadata(breakdown: PointsBreakdown, *, capped: bool = False) -> dict[str, Any]:
     return {
         "base_points": breakdown.base_points,
@@ -318,7 +300,7 @@ async def award_visit_points(
     paid_revisits: int,
 ) -> PointsBreakdown:
     """Score and persist a visit award as append-only ledger rows."""
-    elevation_m, strahler_order = _poi_effort(poi)
+    elevation_m, strahler_order = poi_effort(poi.metadata_)
     config = category.config or {}
     base_points = config_int(config, "base_points", DEFAULT_BASE_POINTS)
     if is_revisit:
