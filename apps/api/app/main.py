@@ -5,10 +5,10 @@ import logging
 import os
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -74,12 +74,13 @@ app = FastAPI(
 app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(_Unauthorized, unauthorized_handler)  # type: ignore[arg-type]
-app.add_exception_handler(Exception, unhandled_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Observability state (§16): start time and cheap in-memory request counts.
 # No DB or Redis, safe for tests which reuse the same process.
 app.state.start_time = time.time()
-app.state.request_counts: dict[tuple[str, str, str], int] = {}
+request_counts: dict[tuple[str, str, str], int] = {}
+app.state.request_counts = request_counts
 
 # Structured JSON logging v1 (§16): stdlib only, no PII. LOG_LEVEL optional, default info.
 setup_logging()
@@ -87,7 +88,10 @@ request_logger = logging.getLogger("su-tu.api")
 
 
 @app.middleware("http")
-async def _request_id(request: Request, call_next):
+async def _request_id(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
     """Request ID plus JSON log plus metrics count (§16, fail-open).
 
     Generates uuid4 per request, respects incoming X-Request-ID when it is
@@ -191,5 +195,5 @@ app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
 
 
 @app.get("/", include_in_schema=False)
-async def root():
+async def root() -> dict[str, str]:
     return {"name": "su-tu API", "version": "0.1.0", "docs": "/docs"}

@@ -175,16 +175,24 @@ A and river B. The pin is an exact boundary vertex; there is no inland
 offset. The configurable collection radius is expected to cover standing
 on the bank.
 
+When OSM has no river area polygon, the pass estimates the bank from the
+two centerline rays and the river width. The width comes from the OSM
+`width` tag, or a default of 10 m for `river` and 3 m for `stream`. The
+estimated pin is the intersection of the two offset bank lines. This is a
+fallback, not a mapped boundary vertex.
+
 Rules:
 
-- The crossing must be inside a water area or on its boundary. A nearby
+- Prefer a crossing inside a water area or on its boundary. A nearby
   unrelated water polygon cannot supply a vertex.
 - Boundary vertices that are also named-waterway centerline nodes are
   skipped: they are water-mapping artifacts, not land tips.
 - Water areas come from closed `natural=water`, `water=*`, or
   `waterway=riverbank` ways and from multipolygon relations. Relation
   outer member ways are stitched into rings; inner rings are ignored.
-- Movement is capped at 300 m. If no wedge vertex is available, the pin
+- If no containing water area exists, use the estimated bank fallback.
+  Rows are marked `pin_rule=synthetic_bank` instead of `wedge_tip`.
+- Movement is capped at 300 m. If no bank point is available, the pin
   stays at the crossing.
 - The pass is dry-run only and writes JSON; it never touches Postgres.
 
@@ -215,8 +223,9 @@ DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
   --json /tmp/opencode/su-tu-pbf/bank-pins-cz.json
 ```
 
-Only `pin_rule=wedge_tip` rows are written, matched by `source_id` on
-`source='osm'`. The update sets the point geometry, adds `pin_rule`,
-`original_lon`, `original_lat`, and `pin_moved_m` to metadata, and keeps
-the primary key, name, and visits unchanged. Rows already deduplicated or
-deleted are reported as missing and skipped.
+Only bank pin rows are written, both `pin_rule=wedge_tip` and
+`pin_rule=synthetic_bank`, matched by `source_id` on `source='osm'`. The
+update sets the point geometry, adds `pin_rule`, `original_lon`,
+`original_lat`, and `pin_moved_m` to metadata, and keeps the primary key,
+name, and visits unchanged. Rows already deduplicated or deleted are
+reported as missing and skipped.

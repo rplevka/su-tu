@@ -1,5 +1,7 @@
 """Redis client (§7 - cache + rate limit)."""
 
+from typing import Any
+
 import redis.asyncio as redis
 
 from app.core.config import settings
@@ -14,5 +16,5 @@ redis_client = redis.from_url(
 )
 
 
-async def get_redis():
+async def get_redis() -> Any:
     return redis_client

@@ -1,6 +1,7 @@
 """Auth schemas - validation per §12, §13.1, §8.4."""
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -69,7 +70,7 @@ class TokenResponse(BaseModel):
     # we expose both via model_dump, but also include duplicate keys via router
 
     # for convenience, allow dict-like access to "access"/"refresh"
-    def model_dump_with_aliases(self) -> dict:
+    def model_dump_with_aliases(self) -> dict[str, Any]:
         d = self.model_dump()
         d["access"] = self.access_token
         d["refresh"] = self.refresh_token
