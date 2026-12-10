@@ -348,6 +348,7 @@ export default function App() {
       setProfile(null);
       setProfileError(null);
       setEditName("");
+      setEditNameMode(false);
       setEditError(null);
       setEditSuccess(null);
       setExportJson(null);
@@ -490,6 +491,7 @@ export default function App() {
         setProfile(null);
         setProfileError(null);
         setEditName("");
+        setEditNameMode(false);
         setEditError(null);
         setEditSuccess(null);
         setExportJson(null);
@@ -844,6 +846,127 @@ export default function App() {
             >
               <Text style={styles.profileBack}>{"< " + t("nav.map")}</Text>
             </TouchableOpacity>
+            {profile || profileLoading || profileError ? (
+              <View style={styles.statsBox} testID="profile-card">
+                {profileLoading && !profile ? (
+                  <Text style={styles.statsText} testID="profile-loading">
+                    {t("profile.loading")}
+                  </Text>
+                ) : null}
+                {profileError ? (
+                  <Text style={styles.errorText} testID="profile-error">
+                    {profileError}
+                  </Text>
+                ) : null}
+                {profile ? (
+                  <View style={styles.profileHeader}>
+                    <TouchableOpacity
+                      onPress={handlePickAvatar}
+                      disabled={avatarBusy}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("profile.changePhoto")}
+                      testID="avatar-pick"
+                    >
+                      {avatarUrl(profile) ? (
+                        <Image
+                          source={{ uri: avatarUrl(profile) as string }}
+                          style={styles.avatar}
+                          testID="profile-avatar"
+                        />
+                      ) : (
+                        <View style={styles.avatarFallback} testID="profile-avatar-fallback">
+                          <Text style={styles.avatarInitial}>
+                            {profile.display_name.trim().charAt(0).toUpperCase() || "?"}
+                          </Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                    <View style={styles.profileIdentity}>
+                      {editNameMode ? (
+                        <View style={styles.profileNameRow}>
+                          <TextInput
+                            style={styles.profileNameInput}
+                            testID="profile-inline-name"
+                            accessibilityLabel="display-name"
+                            value={editName}
+                            onChangeText={setEditName}
+                            autoCapitalize="none"
+                            autoFocus
+                          />
+                          <TouchableOpacity
+                            style={styles.profileSaveChip}
+                            testID="edit-save"
+                            accessibilityLabel="profile-save"
+                            onPress={handleSaveDisplayName}
+                            disabled={editBusy || !editName.trim()}
+                          >
+                            <Text style={styles.profileSaveChipText}>
+                              {editBusy ? t("auth.saving") : t("profile.saveName")}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <View style={styles.profileNameRow}>
+                          <Text style={styles.profileName} testID="profile-displayname">
+                            {profile.display_name}
+                          </Text>
+                          {stats ? (
+                            <Text style={styles.profileNameCount} testID="profile-name-count">
+                              ({stats.collected})
+                            </Text>
+                          ) : null}
+                          <TouchableOpacity
+                            style={styles.profileEditButton}
+                            onPress={() => {
+                              setEditName(profile.display_name);
+                              setEditError(null);
+                              setEditSuccess(null);
+                              setEditNameMode(true);
+                            }}
+                            disabled={editBusy}
+                            accessibilityRole="button"
+                            accessibilityLabel={t("profile.editName")}
+                            testID="profile-name-edit"
+                          >
+                            <Text style={styles.profileEditIcon}>✎</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                      <Text style={styles.profileEmail} testID="profile-email">
+                        {profile.email}
+                      </Text>
+                      {avatarError ? (
+                        <Text style={styles.errorText} testID="avatar-error">
+                          {avatarError}
+                        </Text>
+                      ) : null}
+                      {editError ? (
+                        <Text style={styles.errorText} testID="edit-error">
+                          {editError}
+                        </Text>
+                      ) : null}
+                      {editSuccess ? (
+                        <Text style={styles.statsText} testID="edit-success">
+                          {editSuccess}
+                        </Text>
+                      ) : null}
+                      {avatarUrl(profile) ? (
+                        <TouchableOpacity
+                          onPress={handleRemoveAvatar}
+                          disabled={avatarBusy}
+                          accessibilityRole="button"
+                          testID="avatar-remove"
+                        >
+                          <Text style={styles.profileRemoveLink}>
+                            {t("profile.removePhotoShort")}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
             {statsLoading && !stats ? (
               <View style={styles.statsBox} testID="stats-loading">
                 <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
@@ -950,148 +1073,6 @@ export default function App() {
               </View>
             ) : stats ? (
               <>
-                <View style={styles.statsBox} testID="profile-card">
-                  {profileLoading && !profile ? (
-                    <Text style={styles.statsText} testID="profile-loading">
-                      {t("profile.loading")}
-                    </Text>
-                  ) : null}
-                  {profileError ? (
-                    <Text style={styles.errorText} testID="profile-error">
-                      {profileError}
-                    </Text>
-                  ) : null}
-                  {profile ? (
-                    <>
-                      <View style={styles.profileHeader}>
-                        <TouchableOpacity
-                          onPress={handlePickAvatar}
-                          disabled={avatarBusy}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("profile.changePhoto")}
-                          testID="avatar-pick"
-                        >
-                          {avatarUrl(profile) ? (
-                            <Image
-                              source={{ uri: avatarUrl(profile) as string }}
-                              style={styles.avatar}
-                              testID="profile-avatar"
-                            />
-                          ) : (
-                            <View style={styles.avatarFallback} testID="profile-avatar-fallback">
-                              <Text style={styles.avatarInitial}>
-                                {profile.display_name.trim().charAt(0).toUpperCase() || "?"}
-                              </Text>
-                            </View>
-                          )}
-                        </TouchableOpacity>
-                        <View style={styles.profileIdentity}>
-                          {editNameMode ? (
-                            <View style={styles.profileNameRow}>
-                              <TextInput
-                                style={styles.profileNameInput}
-                                testID="profile-inline-name"
-                                accessibilityLabel="display-name"
-                                value={editName}
-                                onChangeText={setEditName}
-                                autoCapitalize="none"
-                                autoFocus
-                              />
-                              <TouchableOpacity
-                                style={styles.profileSaveChip}
-                                testID="edit-save"
-                                accessibilityLabel="profile-save"
-                                onPress={handleSaveDisplayName}
-                                disabled={editBusy || !editName.trim()}
-                              >
-                                <Text style={styles.profileSaveChipText}>
-                                  {editBusy ? t("auth.saving") : t("profile.saveName")}
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          ) : (
-                            <View style={styles.profileNameRow}>
-                              <Text style={styles.profileName} testID="profile-displayname">
-                                {profile.display_name}
-                              </Text>
-                              {stats ? (
-                                <Text style={styles.profileNameCount} testID="profile-name-count">
-                                  ({stats.collected})
-                                </Text>
-                              ) : null}
-                              <TouchableOpacity
-                                style={styles.profileEditButton}
-                                onPress={() => {
-                                  setEditName(profile.display_name);
-                                  setEditError(null);
-                                  setEditSuccess(null);
-                                  setEditNameMode(true);
-                                }}
-                                disabled={editBusy}
-                                accessibilityRole="button"
-                                accessibilityLabel={t("profile.editName")}
-                                testID="profile-name-edit"
-                              >
-                                <Text style={styles.profileEditIcon}>✎</Text>
-                              </TouchableOpacity>
-                            </View>
-                          )}
-                          <Text style={styles.profileEmail} testID="profile-email">
-                            {profile.email}
-                          </Text>
-                          {avatarError ? (
-                            <Text style={styles.errorText} testID="avatar-error">
-                              {avatarError}
-                            </Text>
-                          ) : null}
-                          {editError ? (
-                            <Text style={styles.errorText} testID="edit-error">
-                              {editError}
-                            </Text>
-                          ) : null}
-                          {editSuccess ? (
-                            <Text style={styles.statsText} testID="edit-success">
-                              {editSuccess}
-                            </Text>
-                          ) : null}
-                          {avatarUrl(profile) ? (
-                            <TouchableOpacity
-                              onPress={handleRemoveAvatar}
-                              disabled={avatarBusy}
-                              accessibilityRole="button"
-                              testID="avatar-remove"
-                            >
-                              <Text style={styles.profileRemoveLink}>
-                                {t("profile.removePhotoShort")}
-                              </Text>
-                            </TouchableOpacity>
-                          ) : null}
-                        </View>
-                      </View>
-                    </>
-                  ) : null}
-                  <TouchableOpacity
-                    style={styles.loginButton}
-                    testID="export-btn"
-                    accessibilityLabel="profile-export"
-                    onPress={handleExportProfile}
-                    disabled={exportBusy}
-                  >
-                    <Text style={styles.loginButtonText}>
-                      {exportBusy ? t("profile.exporting") : t("profile.exportJson")}
-                    </Text>
-                  </TouchableOpacity>
-                  {exportError ? (
-                    <Text style={styles.errorText} testID="export-error">
-                      {exportError}
-                    </Text>
-                  ) : null}
-                  {exportJson ? (
-                    <Text style={styles.statsText} testID="export-data" accessibilityLabel="export-result">
-                      {exportJson}
-                    </Text>
-                  ) : null}
-                </View>
                 <View style={styles.statsBox} testID="stats-card">
                   <Text style={styles.statsText} testID="stats-total">
                     {t("profile.collectedTotal", {
@@ -1114,6 +1095,33 @@ export default function App() {
                       collected: collectedCount,
                     })}
                   </Text>
+                </View>
+                <View style={styles.statsBox} testID="account-card">
+                  <TouchableOpacity
+                    style={styles.loginButton}
+                    testID="export-btn"
+                    accessibilityLabel="profile-export"
+                    onPress={handleExportProfile}
+                    disabled={exportBusy}
+                  >
+                    <Text style={styles.loginButtonText}>
+                      {exportBusy ? t("profile.exporting") : t("profile.exportJson")}
+                    </Text>
+                  </TouchableOpacity>
+                  {exportError ? (
+                    <Text style={styles.errorText} testID="export-error">
+                      {exportError}
+                    </Text>
+                  ) : null}
+                  {exportJson ? (
+                    <Text
+                      style={styles.statsText}
+                      testID="export-data"
+                      accessibilityLabel="export-result"
+                    >
+                      {exportJson}
+                    </Text>
+                  ) : null}
                 </View>
                 <TouchableOpacity
                   style={styles.loginButton}
@@ -1214,24 +1222,28 @@ export default function App() {
                 </>
               )}
             </View>
-            <View style={styles.dangerZone} testID="profile-danger-zone">
-              <TouchableOpacity
-                style={styles.dangerLink}
-                testID="delete-account"
-                accessibilityLabel="profile-delete"
-                accessibilityRole="button"
-                onPress={() => setConfirmDelete(true)}
-              >
-                <Text style={styles.dangerLinkText}>{t("profile.deleteAccount")}</Text>
-              </TouchableOpacity>
-            </View>
-            <Modal
-              visible={confirmDelete}
-              transparent
-              animationType="fade"
-              onRequestClose={handleCancelDelete}
-              testID="delete-confirm-modal"
-            >
+            {profile ? (
+              <>
+                <View style={styles.dangerZone} testID="profile-danger-zone">
+                  <TouchableOpacity
+                    style={styles.dangerLink}
+                    testID="delete-account"
+                    accessibilityLabel="profile-delete"
+                    accessibilityRole="button"
+                    onPress={() => setConfirmDelete(true)}
+                  >
+                    <Text style={styles.dangerLinkText}>{t("profile.deleteAccount")}</Text>
+                  </TouchableOpacity>
+                </View>
+                <Modal
+                  visible={confirmDelete}
+                  transparent
+                  animationType="fade"
+                  onRequestClose={() => {
+                    if (!deleteBusy) handleCancelDelete();
+                  }}
+                  testID="delete-confirm-modal"
+                >
               <View style={styles.modalBackdrop}>
                 <View style={styles.modalCard}>
                   <Text style={styles.modalTitle}>{t("profile.deleteModalTitle")}</Text>
@@ -1264,7 +1276,9 @@ export default function App() {
                   </View>
                 </View>
               </View>
-            </Modal>
+                </Modal>
+              </>
+            ) : null}
           </ScrollView>
         )}
       </View>

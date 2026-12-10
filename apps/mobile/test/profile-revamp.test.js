@@ -55,4 +55,20 @@ describe("profile header revamp", () => {
       assert.ok(en.includes(`"${key}"`), `en missing ${key}`);
     }
   });
+
+  it("resets inline editing on logout and delete", () => {
+    const resets = app.split("setEditNameMode(false)").length - 1;
+    assert.ok(resets >= 3, `expected 3 edit-mode resets, got ${resets}`);
+  });
+
+  it("shows identity before stats and gates delete to logged-in profiles", () => {
+    assert.ok(app.includes("{profile || profileLoading || profileError ? ("), "identity card is outside stats branch");
+    assert.ok(app.includes('{profile ? ('), "danger zone requires a profile");
+    assert.ok(app.includes("{stats ? ("), "count is guarded by stats");
+    assert.ok(app.includes("disabled={editBusy || !editName.trim()}"), "empty name cannot save");
+  });
+
+  it("cannot dismiss the delete modal while the request runs", () => {
+    assert.ok(app.includes("if (!deleteBusy) handleCancelDelete();"), "back is gated by deleteBusy");
+  });
 });
