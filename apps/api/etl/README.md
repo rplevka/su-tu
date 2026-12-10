@@ -110,3 +110,59 @@ follow-up before any tip pin ships again.
 Scale note: A02 yields about 7400 named junctions after 100 m dedup vs the
 section 6.5 estimate of 800 theoretical; the estimate counted significant
 rivers only, while A02 names every potok (5565 distinct names).
+
+## Local named-waterway extraction - PBF (section 6.2)
+
+`etl/pbf_confluences.py` is a dependency-free streaming alternative to the
+Overpass endpoint query. It reads the Geofabrik Czechia `.osm.pbf` directly,
+keeps open `waterway=river|stream` ways with a real name, and returns
+endpoint nodes shared by at least two distinct waterway names. Numeric-only
+names, tunnel ways, and covered ways are excluded.
+
+It emits raw JSON candidates with stable `osm:node:<id>` source keys. This
+is not the final POI set: it does not yet apply 100 m deduplication,
+confidence scoring, or pin placement.
+
+Download the source outside the repo (about 911 MB, ODbL):
+
+```
+mkdir -p /tmp/opencode/su-tu-pbf
+curl -L -o /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf \
+  https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf
+curl -L -o /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf.md5 \
+  https://download.geofabrik.de/europe/czech-republic-latest.osm.pbf.md5
+cd /tmp/opencode/su-tu-pbf && md5sum -c czech-republic-latest.osm.pbf.md5
+```
+
+Run:
+
+```
+cd apps/api
+uv run python -m etl.pbf_confluences \
+  --pbf /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf \
+  --out /tmp/opencode/su-tu-pbf/confluences-cz.json
+```
+
+Use `--stats-only` to print counts without the candidate list. The extractor
+reads the PBF twice, once for ways and once for node coordinates, so a full
+Czechia run takes several minutes.
+
+Load into Postgres after categories are seeded:
+
+```
+cd apps/api
+uv run python -m app.core.seed
+uv run python -m etl.load_pbf_confluences \
+  --json etl/fixtures/osm_confluences_cz.json \
+  --source-version osm-pbf-2026-12-10
+```
+
+The loader reuses the published-POI path from `launch_volume`: idempotent
+on `(source, source_id)`, skips existing rows within 100 m, and never
+deletes. `--dry-run` validates the JSON without touching the database.
+
+Tests:
+
+```
+uv run pytest --noconftest apps/api/tests/test_pbf_confluences.py
+```
