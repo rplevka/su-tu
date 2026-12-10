@@ -123,7 +123,7 @@ services:
       - 'traefik.http.routers.su-tu.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)'
       - traefik.http.routers.su-tu.entrypoints=websecure
       - traefik.http.routers.su-tu.tls.certresolver=le
-      - traefik.http.routers.su-tu.priority=10
+      - traefik.http.routers.su-tu.priority=50
       - 'traefik.http.routers.su-tu-http.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)'
       - traefik.http.routers.su-tu-http.entrypoints=web
       - traefik.http.routers.su-tu-http.middlewares=su-tu-https
