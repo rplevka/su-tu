@@ -18,7 +18,7 @@ def problem_response(
     type_url: str | None = None,
     request_id: str | None = None,
     headers: dict[str, str] | None = None,
-):
+) -> JSONResponse:
     content: dict[str, object] = {
         "type": type_url or f"https://su-tu.cz/errors/{code.lower()}",
         "title": title,
@@ -35,7 +35,9 @@ def problem_response(
     )
 
 
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
     # pydantic validation -> 422 with problem+json (§8.4)
     # exc.errors() gives structured details; join for human-readable
     try:
@@ -45,7 +47,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
 
 
-async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
     # Convert FastAPI/Starlette HTTPException to problem+json (§8.4)
     code_map = {
         401: "UNAUTHORIZED",
@@ -73,7 +77,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     return problem_response(exc.status_code, title, str(exc.detail), code)
 
 
-async def unhandled_exception_handler(request: Request, exc: Exception):
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     # Catch-all for §8.4 unhandled path, fail-open Telegram alert (§16)
     # Includes request_id for correlation, no PII or secrets in logs.
     try:

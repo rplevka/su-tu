@@ -1,6 +1,7 @@
 """Auth router - §12, §13.1."""
 
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -31,7 +32,7 @@ router = APIRouter()
 async def register(
     payload: RegisterRequest,
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     # Check duplicate email (§13.1 -> 409)
     existing = await get_user_by_email(session, payload.email)
     if existing is not None:
@@ -70,7 +71,7 @@ async def register(
 async def login(
     payload: LoginRequest,
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     user = await get_user_by_email(session, payload.email)
     if user is None or not user.password_hash or not verify_password(
         payload.password, user.password_hash
@@ -108,7 +109,7 @@ async def login(
 async def refresh(
     payload: RefreshRequest,
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     token = payload.get_token()
     # Also allow Authorization header fallback for refresh token
     # if body token missing, try to read from request? But we have payload only.
@@ -193,7 +194,7 @@ async def refresh(
 async def logout(
     request: Request,
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     # Accept refresh token from body JSON or Authorization header
     token: str | None = None
     # Try to parse JSON body first

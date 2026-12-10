@@ -7,6 +7,7 @@ scraping on the hobby VM, reads only, fail-open when DB is down.
 
 import logging
 import time
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
@@ -28,7 +29,7 @@ async def _check_db(session: AsyncSession) -> None:
 async def health(
     request: Request,
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     """Liveness plus DB check, 503 with alert when DB is down (§16)."""
     try:
         from app.core.logging import get_request_id_from_request
@@ -68,7 +69,7 @@ async def health(
 async def health_db(
     request: Request,
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     """DB plus PostGIS check with fail-open alert (§16)."""
     try:
         from app.core.logging import get_request_id_from_request
@@ -110,7 +111,9 @@ async def health_db(
 
 
 @router.get("/metrics", include_in_schema=False)
-async def metrics(request: Request, session: AsyncSession = Depends(get_session)):  # noqa: B008
+async def metrics(
+    request: Request, session: AsyncSession = Depends(get_session)  # noqa: B008
+) -> Response:
     """Prometheus text format without client lib (§16).
 
     Public with no auth so Prometheus can scrape without credentials.

@@ -40,7 +40,7 @@ async def _cache_get(key: str) -> Any | None:  # noqa: ANN401
     try:
         val = await redis_client.get(key)
         if val is not None:
-            data = json.loads(val)  # type: ignore[arg-type]
+            data = json.loads(val)
             _memory_cache[key] = (data, _time.time() + CACHE_TTL_SECONDS)
             return data
     except Exception:
@@ -72,7 +72,9 @@ def _cache_key(prefix: str, params: dict[str, Any]) -> str:
 # Categories - §13.1 GET /categories, GET /categories/{slug}
 # ---------------------------------------------------------------------------
 @router.get("/categories")
-async def list_categories(session: AsyncSession = Depends(get_session)):  # noqa: B008
+async def list_categories(
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
     key = "categories:list"
     cached = await _cache_get(key)
     if cached is not None:
@@ -99,7 +101,9 @@ async def list_categories(session: AsyncSession = Depends(get_session)):  # noqa
 
 
 @router.get("/categories/{slug}")
-async def get_category(slug: str, session: AsyncSession = Depends(get_session)):  # noqa: B008
+async def get_category(
+    slug: str, session: AsyncSession = Depends(get_session)  # noqa: B008
+) -> Any:
     # Validate slug pattern similar to DB constraint (§14)
     cat = await service.get_category_by_slug(session, slug)
     if cat is None:
@@ -130,7 +134,7 @@ async def list_pois(
     limit: int = Query(20, ge=1, le=100, description="limit <=100"),
     offset: int = Query(0, ge=0, description="offset"),
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     # Validate status allowed values (§14 check)
     if status not in ("published", "hidden", "pending"):
         detail = "status must be one of published, hidden, pending"
@@ -187,7 +191,7 @@ async def pois_near(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_session),  # noqa: B008
-):
+) -> Any:
     if status not in ("published", "hidden", "pending"):
         detail = "status must be one of published, hidden, pending"
         return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
@@ -234,7 +238,9 @@ async def pois_near(
 
 
 @router.get("/pois/{poi_id}")
-async def get_poi(poi_id: int, session: AsyncSession = Depends(get_session)):  # noqa: B008
+async def get_poi(
+    poi_id: int, session: AsyncSession = Depends(get_session)  # noqa: B008
+) -> Any:
     result = await service.get_poi_by_id(session, poi_id)
     if result is None:
         return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")

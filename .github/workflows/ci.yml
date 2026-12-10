@@ -10,13 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: pnpm
+          node-version: 22
+      - uses: pnpm/action-setup@v4
       - name: Install (frozen)
         run: pnpm install --frozen-lockfile
       - name: Age gate (7d)
@@ -32,6 +29,33 @@ jobs:
 
   python:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: su_tu
+          POSTGRES_PASSWORD: su_tu_dev_password
+          POSTGRES_DB: su_tu
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U su_tu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://su_tu:su_tu_dev_password@localhost:5432/su_tu
+      TEST_DATABASE_URL: postgresql+asyncpg://su_tu:su_tu_dev_password@localhost:5432/su_tu
+      REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -48,6 +72,12 @@ jobs:
       - name: Typecheck (mypy)
         working-directory: apps/api
         run: uv run mypy app
+      - name: Migrate
+        working-directory: apps/api
+        run: uv run alembic upgrade head
+      - name: Seed
+        working-directory: apps/api
+        run: uv run python -m app.core.seed
       - name: Test
         working-directory: apps/api
         run: uv run pytest -q
@@ -56,6 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare env
+        run: cp .env.example .env
       - name: Compose config
         run: docker compose config
       - name: Compose dev config
@@ -63,4 +95,4 @@ jobs:
       - name: Build API
         run: docker build -f apps/api/Dockerfile apps/api
       - name: Build Web
-        run: docker build -f apps/web/Dockerfile apps/web
+        run: docker build -f apps/web/Dockerfile .

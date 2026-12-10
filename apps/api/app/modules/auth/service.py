@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -52,7 +53,7 @@ def create_access_token(user_id: int) -> str:
         "jti": jti,
         "type": "access",
     }
-    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
+    return str(jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm))
 
 
 def create_refresh_token_payload(user_id: int) -> tuple[str, str, datetime]:
@@ -79,9 +80,12 @@ async def store_refresh_token(
     return rt
 
 
-def decode_token(token: str) -> dict:
+def decode_token(token: str) -> dict[str, Any]:
     """Decode and verify signature/exp. Raises JWTError on failure."""
-    return jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm])
+    return cast(
+        dict[str, Any],
+        jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm]),
+    )
 
 
 async def get_user_by_email(session: AsyncSession, email: str) -> User | None:
