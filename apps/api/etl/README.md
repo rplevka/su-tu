@@ -166,3 +166,41 @@ Tests:
 ```
 uv run pytest --noconftest apps/api/tests/test_pbf_confluences.py
 ```
+
+## Bank pin wedge pass - dry run
+
+`etl/bank_pins.py` moves each candidate from the river centerline to the
+nearest water-land boundary vertex inside the upstream wedge between river
+A and river B. The pin is an exact boundary vertex; there is no inland
+offset. The configurable collection radius is expected to cover standing
+on the bank.
+
+Rules:
+
+- The crossing must be inside a water area or on its boundary. A nearby
+  unrelated water polygon cannot supply a vertex.
+- Boundary vertices that are also named-waterway centerline nodes are
+  skipped: they are water-mapping artifacts, not land tips.
+- Water areas come from closed `natural=water`, `water=*`, or
+  `waterway=riverbank` ways and from multipolygon relations. Relation
+  outer member ways are stitched into rings; inner rings are ignored.
+- Movement is capped at 300 m. If no wedge vertex is available, the pin
+  stays at the crossing.
+- The pass is dry-run only and writes JSON; it never touches Postgres.
+
+```
+cd apps/api
+uv run python -m etl.bank_pins \
+  --pbf /tmp/opencode/su-tu-pbf/czech-republic-latest.osm.pbf \
+  --candidates etl/fixtures/osm_confluences_cz.json \
+  --out /tmp/opencode/su-tu-pbf/bank-pins-cz.json
+```
+
+The PBF is read three times: relations and ways, relation member way refs,
+then node coordinates.
+
+Tests:
+
+```
+uv run pytest --noconftest apps/api/tests/test_bank_pins.py
+```

@@ -1,0 +1,406 @@
+"""A-B wedge bank pin selection.
+
+At a confluence, the desired pin is the nearest water-land boundary
+vertex inside the upstream wedge between river A and river B. No inland
+offset is applied: the configurable collection radius covers standing on
+the bank.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from etl.pbf_confluences import (
+    ConfluenceCandidate,
+    WayRecord,
+    read_bank_inputs,
+    read_node_coords,
+)
+
+_M_PER_DEG_LAT = 110_540.0
+_M_PER_DEG_LON = 111_320.0
+_GRID_DEG = 0.01
+
+
+def _norm_angle(value: float) -> float:
+    while value > math.pi:
+        value -= 2 * math.pi
+    while value < -math.pi:
+        value += 2 * math.pi
+    return value
+
+
+def _point_on_segment(
+    point: tuple[float, float],
+    start: tuple[float, float],
+    end: tuple[float, float],
+) -> bool:
+    x, y = point
+    x1, y1 = start
+    x2, y2 = end
+    cross = (x - x1) * (y2 - y1) - (y - y1) * (x2 - x1)
+    if abs(cross) > 1e-12:
+        return False
+    dot = (x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)
+    if dot < -1e-12:
+        return False
+    length_squared = (x2 - x1) ** 2 + (y2 - y1) ** 2
+    return dot <= length_squared + 1e-12
+
+
+def point_in_polygon(
+    point: tuple[float, float],
+    ring: Sequence[tuple[float, float]],
+) -> bool:
+    """Return True when the point is inside the ring or on its boundary."""
+    coords = list(ring)
+    if len(coords) > 1 and coords[0] == coords[-1]:
+        coords = coords[:-1]
+    if len(coords) < 3:
+        return False
+    inside = False
+    count = len(coords)
+    for index in range(count):
+        start = coords[index]
+        end = coords[(index + 1) % count]
+        if _point_on_segment(point, start, end):
+            return True
+        y1 = start[1]
+        y2 = end[1]
+        if (y1 > point[1]) != (y2 > point[1]):
+            crossing_x = start[0] + (point[1] - y1) * (end[0] - start[0]) / (y2 - y1)
+            if point[0] < crossing_x:
+                inside = not inside
+    return inside
+
+
+def containing_polygons(
+    polygons: Iterable[Sequence[tuple[float, float]]],
+    point: tuple[float, float],
+) -> list[Sequence[tuple[float, float]]]:
+    """Keep only water areas that contain the crossing point."""
+    return [polygon for polygon in polygons if point_in_polygon(point, polygon)]
+
+
+def _local_vector(
+    crossing: tuple[float, float],
+    point: tuple[float, float],
+) -> tuple[float, float, float]:
+    lon, lat = crossing
+    x, y = point
+    dx = (x - lon) * _M_PER_DEG_LON * math.cos(math.radians(lat))
+    dy = (y - lat) * _M_PER_DEG_LAT
+    return dx, dy, math.hypot(dx, dy)
+
+
+def find_wedge_vertex(
+    polygons: Iterable[Sequence[tuple[float, float]]],
+    *,
+    crossing: tuple[float, float],
+    upstream_a: tuple[float, float],
+    upstream_b: tuple[float, float],
+    max_distance_m: float = 300.0,
+    excluded_points: set[tuple[float, float]] | None = None,
+) -> tuple[float, float, float] | None:
+    """Return the nearest boundary vertex in the upstream A-B wedge.
+
+    ``upstream_a`` and ``upstream_b`` are local east/north direction
+    vectors pointing away from the crossing along each incoming river.
+    ``excluded_points`` drops boundary vertices that are waterway
+    centerline nodes, which are mapping artifacts rather than land tips.
+    """
+    ax, ay = upstream_a
+    bx, by = upstream_b
+    an = math.hypot(ax, ay)
+    bn = math.hypot(bx, by)
+    if an <= 0 or bn <= 0:
+        return None
+    ax, ay = ax / an, ay / an
+    bx, by = bx / bn, by / bn
+
+    sx, sy = ax + bx, ay + by
+    if math.hypot(sx, sy) <= 0.01:
+        return None
+    amid = math.atan2(sy, sx)
+    aa = math.atan2(ay, ax)
+    ab = math.atan2(by, bx)
+    half = abs(_norm_angle(aa - ab)) / 2
+    if half <= 0:
+        return None
+
+    best: tuple[float, float, float] | None = None
+    for polygon in polygons:
+        coords = list(polygon)
+        if len(coords) > 1 and coords[0] == coords[-1]:
+            coords = coords[:-1]
+        for vertex in coords:
+            if excluded_points and vertex in excluded_points:
+                continue
+            dx, dy, distance = _local_vector(crossing, vertex)
+            if distance <= 0 or distance > max_distance_m:
+                continue
+            direction = math.atan2(dy, dx)
+            if abs(_norm_angle(direction - amid)) > half + 1e-9:
+                continue
+            if best is None or distance < best[2]:
+                best = (vertex[0], vertex[1], distance)
+    return best
+
+
+def upstream_vectors(
+    candidate: ConfluenceCandidate,
+    ways_by_id: Mapping[int, WayRecord],
+    coords: Mapping[int, tuple[float, float]],
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Return upstream vectors for the two named endpoint ways at a node."""
+    node_id = candidate.node_id
+    by_name: dict[str, tuple[float, float]] = {}
+    for way_id in sorted(candidate.way_ids):
+        way = ways_by_id.get(way_id)
+        if way is None or way.name not in candidate.names or way.name in by_name:
+            continue
+        if len(way.node_refs) < 2:
+            continue
+        if way.node_refs[-1] == node_id:
+            neighbor = way.node_refs[-2]
+        elif way.node_refs[0] == node_id:
+            # A way starting at the node is normally the downstream combined
+            # river, not an upstream branch.
+            continue
+        else:
+            try:
+                index = way.node_refs.index(node_id)
+            except ValueError:
+                continue
+            if index == 0 or index == len(way.node_refs) - 1:
+                continue
+            # Waterways are normally drawn downstream, so the previous node
+            # is the upstream side of an interior confluence node.
+            neighbor = way.node_refs[index - 1]
+        neighbor_coord = coords.get(neighbor)
+        if neighbor_coord is None:
+            continue
+        dx, dy, _distance = _local_vector((candidate.lon, candidate.lat), neighbor_coord)
+        if dx == 0 and dy == 0:
+            continue
+        by_name[way.name] = (dx, dy)
+
+    if len(by_name) < 2:
+        return None
+    names = sorted(by_name)[:2]
+    return by_name[names[0]], by_name[names[1]]
+
+
+def _cell(lon: float, lat: float) -> tuple[int, int]:
+    return math.floor(lon / _GRID_DEG), math.floor(lat / _GRID_DEG)
+
+
+def _build_grid(
+    polygons: Sequence[list[tuple[float, float]]],
+) -> dict[tuple[int, int], list[int]]:
+    grid: dict[tuple[int, int], list[int]] = {}
+    for index, coords in enumerate(polygons):
+        lons = [point[0] for point in coords]
+        lats = [point[1] for point in coords]
+        min_cell_x, min_cell_y = _cell(min(lons), min(lats))
+        max_cell_x, max_cell_y = _cell(max(lons), max(lats))
+        for cell_x in range(min_cell_x, max_cell_x + 1):
+            for cell_y in range(min_cell_y, max_cell_y + 1):
+                grid.setdefault((cell_x, cell_y), []).append(index)
+    return grid
+
+
+def _nearby_polygons(
+    grid: Mapping[tuple[int, int], list[int]],
+    polygons: Sequence[list[tuple[float, float]]],
+    lon: float,
+    lat: float,
+) -> list[list[tuple[float, float]]]:
+    cell_x, cell_y = _cell(lon, lat)
+    indexes: set[int] = set()
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            indexes.update(grid.get((cell_x + dx, cell_y + dy), ()))
+    return [polygons[index] for index in indexes]
+
+
+def _candidate_from_item(item: Mapping[str, Any]) -> ConfluenceCandidate:
+    return ConfluenceCandidate(
+        node_id=int(item["node_id"]),
+        lon=float(item["lon"]),
+        lat=float(item["lat"]),
+        names=tuple(item["names"]),
+        way_ids=tuple(int(way_id) for way_id in item["way_ids"]),
+    )
+
+
+def neighbor_nodes(
+    candidates: Sequence[ConfluenceCandidate],
+    ways_by_id: Mapping[int, WayRecord],
+) -> set[int]:
+    requested: set[int] = set()
+    for candidate in candidates:
+        for way_id in candidate.way_ids:
+            way = ways_by_id.get(way_id)
+            if way is None or len(way.node_refs) < 2:
+                continue
+            if way.node_refs[-1] == candidate.node_id:
+                requested.add(way.node_refs[-2])
+            elif way.node_refs[0] == candidate.node_id:
+                continue
+            else:
+                try:
+                    index = way.node_refs.index(candidate.node_id)
+                except ValueError:
+                    continue
+                if 0 < index < len(way.node_refs) - 1:
+                    requested.add(way.node_refs[index - 1])
+    return requested
+
+
+def build_bank_pins(
+    pbf_path: Path,
+    candidates: Sequence[ConfluenceCandidate],
+    *,
+    max_distance_m: float = 300.0,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    ways, _infra_nodes, polygons = read_bank_inputs(pbf_path)
+    ways_by_id = {way.way_id: way for way in ways}
+
+    requested = {candidate.node_id for candidate in candidates}
+    requested.update(neighbor_nodes(candidates, ways_by_id))
+    for polygon in polygons:
+        requested.update(polygon.node_refs)
+    coords = read_node_coords(pbf_path, requested)
+
+    polygon_coords: list[list[tuple[float, float]]] = []
+    for polygon in polygons:
+        points = [coords[node_id] for node_id in polygon.node_refs if node_id in coords]
+        if len(points) >= 4:
+            polygon_coords.append(points)
+    grid = _build_grid(polygon_coords)
+    waterway_nodes = {node_id for way in ways for node_id in way.node_refs}
+    excluded_points = {
+        coords[node_id]
+        for polygon in polygons
+        for node_id in polygon.node_refs
+        if node_id in waterway_nodes and node_id in coords
+    }
+
+    rows: list[dict[str, Any]] = []
+    stats: dict[str, Any] = {
+        "total": len(candidates),
+        "wedge_tip": 0,
+        "crossing": 0,
+        "no_upstream": 0,
+        "no_water": 0,
+        "outside_water": 0,
+        "no_wedge": 0,
+        "max_moved_m": 0.0,
+        "sum_moved_m": 0.0,
+    }
+    for candidate in candidates:
+        original = (candidate.lon, candidate.lat)
+        pin = original
+        pin_rule = "crossing"
+        reason = ""
+        moved_m = 0.0
+        upstream = upstream_vectors(candidate, ways_by_id, coords)
+        nearby = _nearby_polygons(grid, polygon_coords, candidate.lon, candidate.lat)
+        if upstream is None:
+            reason = "no_upstream"
+            stats["no_upstream"] += 1
+        elif not nearby:
+            reason = "no_water"
+            stats["no_water"] += 1
+        else:
+            containing = containing_polygons(nearby, original)
+            if not containing:
+                reason = "outside_water"
+                stats["outside_water"] += 1
+            else:
+                result = find_wedge_vertex(
+                    containing,
+                    crossing=original,
+                    upstream_a=upstream[0],
+                    upstream_b=upstream[1],
+                    max_distance_m=max_distance_m,
+                    excluded_points=excluded_points,
+                )
+                if result is None:
+                    reason = "no_wedge"
+                    stats["no_wedge"] += 1
+                else:
+                    pin = (result[0], result[1])
+                    moved_m = result[2]
+                    pin_rule = "wedge_tip"
+                    stats["wedge_tip"] += 1
+                    stats["max_moved_m"] = max(stats["max_moved_m"], moved_m)
+                    stats["sum_moved_m"] += moved_m
+        if pin_rule == "crossing":
+            stats["crossing"] += 1
+        rows.append(
+            {
+                "source_key": f"osm:node:{candidate.node_id}",
+                "node_id": candidate.node_id,
+                "names": list(candidate.names),
+                "way_ids": list(candidate.way_ids),
+                "original_lon": round(candidate.lon, 7),
+                "original_lat": round(candidate.lat, 7),
+                "pin_lon": round(pin[0], 7),
+                "pin_lat": round(pin[1], 7),
+                "moved_m": round(moved_m, 1),
+                "pin_rule": pin_rule,
+                "reason": reason,
+            }
+        )
+    if stats["wedge_tip"]:
+        stats["avg_moved_m"] = round(stats["sum_moved_m"] / stats["wedge_tip"], 1)
+    else:
+        stats["avg_moved_m"] = 0.0
+    stats["max_moved_m"] = round(stats["max_moved_m"], 1)
+    stats["sum_moved_m"] = round(stats["sum_moved_m"], 1)
+    stats["polygons"] = len(polygon_coords)
+    stats["ways"] = len(ways)
+    return rows, stats
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Dry-run A-B wedge bank pins from a Geofabrik PBF")
+    parser.add_argument("--pbf", required=True, help="Path to the .osm.pbf file")
+    parser.add_argument("--candidates", required=True, help="Candidate JSON from pbf_confluences")
+    parser.add_argument("--out", required=True, help="Output JSON path")
+    parser.add_argument("--max-distance-m", type=float, default=300.0)
+    args = parser.parse_args(argv)
+
+    payload = json.loads(Path(args.candidates).read_text(encoding="utf-8"))
+    candidates = [_candidate_from_item(item) for item in payload.get("candidates", [])]
+    rows, stats = build_bank_pins(
+        Path(args.pbf),
+        candidates,
+        max_distance_m=args.max_distance_m,
+    )
+    output = {"stats": stats, "candidates": rows}
+    Path(args.out).write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
+    print(json.dumps(stats, indent=2, ensure_ascii=False))
+    printed = 0
+    for row in rows:
+        if row["pin_rule"] == "wedge_tip":
+            print(
+                f"{row['source_key']} {row['names']} "
+                f"{row['original_lon']},{row['original_lat']} -> "
+                f"{row['pin_lon']},{row['pin_lat']} ({row['moved_m']}m)"
+            )
+            printed += 1
+            if printed >= 10:
+                break
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
