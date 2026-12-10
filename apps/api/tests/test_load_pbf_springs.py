@@ -185,6 +185,7 @@ async def test_load_rows_skips_spring_near_seed(db_session) -> None:
         )
         assert stats["skipped_seed_nearby"] == 1
         assert stats["inserted"] == 0
+        assert stats["total"] == 1
         stored = await db_session.execute(
             text("SELECT id FROM pois WHERE source_id = :source_id"),
             {"source_id": source_id},

@@ -169,6 +169,7 @@ async def load_rows(
         kept.append(row)
     stats = await apply_launch_to_pois(kept, session)
     stats["skipped_seed_nearby"] = skipped_seed_nearby
+    stats["total"] = len(rows)
     return stats
 
 
