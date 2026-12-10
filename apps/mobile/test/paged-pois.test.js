@@ -173,7 +173,7 @@ describe("paged full-dataset loading through existing POI endpoint", () => {
     assert.ok(api.includes("isBboxUsable"), "api must keep bbox guard");
     const app = read(appPath);
     assert.ok(app.includes("isDetailedViewport"), "App must use the viewport policy");
-    assert.ok(app.includes("onPage"), "App must render pages progressively");
+    assert.ok(!app.includes("onPage"), "App must swap pages only when complete");
     assert.ok(app.includes("maxPages"), "App must cap wide viewport paging");
     assert.ok(!app.includes("effectiveBbox"), "App must not fall back to a global load");
     assert.ok(app.includes("fetchAllPois"), "App must load via paged endpoint");

@@ -28,7 +28,7 @@ export const en = {
   "filter.mapLinkCopied": "Map link copied",
   "filter.loginHint": "Login to filter by collected state - currently showing all.",
   "filter.loginTitle": "Login to use collected filter",
-  "filter.zoomForMore": "Zoom in for more points ({loaded} of {total})",
+  "filter.zoomForMore": "Zoom in for more points",
 
   "map.locate": "Locate",
   "map.locating": "Locating...",

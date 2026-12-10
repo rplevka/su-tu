@@ -89,10 +89,15 @@ describe("App viewport wiring", () => {
   it("loads the visible bbox and caps wide views", () => {
     const t = read(appPath);
     assert.ok(t.includes("isDetailedViewport"), "App must use the viewport policy");
-    assert.ok(t.includes("onPage"), "App must render pages progressively");
     assert.ok(t.includes("maxPages"), "App must cap wide viewport paging");
     assert.ok(t.includes("bboxFromRegion"), "App must seed and use the visible bbox");
     assert.ok(!t.includes("effectiveBbox"), "App must not fall back to a global load");
+  });
+
+  it("does not swap partial pages into the map", () => {
+    const t = read(appPath);
+    assert.ok(!t.includes("onPage"), "App must not render partial page updates");
+    assert.ok(!t.includes("loaded: pois.length"), "hint must not show changing counts");
   });
 
   it("keeps the zoom hint out of the map layout", () => {

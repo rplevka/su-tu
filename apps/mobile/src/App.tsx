@@ -95,7 +95,6 @@ export default function App() {
   const [bbox, setBbox] = useState<string>(INITIAL_BBOX);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pois, setPois] = useState<PoiFeature[]>([]);
-  const [poiTotal, setPoiTotal] = useState(0);
   const [truncated, setTruncated] = useState(false);
   const requestSeq = useRef(0);
   const [visits, setVisits] = useState<MyVisit[]>([]);
@@ -170,18 +169,13 @@ export default function App() {
             offset: 0,
             pageSize: 100,
             maxPages: detailed ? 500 : 1,
-            onPage: (features, total) => {
-              if (cancelled || requestId !== requestSeq.current) return;
-              setPois(features);
-              setPoiTotal(total);
-              setTruncated(total > features.length);
-            },
             shouldStop: () => cancelled || requestId !== requestSeq.current,
           });
           if (!cancelled && requestId === requestSeq.current) {
-            setPois(data.features ?? []);
-            setPoiTotal(data.total ?? data.features.length);
-            setTruncated((data.total ?? 0) > (data.features?.length ?? 0));
+            const features = data.features ?? [];
+            const total = data.total ?? features.length;
+            setPois(features);
+            setTruncated(total > features.length);
           }
         } catch (e) {
           if (!cancelled && requestId === requestSeq.current) {
@@ -762,7 +756,7 @@ export default function App() {
           >
             <View style={styles.zoomHintBubble}>
               <Text style={styles.zoomHintText}>
-                {t("filter.zoomForMore", { loaded: pois.length, total: poiTotal })}
+                {t("filter.zoomForMore")}
               </Text>
             </View>
           </View>
