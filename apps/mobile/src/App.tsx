@@ -741,11 +741,6 @@ export default function App() {
               {filteredPois.length} / {pois.length}
             </Text>
           </View>
-          {truncated && (
-            <Text style={styles.filterHint} testID="filter-zoom-hint">
-              {t("filter.zoomForMore", { loaded: pois.length, total: poiTotal })}
-            </Text>
-          )}
           {visitsUnauthorized && collectedFilter !== "all" && (
             <Text style={styles.filterHint} testID="filter-hint">
               {t("filter.loginHint")}
@@ -759,6 +754,19 @@ export default function App() {
         </Text>
       )}
       <View style={styles.content}>
+        {truncated && activeTab === "map" && (
+          <View
+            style={styles.zoomHintOverlay}
+            pointerEvents="none"
+            testID="filter-zoom-hint"
+          >
+            <View style={styles.zoomHintBubble}>
+              <Text style={styles.zoomHintText}>
+                {t("filter.zoomForMore", { loaded: pois.length, total: poiTotal })}
+              </Text>
+            </View>
+          </View>
+        )}
         {activeTab === "map" && (
           <MapScreen
             pois={filteredPois}
@@ -1213,6 +1221,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     fontSize: 12,
   },
+  zoomHintOverlay: {
+    position: "absolute",
+    top: 8,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 5,
+  },
+  zoomHintBubble: {
+    backgroundColor: "rgba(255,255,255,0.95)",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  zoomHintText: { color: "#334155", fontSize: 12 },
   filterBar: {
     paddingHorizontal: 12,
     paddingTop: 8,

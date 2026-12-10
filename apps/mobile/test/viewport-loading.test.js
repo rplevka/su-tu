@@ -94,4 +94,10 @@ describe("App viewport wiring", () => {
     assert.ok(t.includes("bboxFromRegion"), "App must seed and use the visible bbox");
     assert.ok(!t.includes("effectiveBbox"), "App must not fall back to a global load");
   });
+
+  it("keeps the zoom hint out of the map layout", () => {
+    const t = read(appPath);
+    assert.ok(t.includes("zoomHintOverlay"), "zoom hint must not change map height");
+    assert.ok(t.includes('pointerEvents="none"'), "zoom hint must not take touches");
+  });
 });
