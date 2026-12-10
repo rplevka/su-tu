@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from etl.pbf_springs import is_spring, read_spring_nodes
+from etl.pbf_springs import _parse_dense_nodes, is_spring, read_spring_nodes
 
 
 def _varint(value: int) -> bytes:
@@ -157,6 +157,25 @@ def test_is_spring_accepts_natural_and_man_made() -> None:
     assert is_spring({"natural": "spring"}) is True
     assert is_spring({"man_made": "spring"}) is True
     assert is_spring({"man_made": "water_well"}) is False
+
+
+def test_dense_parser_keeps_tags_aligned_when_a_pair_is_dangling() -> None:
+    strings = ["", "name", "Dense spring", "man_made", "spring"]
+    data = _dense(
+        ids=[10, 11],
+        lon_raw=[10_000_000, 11_000_000],
+        lat_raw=[10_000_000, 11_000_000],
+        # Node 10 has a dangling name key before its terminator.
+        keys_vals=[3, 4, 1, 0, 3, 4, 1, 2, 0],
+    )
+
+    nodes = _parse_dense_nodes(data, strings, 100, 0, 0)
+
+    assert [(node.node_id, node.tags.get("name")) for node in nodes] == [
+        (10, None),
+        (11, "Dense spring"),
+    ]
+    assert nodes[0].tags["man_made"] == "spring"
 
 
 def test_cli_writes_spring_candidates(tmp_path: Path) -> None:

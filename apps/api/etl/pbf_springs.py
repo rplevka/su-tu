@@ -123,8 +123,8 @@ def _parse_dense_nodes(
             keys: list[int] = []
             vals: list[int] = []
             while position < len(keys_vals) and keys_vals[position] != 0:
-                if position + 1 >= len(keys_vals):
-                    position = len(keys_vals)
+                if position + 1 >= len(keys_vals) or keys_vals[position + 1] == 0:
+                    position += 1
                     break
                 keys.append(keys_vals[position])
                 vals.append(keys_vals[position + 1])

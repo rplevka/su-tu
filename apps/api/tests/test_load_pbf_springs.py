@@ -28,6 +28,13 @@ def test_gate_rejects_unnamed_and_bad_states() -> None:
     assert is_importable_spring({"natural": "spring", "name": "X", "intermittent": "no"}) is True
     assert is_importable_spring({"natural": "spring", "name": "X", "seasonal": "yes"}) is False
     assert (
+        is_importable_spring({"natural": "spring", "name": "X", "seasonal": "wet_season"}) is False
+    )
+    assert (
+        is_importable_spring({"natural": "spring", "name": "X", "seasonal": "dry_season"}) is False
+    )
+    assert is_importable_spring({"natural": "spring", "name": "X", "seasonal": "no"}) is True
+    assert (
         is_importable_spring({"natural": "spring", "name": "X", "permanence": "seasonal"}) is False
     )
     assert is_importable_spring({"natural": "spring", "name": "X", "access": "private"}) is False
@@ -72,6 +79,7 @@ def test_spring_metadata_maps_osm_tags() -> None:
         "wikipedia": "cs:Pramen",
         "website": "https://example.cz",
         "osm_node_id": 123,
+        "requires_review": False,
     }
 
 
@@ -221,7 +229,7 @@ async def test_load_rows_uses_normal_100m_dedup(db_session) -> None:
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-spring-anchor', 'Anchor', "
                 "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
-                "'test', :anchor_id, 'test', 'medium', 'published', '{}'::jsonb)"
+                "'test', :anchor_id, 'test', 'low', 'published', '{}'::jsonb)"
             ),
             {"anchor_id": anchor_id},
         )
@@ -231,5 +239,11 @@ async def test_load_rows_uses_normal_100m_dedup(db_session) -> None:
 
         assert stats["inserted"] == 0
         assert stats["skipped_nearby"] == 1
+        assert stats["updated"] == 0
+        anchor = await db_session.execute(
+            text("SELECT source_id, confidence FROM pois WHERE source_id = :source_id"),
+            {"source_id": anchor_id},
+        )
+        assert anchor.fetchone() == (anchor_id, "low")
     finally:
         await _delete_rows(db_session, [anchor_id, source_id])
