@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
@@ -20,7 +20,6 @@ import {
   VisitApiError,
   newClientUuid,
   postVisit,
-  type Category,
   type PoiFeature,
   type PostVisitInput,
   type VisitSuccess,
@@ -44,6 +43,7 @@ import {
   parseLeafletMessage,
 } from "../lib/leafletMap";
 import type { MobilePosition } from "../hooks/useLocation";
+import { formatDistance, type Units } from "../lib/units";
 
 export type Region = ClusterRegion;
 
@@ -123,9 +123,6 @@ export async function flushPendingQueue(): Promise<void> {
 
 export type MapScreenProps = {
   pois: PoiFeature[];
-  categories: Category[];
-  activeCategory: string | null;
-  onCategoryChange: (slug: string | null) => void;
   visitedIds: Set<number>;
   userLocation: MobilePosition | null;
   selected: PoiFeature | null;
@@ -136,13 +133,11 @@ export type MapScreenProps = {
   locationError: string | null;
   onCollected?: (visit: VisitSuccess) => void;
   locale?: Locale;
+  units: Units;
 };
 
 export default function MapScreen({
   pois,
-  categories,
-  activeCategory,
-  onCategoryChange,
   visitedIds,
   userLocation,
   selected,
@@ -153,11 +148,13 @@ export default function MapScreen({
   locationError,
   onCollected,
   locale = "cs",
+  units,
 }: MapScreenProps) {
   const t = (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
     tr(locale, key, params);
   const webRef = useRef<WebView | null>(null);
   const centerOnFix = useRef(false);
+  const headingRef = useRef(0);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
@@ -165,6 +162,7 @@ export default function MapScreen({
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
+  const sheetAnim = useRef(new Animated.Value(400)).current;
   const mapSource = useMemo(
     () => ({
       html: leafletHtml(CZ_INITIAL_REGION),
@@ -187,12 +185,16 @@ export default function MapScreen({
     let lastUpdate = 0;
     Location.watchHeadingAsync((value) => {
       const now = Date.now();
-      if (now - lastUpdate < 200) return;
+      if (now - lastUpdate < 100) return;
       lastUpdate = now;
       const raw = value.trueHeading >= 0 ? value.trueHeading : value.magHeading;
-      if (Number.isFinite(raw)) {
-        setHeading(((raw % 360) + 360) % 360);
-      }
+      if (!Number.isFinite(raw)) return;
+      const base = ((headingRef.current % 360) + 360) % 360;
+      let delta = raw - base;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      headingRef.current += delta;
+      setHeading(headingRef.current);
     })
       .then((sub) => {
         if (disposed) sub.remove();
@@ -222,6 +224,27 @@ export default function MapScreen({
   }, [userLocation]);
 
   const selectedId = selected?.properties.id ?? null;
+  useEffect(() => {
+    if (selectedId == null) return;
+    sheetAnim.setValue(380);
+    Animated.timing(sheetAnim, {
+      toValue: 0,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [selectedId, sheetAnim]);
+
+  const closeDetail = () => {
+    Animated.timing(sheetAnim, {
+      toValue: 420,
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) onSelect(null);
+    });
+  };
   useEffect(() => {
     setCollecting(false);
     setCollectMsg(null);
@@ -357,6 +380,10 @@ export default function MapScreen({
       setMapError(message.message);
       return;
     }
+    if (message.type === "dismiss") {
+      closeDetail();
+      return;
+    }
     if (message.type === "region") {
       setRegion(message.region);
       onRegionChange(bboxFromRegion(message.region));
@@ -438,7 +465,14 @@ export default function MapScreen({
             e.code === "MOCK_LOCATION" ||
             e.code === "TOO_FAST")
         ) {
-          setCollectMsg(e.detail);
+          const keyByCode: Record<string, Parameters<typeof t>[0]> = {
+            TOO_FAR: "detail.errorTooFar",
+            BAD_ACCURACY: "detail.errorBadAccuracy",
+            STALE_FIX: "detail.errorStaleFix",
+            MOCK_LOCATION: "detail.errorMockLocation",
+            TOO_FAST: "detail.errorTooFast",
+          };
+          setCollectMsg(t(keyByCode[e.code]) || e.detail);
         } else {
           setCollectMsg(e.detail || t("detail.collectFailed"));
         }
@@ -458,35 +492,6 @@ export default function MapScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.chipsRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <TouchableOpacity
-            style={[styles.chip, activeCategory === null && styles.chipActive]}
-            onPress={() => onCategoryChange(null)}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.chipText, activeCategory === null && styles.chipTextActive]}>
-              {t("filter.all")}
-            </Text>
-          </TouchableOpacity>
-          {categories.map((c) => {
-            const active = activeCategory === c.slug;
-            return (
-              <TouchableOpacity
-                key={c.slug}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => onCategoryChange(active ? null : c.slug)}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {locale === "en" && c.name_en ? c.name_en : c.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
       <View style={styles.map}>
         <WebView
           ref={webRef}
@@ -542,7 +547,13 @@ export default function MapScreen({
       )}
 
       {selected && (
-        <View style={styles.detailCard} testID="poi-detail">
+        <Animated.View
+          style={[
+            styles.detailCard,
+            { transform: [{ translateY: sheetAnim }] },
+          ]}
+          testID="poi-detail"
+        >
           <Text style={styles.detailName}>{selected.properties.name}</Text>
           <Text style={styles.detailMeta}>
             {selected.properties.category_slug === "soutok"
@@ -559,7 +570,7 @@ export default function MapScreen({
           </Text>
           {selectedDistance != null && (
             <Text style={styles.detailMeta} testID="poi-distance">
-              {t("map.mAway", { count: Math.round(selectedDistance) })}
+              {t("map.away", { distance: formatDistance(selectedDistance, units) })}
               {userLocation?.accuracy != null
                 ? ` (${t("map.gpsAccuracy", { count: Math.round(userLocation.accuracy) })})`
                 : ""}
@@ -596,10 +607,10 @@ export default function MapScreen({
               {t("detail.locateToEnable")}
             </Text>
           )}
-          <TouchableOpacity onPress={() => onSelect(null)} accessibilityRole="button">
+          <TouchableOpacity onPress={closeDetail} accessibilityRole="button">
             <Text style={styles.detailClose}>{t("map.close")}</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       )}
     </View>
   );

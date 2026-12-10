@@ -36,6 +36,13 @@ import { FunnelIcon, GearIcon } from "./components/MapIcons";
 import { useLocation } from "./hooks/useLocation";
 import { getInitialLocale, loadStoredLocale, persistLocale } from "./lib/locale";
 import {
+  formatDistance,
+  getInitialUnits,
+  loadStoredUnits,
+  persistUnits,
+  type Units,
+} from "./lib/units";
+import {
   bboxFromRegion,
   buildVisitHistory,
   filterPoisByCategory,
@@ -53,6 +60,7 @@ import {
   fetchExport,
   fetchMe,
   fetchMyVisits,
+  fetchPoiById,
   fetchStats,
   login,
   logout,
@@ -72,6 +80,7 @@ const INITIAL_BBOX = bboxFromRegion(CZ_INITIAL_REGION);
 
 export default function App() {
   const [locale, setLocaleState] = useState<Locale>(() => getInitialLocale());
+  const [units, setUnitsState] = useState<Units>(() => getInitialUnits());
   const t = useCallback(
     (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
       tr(locale, key, params),
@@ -81,10 +90,17 @@ export default function App() {
     setLocaleState(l);
     void persistLocale(l);
   }, []);
+  const setUnits = useCallback((u: Units) => {
+    setUnitsState(u);
+    void persistUnits(u);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     loadStoredLocale().then((stored) => {
       if (!cancelled && stored) setLocaleState(stored);
+    });
+    loadStoredUnits().then((stored) => {
+      if (!cancelled && stored) setUnitsState(stored);
     });
     return () => {
       cancelled = true;
@@ -103,6 +119,7 @@ export default function App() {
   const [truncated, setTruncated] = useState(false);
   const requestSeq = useRef(0);
   const [visits, setVisits] = useState<MyVisit[]>([]);
+  const [visitPoiNames, setVisitPoiNames] = useState<Record<number, string>>({});
   const [visitedIds, setVisitedIds] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<PoiFeature | null>(null);
   const [loading, setLoading] = useState(false);
@@ -586,13 +603,46 @@ export default function App() {
     return n;
   }, [filteredPois, visitedIds]);
 
+  useEffect(() => {
+    if (activeTab !== "profile" || visits.length === 0) return;
+    const known = new Set(pois.map((poi) => poi.properties.id));
+    const missing = Array.from(new Set(visits.map((visit) => visit.poi_id))).filter(
+      (id) => !known.has(id) && !(id in visitPoiNames),
+    );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    Promise.allSettled(missing.slice(0, 50).map((id) => fetchPoiById(id))).then(
+      (results) => {
+        if (cancelled) return;
+        setVisitPoiNames((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const result of results) {
+            if (result.status === "fulfilled") {
+              const id = result.value.properties.id;
+              const name = result.value.properties.name;
+              if (next[id] !== name) {
+                next[id] = name;
+                changed = true;
+              }
+            }
+          }
+          return changed ? next : prev;
+        });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, visits, pois, visitPoiNames]);
+
   const visitHistory = useMemo(() => {
     // In-memory only - joins already fetched visits with the already loaded
     // POI set, no extra network request to render history. Names resolve
     // from the in-memory POI set first with a POI id fallback, ordered
     // newest-first by visited_at.
-    return buildVisitHistory(visits, pois);
-  }, [visits, pois]);
+    return buildVisitHistory(visits, pois, visitPoiNames);
+  }, [visits, pois, visitPoiNames]);
 
   const renderListItem = useCallback(
     ({ item }: { item: PoiFeature }) => {
@@ -629,7 +679,7 @@ export default function App() {
             <Text style={styles.rowMeta}>
               {lat.toFixed(5)}, {lon.toFixed(5)}
               {distance != null
-                ? ` - ${t("map.mAway", { count: Math.round(distance) })}`
+                ? ` - ${t("map.away", { distance: formatDistance(distance, units) })}`
                 : ""}
             </Text>
           </View>
@@ -666,9 +716,6 @@ export default function App() {
         {activeTab === "map" && (
           <MapScreen
             pois={filteredPois}
-            categories={categories}
-            activeCategory={activeCategory}
-            onCategoryChange={handleCategoryChange}
             visitedIds={visitedIds}
             userLocation={position}
             selected={selected}
@@ -679,6 +726,7 @@ export default function App() {
             locationError={locationError}
             onCollected={handleCollected}
             locale={locale}
+            units={units}
           />
         )}
 
@@ -1032,7 +1080,7 @@ export default function App() {
                             ? t("profile.visited", { date: entry.visitedAt })
                             : t("profile.visitedUnknown")}
                           {entry.distanceM != null
-                            ? ` - ${t("map.mAway", { count: Math.round(entry.distanceM) })}`
+                            ? ` - ${t("map.away", { distance: formatDistance(entry.distanceM, units) })}`
                             : ""}
                         </Text>
                         {confirmUndoId !== entry.visit.id ? (
@@ -1305,35 +1353,80 @@ export default function App() {
               <Text style={styles.sheetTitle}>{t("settings.title")}</Text>
             </View>
             <Text style={styles.sheetLabel}>{t("settings.language")}</Text>
-            <View style={styles.langRow} testID="lang-toggle">
+            <View style={styles.segmentRow} testID="lang-toggle">
               <TouchableOpacity
-                style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
+                style={[
+                  styles.segmentButton,
+                  locale === "cs" && styles.segmentButtonActive,
+                ]}
                 onPress={() => setLocale("cs")}
                 accessibilityRole="button"
                 testID="lang-cs"
               >
                 <Text
                   style={[
-                    styles.filterChipText,
-                    locale === "cs" && styles.filterChipTextActive,
+                    styles.segmentText,
+                    locale === "cs" && styles.segmentTextActive,
                   ]}
                 >
                   CS
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
+                style={[
+                  styles.segmentButton,
+                  locale === "en" && styles.segmentButtonActive,
+                ]}
                 onPress={() => setLocale("en")}
                 accessibilityRole="button"
                 testID="lang-en"
               >
                 <Text
                   style={[
-                    styles.filterChipText,
-                    locale === "en" && styles.filterChipTextActive,
+                    styles.segmentText,
+                    locale === "en" && styles.segmentTextActive,
                   ]}
                 >
                   EN
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.sheetLabel}>{t("settings.units")}</Text>
+            <View style={styles.segmentRow} testID="units-toggle">
+              <TouchableOpacity
+                style={[
+                  styles.segmentButton,
+                  units === "metric" && styles.segmentButtonActive,
+                ]}
+                onPress={() => setUnits("metric")}
+                accessibilityRole="button"
+                testID="units-metric"
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    units === "metric" && styles.segmentTextActive,
+                  ]}
+                >
+                  {t("settings.metric")}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.segmentButton,
+                  units === "imperial" && styles.segmentButtonActive,
+                ]}
+                onPress={() => setUnits("imperial")}
+                accessibilityRole="button"
+                testID="units-imperial"
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    units === "imperial" && styles.segmentTextActive,
+                  ]}
+                >
+                  {t("settings.imperial")}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1477,6 +1570,18 @@ const styles = StyleSheet.create({
   sheetRowText: { fontSize: 15, color: "#0f172a" },
   sheetChevron: { color: "#94a3b8", fontSize: 18 },
   sheetNote: { fontSize: 11, color: "#94a3b8", marginTop: 12 },
+  segmentRow: { flexDirection: "row", marginTop: 2 },
+  segmentButton: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: "#f1f5f9",
+    marginRight: 6,
+  },
+  segmentButtonActive: { backgroundColor: "#1e40af" },
+  segmentText: { color: "#334155", fontSize: 14, fontWeight: "600" },
+  segmentTextActive: { color: "#fff" },
   searchInput: {
     paddingHorizontal: 10,
     paddingVertical: 8,

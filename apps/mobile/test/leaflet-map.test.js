@@ -125,6 +125,9 @@ describe("leaflet messages from the webview", () => {
     assert.deepEqual(parseLeafletMessage(JSON.stringify({ type: "ready" })), {
       type: "ready",
     });
+    assert.deepEqual(parseLeafletMessage(JSON.stringify({ type: "dismiss" })), {
+      type: "dismiss",
+    });
   });
 
   it("parses region", () => {

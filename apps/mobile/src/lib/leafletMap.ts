@@ -41,6 +41,7 @@ export type LeafletUpdate = {
 export type LeafletMessage =
   | { type: "ready" }
   | { type: "error"; message: string }
+  | { type: "dismiss" }
   | { type: "region"; region: LeafletRegion }
   | { type: "select"; id: number }
   | { type: "cluster"; id: string };
@@ -70,6 +71,7 @@ export function leafletHtml(center: LeafletRegion): string {
   .badge-wrap.collected { filter: grayscale(1) drop-shadow(0 1px 3px rgba(0,0,0,0.35)); opacity: 0.82; }
   .badge-wrap.selected { filter: drop-shadow(0 0 6px #f59e0b) drop-shadow(0 1px 3px rgba(0,0,0,0.4)); }
   .user-heading { line-height: 0; }
+  .user-heading svg { transition: transform 140ms linear; }
   .cluster { display: block; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 600 14px/38px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
   .leaflet-control-attribution { font-size: 9px; }
 </style>
@@ -109,6 +111,10 @@ export function leafletHtml(center: LeafletRegion): string {
       latitudeDelta: b.getNorth() - b.getSouth(),
       longitudeDelta: b.getEast() - b.getWest()
     });
+  });
+
+  map.on("click", function () {
+    post({ type: "dismiss" });
   });
 
   window.updateUser = function (user) {
@@ -173,7 +179,8 @@ export function leafletHtml(center: LeafletRegion): string {
       });
       var marker = L.marker([m.latitude, m.longitude], { icon: icon, title: m.title || "" })
         .addTo(markerLayer);
-      marker.on("click", function () {
+      marker.on("click", function (event) {
+        if (event) L.DomEvent.stopPropagation(event);
         post({ type: m.kind === "cluster" ? "cluster" : "select", id: m.id });
       });
     });
@@ -230,6 +237,7 @@ export function parseLeafletMessage(raw: string): LeafletMessage | null {
   if (typeof value !== "object" || value === null) return null;
   const message = value as Record<string, unknown>;
   if (message.type === "ready") return { type: "ready" };
+  if (message.type === "dismiss") return { type: "dismiss" };
   if (message.type === "error" && typeof message.message === "string") {
     return { type: "error", message: message.message };
   }

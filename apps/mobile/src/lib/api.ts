@@ -526,6 +526,15 @@ export function mergePoiFeaturesDeduped(...pages: PoiFeature[][]): PoiFeature[] 
   return Array.from(byId.values()).sort((a, b) => a.properties.id - b.properties.id);
 }
 
+export async function fetchPoiById(id: number): Promise<PoiFeature> {
+  const res = await apiFetch(`/pois/${id}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`GET /pois/${id} failed ${res.status}: ${text.slice(0, 200)}`);
+  }
+  return (await res.json()) as PoiFeature;
+}
+
 export async function fetchAllPois(
   params: FetchPoisParams & {
     pageSize?: number;

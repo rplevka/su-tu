@@ -338,6 +338,9 @@ describe("search plus collected UI stays in memory with no extra request", () =>
       m.includes("centerOnFix.current = false"),
       "locate must center on the last known fix immediately",
     );
+    assert.ok(m.includes("closeDetail"), "POI sheet must animate closed");
+    assert.ok(m.includes("translateY"), "POI sheet must slide from the bottom");
+    assert.ok(m.includes("detail.errorTooFar"), "collect errors must be localized");
     assert.ok(m.includes("visitedIds"), "MapScreen must keep visitedIds set");
     assert.ok(m.includes("opacity"), "MapScreen must keep collected dimming via opacity");
   });
