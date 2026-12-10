@@ -10,8 +10,12 @@ from geoalchemy2.elements import WKTElement
 from sqlalchemy import text
 
 from app.modules.gamification.scoring import (
+    DEFAULT_BASE_POINTS,
     PointsBreakdown,
+    config_int,
     difficulty_multiplier,
+    first_visit_value,
+    poi_effort,
     rank_bonus_pct,
     score_first_visit,
     score_revisit,
@@ -190,6 +194,38 @@ def test_strahler_fallback_and_missing_metadata():
 @pytest.mark.parametrize("elevation", [-500, -1000])
 def test_negative_elevation_clamps_to_flat_difficulty(elevation):
     assert difficulty_multiplier(elevation, None) == 1.0
+
+
+def test_config_int_falls_back_on_malformed_values():
+    assert config_int(None, "base_points", 100) == 100
+    assert config_int({"base_points": 150}, "base_points", 100) == 150
+    assert config_int({"base_points": "175"}, "base_points", 100) == 175
+    assert config_int({"base_points": "nope"}, "base_points", 100) == 100
+    assert config_int({"base_points": float("inf")}, "base_points", 100) == 100
+
+
+def test_poi_effort_tolerates_malformed_metadata():
+    assert poi_effort({"elevation_m": 200, "strahler_order": 3}) == (200.0, 3)
+    assert poi_effort({"elevation_m": "800", "strahler_order": "4"}) == (800.0, 4)
+    assert poi_effort({"elevation_m": "high", "strahler_order": "deep"}) == (None, None)
+    assert poi_effort(
+        {"elevation_m": float("nan"), "strahler_order": float("inf")}
+    ) == (None, None)
+    assert poi_effort({"strahler_order": 2}) == (None, 2)
+    assert poi_effort(None) == (None, None)
+
+
+def test_first_visit_value_matches_award_and_falls_back():
+    breakdown = score_first_visit(DEFAULT_BASE_POINTS, 200, None, 1)
+    assert (
+        first_visit_value(DEFAULT_BASE_POINTS, {"elevation_m": 200})
+        == breakdown.base_value
+    )
+    assert first_visit_value(DEFAULT_BASE_POINTS, {}) == DEFAULT_BASE_POINTS
+    assert (
+        first_visit_value(DEFAULT_BASE_POINTS, {"elevation_m": "bad"})
+        == DEFAULT_BASE_POINTS
+    )
 
 
 @pytest.mark.parametrize(
@@ -602,35 +638,46 @@ async def test_leaderboard_orders_by_points(client, db_session):
     )
     assert second.status_code == 200, second.text
 
-    # The shared test DB keeps points from earlier runs, so push these two to
-    # the top with adjustment rows. Cleanup keeps later runs deterministic.
-    top_a = await _insert_point_event(db_session, user_a, 1_000_000, kind="adjustment")
-    top_b = await _insert_point_event(db_session, user_b, 900_000, kind="adjustment")
-    try:
-        r = await client.get("/api/v1/leaderboard", params={"limit": 100})
-        assert r.status_code == 200, r.text
-        body = r.json()
-        items = body["items"]
-        assert len(items) >= 2
-        assert body["total"] >= 2
-        assert [row["rank"] for row in items] == list(range(1, len(items) + 1))
-        for higher, lower in zip(items, items[1:], strict=False):
-            assert higher["points"] >= lower["points"]
-        assert "first_finds" in items[0]
-        assert "poi_count" in items[0]
+    # Compare the two known users through /me, so the assertion does not depend
+    # on point rows left in the shared test DB by earlier runs.
+    me_a = await client.get("/api/v1/leaderboard/me", headers=_auth(access_a))
+    assert me_a.status_code == 200, me_a.text
+    me_b = await client.get("/api/v1/leaderboard/me", headers=_auth(access_b))
+    assert me_b.status_code == 200, me_b.text
+    assert me_a.json()["points"] > me_b.json()["points"]
+    assert me_a.json()["rank"] < me_b.json()["rank"]
+    assert me_a.json()["poi_count"] >= 1
+    assert me_a.json()["first_finds"] >= 1
 
-        assert items[0]["user_id"] == user_a
-        assert items[1]["user_id"] == user_b
-        assert items[0]["rank"] == 1
-        assert items[0]["points"] > items[1]["points"]
-        assert items[0]["first_finds"] >= 1
-        assert items[0]["poi_count"] >= 1
-    finally:
-        for event_id in (top_a, top_b):
-            await db_session.execute(
-                text("delete from point_events where id=:i"), {"i": event_id}
-            )
-        await db_session.commit()
+    # Public page shape stays valid and is ordered by rank, points descending.
+    r = await client.get("/api/v1/leaderboard", params={"limit": 100})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    items = body["items"]
+    assert len(items) >= 2
+    assert body["total"] >= 2
+    assert [row["rank"] for row in items] == list(range(1, len(items) + 1))
+    for higher, lower in zip(items, items[1:], strict=False):
+        assert higher["points"] >= lower["points"]
+    assert "first_finds" in items[0]
+    assert "poi_count" in items[0]
+
+    # A rank can be paged to directly, independent of how many users exist.
+    page_a = await client.get(
+        "/api/v1/leaderboard",
+        params={"limit": 1, "offset": me_a.json()["rank"] - 1},
+    )
+    assert page_a.status_code == 200, page_a.text
+    assert page_a.json()["items"][0]["user_id"] == user_a
+    assert page_a.json()["items"][0]["points"] == me_a.json()["points"]
+
+    page_b = await client.get(
+        "/api/v1/leaderboard",
+        params={"limit": 1, "offset": me_b.json()["rank"] - 1},
+    )
+    assert page_b.status_code == 200, page_b.text
+    assert page_b.json()["items"][0]["user_id"] == user_b
+    assert page_b.json()["items"][0]["points"] == me_b.json()["points"]
 
 
 async def test_leaderboard_ties_break_by_user_id(client, db_session):
@@ -639,15 +686,24 @@ async def test_leaderboard_ties_break_by_user_id(client, db_session):
     user_a = await _user_id(db_session, email_a)
     user_b = await _user_id(db_session, email_b)
     low, high = sorted((user_a, user_b))
-    tie_a = await _insert_point_event(db_session, low, 950_000, kind="adjustment")
-    tie_b = await _insert_point_event(db_session, high, 950_000, kind="adjustment")
+    access_by_id = {user_a: access_a, user_b: access_b}
+    access_low = access_by_id[low]
+    access_high = access_by_id[high]
+    tie_a = await _insert_point_event(db_session, low, 7, kind="adjustment")
+    tie_b = await _insert_point_event(db_session, high, 7, kind="adjustment")
     try:
-        r = await client.get("/api/v1/leaderboard", params={"limit": 100})
-        assert r.status_code == 200, r.text
-        items = r.json()["items"]
-        positions = {row["user_id"]: i for i, row in enumerate(items)}
-        assert positions[low] < positions[high]
-        assert items[positions[low]]["points"] == items[positions[high]]["points"]
+        me_low = await client.get(
+            "/api/v1/leaderboard/me", headers=_auth(access_low)
+        )
+        assert me_low.status_code == 200, me_low.text
+        me_high = await client.get(
+            "/api/v1/leaderboard/me", headers=_auth(access_high)
+        )
+        assert me_high.status_code == 200, me_high.text
+        # Equal points and rank counts higher ranks plus lower ids, so the
+        # lower id must come first without depending on other users.
+        assert me_low.json()["points"] == me_high.json()["points"]
+        assert me_low.json()["rank"] < me_high.json()["rank"]
     finally:
         for event_id in (tie_a, tie_b):
             await db_session.execute(
@@ -680,51 +736,54 @@ async def test_leaderboard_category_filter(client, db_session):
     )
     assert visit_b.status_code == 200, visit_b.text
 
-    top_up = await _insert_point_event(
-        db_session, user_id, 1_000_000, kind="adjustment", poi_id=poi_a
+    me_a = await client.get(
+        "/api/v1/leaderboard/me",
+        headers=_auth(access),
+        params={"category": cat_a_slug},
     )
-    try:
-        r = await client.get(
-            "/api/v1/leaderboard",
-            params={"category": cat_a_slug, "limit": 100},
-        )
-        assert r.status_code == 200, r.text
-        items = r.json()["items"]
-        assert items[0]["user_id"] == user_id
-        assert items[0]["points"] >= 1_000_000
-        assert items[0]["poi_count"] >= 1
-        assert items[0]["first_finds"] >= 1
+    assert me_a.status_code == 200, me_a.text
+    assert me_a.json()["points"] == visit_a.json()["points_awarded"]
+    assert me_a.json()["poi_count"] == 1
+    assert me_a.json()["first_finds"] == 1
 
-        only_b = await client.get(
-            "/api/v1/leaderboard",
-            params={"category": cat_b_slug, "limit": 100},
-        )
-        assert only_b.status_code == 200, only_b.text
-        row_b = next(
-            row for row in only_b.json()["items"] if row["user_id"] == user_id
-        )
-        assert row_b["points"] == visit_b.json()["points_awarded"]
-        assert row_b["poi_count"] == 1
+    only_a = await client.get(
+        "/api/v1/leaderboard",
+        params={
+            "category": cat_a_slug,
+            "limit": 1,
+            "offset": me_a.json()["rank"] - 1,
+        },
+    )
+    assert only_a.status_code == 200, only_a.text
+    assert only_a.json()["items"][0]["user_id"] == user_id
+    assert only_a.json()["items"][0]["poi_count"] >= 1
 
-        me = await client.get(
-            "/api/v1/leaderboard/me",
-            headers=_auth(access),
-            params={"category": cat_b_slug},
-        )
-        assert me.status_code == 200, me.text
-        assert me.json()["points"] == visit_b.json()["points_awarded"]
+    me_b = await client.get(
+        "/api/v1/leaderboard/me",
+        headers=_auth(access),
+        params={"category": cat_b_slug},
+    )
+    assert me_b.status_code == 200, me_b.text
+    assert me_b.json()["points"] == visit_b.json()["points_awarded"]
 
-        unknown = await client.get(
-            "/api/v1/leaderboard", params={"category": "no-such-category"}
-        )
-        assert unknown.status_code == 200, unknown.text
-        assert unknown.json()["items"] == []
-        assert unknown.json()["total"] == 0
-    finally:
-        await db_session.execute(
-            text("delete from point_events where id=:i"), {"i": top_up}
-        )
-        await db_session.commit()
+    only_b = await client.get(
+        "/api/v1/leaderboard",
+        params={
+            "category": cat_b_slug,
+            "limit": 1,
+            "offset": me_b.json()["rank"] - 1,
+        },
+    )
+    assert only_b.status_code == 200, only_b.text
+    assert only_b.json()["items"][0]["user_id"] == user_id
+    assert only_b.json()["items"][0]["poi_count"] == 1
+
+    unknown = await client.get(
+        "/api/v1/leaderboard", params={"category": "no-such-category"}
+    )
+    assert unknown.status_code == 200, unknown.text
+    assert unknown.json()["items"] == []
+    assert unknown.json()["total"] == 0
 
 
 async def test_leaderboard_me_returns_current_user(client, db_session):
@@ -770,28 +829,51 @@ async def test_leaderboard_period_filter_uses_event_time(client, db_session):
     old_event = await _insert_point_event(
         db_session,
         old_id,
-        1_000_000,
+        5,
         created_at=datetime.now(UTC) - timedelta(days=400),
         kind="adjustment",
     )
-    new_event = await _insert_point_event(
-        db_session, new_id, 1_000_001, kind="adjustment"
-    )
+    new_event = await _insert_point_event(db_session, new_id, 5, kind="adjustment")
     try:
-        month = await client.get(
-            "/api/v1/leaderboard", params={"period": "month", "limit": 100}
+        old_month = await client.get(
+            "/api/v1/leaderboard/me",
+            headers=_auth(access_old),
+            params={"period": "month"},
         )
-        assert month.status_code == 200, month.text
-        month_ids = {row["user_id"] for row in month.json()["items"]}
-        assert new_id in month_ids
-        assert old_id not in month_ids
+        assert old_month.status_code == 200, old_month.text
+        assert old_month.json()["points"] == 0
+        assert old_month.json()["rank"] is None
 
-        everything = await client.get(
-            "/api/v1/leaderboard", params={"period": "all", "limit": 100}
+        old_all = await client.get(
+            "/api/v1/leaderboard/me",
+            headers=_auth(access_old),
+            params={"period": "all"},
         )
-        assert everything.status_code == 200, everything.text
-        all_ids = {row["user_id"] for row in everything.json()["items"]}
-        assert {new_id, old_id} <= all_ids
+        assert old_all.status_code == 200, old_all.text
+        assert old_all.json()["points"] == 5
+        assert isinstance(old_all.json()["rank"], int)
+
+        new_month = await client.get(
+            "/api/v1/leaderboard/me",
+            headers=_auth(access_new),
+            params={"period": "month"},
+        )
+        assert new_month.status_code == 200, new_month.text
+        assert new_month.json()["points"] == 5
+        assert isinstance(new_month.json()["rank"], int)
+
+        # The public month page at the new rank returns the new user, and the
+        # old event does not create a month rank at all.
+        month_page = await client.get(
+            "/api/v1/leaderboard",
+            params={
+                "period": "month",
+                "limit": 1,
+                "offset": new_month.json()["rank"] - 1,
+            },
+        )
+        assert month_page.status_code == 200, month_page.text
+        assert month_page.json()["items"][0]["user_id"] == new_id
     finally:
         for event_id in (old_event, new_event):
             await db_session.execute(
@@ -858,6 +940,29 @@ async def test_poi_feature_has_points_value(client, db_session):
     assert isinstance(properties["points_value"], int)
     # Default base 100, elevation 200 m gives 1 + 200 / 1200.
     assert properties["points_value"] == round(100 * (1 + 200 / 1200))
+
+
+async def test_poi_points_value_matches_award_with_malformed_metadata(client, db_session):
+    access, _ = await _register_and_login(client, prefix="poi_bad_meta")
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    await db_session.execute(
+        text("update pois set metadata=CAST(:m AS jsonb) where id=:i"),
+        {
+            "m": json.dumps({"elevation_m": "high", "strahler_order": "deep"}),
+            "i": poi_id,
+        },
+    )
+    await db_session.commit()
+
+    visit = await client.post(
+        "/api/v1/visits", headers=_auth(access), json=_visit_payload(poi_id)
+    )
+    assert visit.status_code == 200, visit.text
+    assert visit.json()["points_breakdown"]["base_value"] == 100
+
+    r = await client.get(f"/api/v1/pois/{poi_id}")
+    assert r.status_code == 200, r.text
+    assert r.json()["properties"]["points_value"] == 100
 
 
 async def test_poi_list_feature_has_points_value(client, db_session):

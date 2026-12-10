@@ -6,6 +6,8 @@ stream order otherwise.
 """
 
 from dataclasses import dataclass
+from math import isfinite
+from typing import Any
 
 MAX_DIFFICULTY = 2.0
 MAX_STRAHLER_DIFFICULTY = 1.6
@@ -13,6 +15,7 @@ STRAHLER_STEP = 0.08
 DISCOVERY_RANKS = 10
 DISCOVERY_BASE = 110
 DISCOVERY_STEP = 10
+DEFAULT_BASE_POINTS = 100
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,57 @@ def difficulty_multiplier(elevation_m: float | None, strahler_order: int | None)
             MAX_STRAHLER_DIFFICULTY, 1 + STRAHLER_STEP * max(0, strahler_order - 1)
         )
     return 1.0
+
+
+def config_int(config: dict[str, Any] | None, key: str, default: int) -> int:
+    """Read an integer tunable from category config with a safe fallback."""
+    if not config:
+        return default
+    value = config.get(key, default)
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _optional_float(value: Any) -> float | None:
+    """Coerce a metadata value to a finite float; malformed values are unknown."""
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if isfinite(number) else None
+
+
+def _optional_int(value: Any) -> int | None:
+    """Coerce a metadata value to an int; malformed values are unknown."""
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def poi_effort(metadata: dict[str, Any] | None) -> tuple[float | None, int | None]:
+    """Parse elevation and stream order from POI metadata.
+
+    Missing or malformed values become None so scoring falls back to the
+    next signal instead of raising.
+    """
+    data = metadata or {}
+    return (
+        _optional_float(data.get("elevation_m")),
+        _optional_int(data.get("strahler_order")),
+    )
+
+
+def first_visit_value(base_points: int, metadata: dict[str, Any] | None) -> int:
+    """First-visit value for a POI: base points scaled by its effort."""
+    elevation_m, strahler_order = poi_effort(metadata)
+    return round(base_points * difficulty_multiplier(elevation_m, strahler_order))
 
 
 def rank_bonus_pct(rank: int | None) -> int:
