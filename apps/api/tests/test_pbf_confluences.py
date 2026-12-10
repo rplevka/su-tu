@@ -19,7 +19,9 @@ from etl.pbf_confluences import (
     find_confluence_candidates,
     is_real_name,
     main,
+    read_bank_inputs,
     read_node_coords,
+    read_water_polygons,
     read_waterway_ways,
     rows_from_payload,
 )
@@ -74,6 +76,27 @@ def _way(way_id: int, keys: list[int], vals: list[int], refs: list[int]) -> byte
     return body
 
 
+def _relation(
+    relation_id: int,
+    keys: list[int],
+    vals: list[int],
+    member_way_ids: list[int],
+    roles: list[int],
+) -> bytes:
+    deltas: list[int] = []
+    previous = 0
+    for member_id in member_way_ids:
+        deltas.append(member_id - previous)
+        previous = member_id
+    body = _field_varint(1, relation_id)
+    body += _packed(2, keys)
+    body += _packed(3, vals)
+    body += _packed(8, roles)
+    body += _packed_signed(9, deltas)
+    body += _packed(10, [1] * len(member_way_ids))
+    return body
+
+
 def _tiny_pbf(path: Path, *, compressed: bool = False) -> None:
     strings = [
         "",
@@ -86,6 +109,14 @@ def _tiny_pbf(path: Path, *, compressed: bool = False) -> None:
         "tunnel",
         "yes",
         "12345",
+        "natural",
+        "water",
+        "Pond",
+        "type",
+        "multipolygon",
+        "Lake",
+        "outer",
+        "inner",
     ]
     stringtable = b"".join(_field_bytes(1, value.encode()) for value in strings)
 
@@ -118,12 +149,33 @@ def _tiny_pbf(path: Path, *, compressed: bool = False) -> None:
         vals=[2, 9],
         refs=[7, 2],
     )
+    water_polygon = _way(
+        14,
+        keys=[10, 3],
+        vals=[11, 12],
+        refs=[1, 2, 3, 1],
+    )
+    lake_part_one = _way(15, keys=[], vals=[], refs=[20, 21])
+    lake_part_two = _way(16, keys=[], vals=[], refs=[21, 22, 20])
+    lake_island = _way(17, keys=[], vals=[], refs=[30, 31, 32, 30])
+    lake = _relation(
+        100,
+        keys=[13, 10, 3],
+        vals=[14, 11, 15],
+        member_way_ids=[15, 16, 17],
+        roles=[16, 16, 17],
+    )
     group = (
         _field_bytes(2, dense)
         + _field_bytes(3, upstream)
         + _field_bytes(3, tributary)
         + _field_bytes(3, tunnel)
         + _field_bytes(3, numeric_name)
+        + _field_bytes(3, water_polygon)
+        + _field_bytes(3, lake_part_one)
+        + _field_bytes(3, lake_part_two)
+        + _field_bytes(3, lake_island)
+        + _field_bytes(4, lake)
     )
     block = (
         _field_bytes(1, stringtable)
@@ -155,6 +207,37 @@ def test_read_pbf_waterways_and_infrastructure(tmp_path: Path) -> None:
         (11, "Berounka", (3, 2)),
     ]
     assert infra_nodes == {9, 10}
+
+
+def test_read_pbf_water_polygons(tmp_path: Path) -> None:
+    pbf = tmp_path / "tiny.osm.pbf"
+    _tiny_pbf(pbf)
+
+    polygons = read_water_polygons(pbf)
+
+    assert [
+        (polygon.osm_type, polygon.osm_id, polygon.name, polygon.node_refs) for polygon in polygons
+    ] == [
+        ("way", 14, "Pond", (1, 2, 3, 1)),
+        ("relation", 100, "Lake", (20, 21, 22, 20)),
+    ]
+
+
+def test_read_bank_inputs_includes_water_relations(tmp_path: Path) -> None:
+    pbf = tmp_path / "tiny.osm.pbf"
+    _tiny_pbf(pbf)
+
+    ways, infra_nodes, polygons = read_bank_inputs(pbf)
+
+    assert [(way.way_id, way.name) for way in ways] == [
+        (10, "Vltava"),
+        (11, "Berounka"),
+    ]
+    assert infra_nodes == {9, 10}
+    assert [polygon.node_refs for polygon in polygons] == [
+        (1, 2, 3, 1),
+        (20, 21, 22, 20),
+    ]
 
 
 def test_read_pbf_node_coords_only_requested_nodes(tmp_path: Path) -> None:
