@@ -236,9 +236,7 @@ export async function deleteProfile(): Promise<{ detail: string; user_id: number
 
 export function getApiBase(): string {
   const envUrl =
-    typeof process !== "undefined"
-      ? (process.env as Record<string, string | undefined>)["EXPO_PUBLIC_API_URL"]
-      : undefined;
+    typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_URL : undefined;
   if (envUrl && envUrl.length > 0) {
     return envUrl.replace(/\/$/, "");
   }

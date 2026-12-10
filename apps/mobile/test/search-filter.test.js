@@ -323,7 +323,8 @@ describe("search plus collected UI stays in memory with no extra request", () =>
     assert.ok(m.includes("animateToRegion"), "cluster tap must animate map to zoom in");
     assert.ok(m.includes("locate-button"), "missing locate-button testID");
     assert.ok(m.includes("onLocate"), "missing onLocate wiring");
-    assert.ok(m.includes("showsUserLocation"), "must keep user location dot");
+    assert.ok(m.includes("leafletUpdateScript"), "must send user location dot to map");
+    assert.ok(m.includes("accuracy"), "must keep user location accuracy");
     assert.ok(m.includes("visitedIds"), "MapScreen must keep visitedIds set");
     assert.ok(m.includes("opacity"), "MapScreen must keep collected dimming via opacity");
   });

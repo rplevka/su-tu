@@ -109,9 +109,7 @@ export async function loadAllPages<T extends IdFeature>(
 
 export function getPagedApiBase(): string {
   const envUrl =
-    typeof process !== "undefined"
-      ? (process.env as Record<string, string | undefined>)["EXPO_PUBLIC_API_URL"]
-      : undefined;
+    typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_URL : undefined;
   if (envUrl && envUrl.length > 0) {
     return envUrl.replace(/\/$/, "");
   }

@@ -288,7 +288,7 @@ describe("paged full-dataset loading through existing POI endpoint", () => {
     const map = read(mapPath);
     assert.ok(map.includes("locate-button"), "missing locate-button testID");
     assert.ok(map.includes("onLocate"), "missing onLocate wiring");
-    assert.ok(map.includes("showsUserLocation"), "must keep user location dot");
+    assert.ok(map.includes("leafletUpdateScript"), "must keep user location dot");
     const app = read(appPath);
     assert.ok(app.includes("tab-map"), "missing tab-map");
     assert.ok(app.includes("tab-list"), "missing tab-list");

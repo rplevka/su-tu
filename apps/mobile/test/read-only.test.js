@@ -124,11 +124,11 @@ describe("useLocation hook", () => {
 });
 
 describe("MapScreen", () => {
-  it("uses react-native-maps with plain markers", () => {
+  it("uses a Leaflet WebView map with plain markers", () => {
     const t = read(mapPath);
-    assert.ok(t.includes("react-native-maps"), "missing react-native-maps");
-    assert.ok(t.includes("MapView"), "missing MapView");
-    assert.ok(t.includes("Marker"), "missing Marker");
+    assert.ok(t.includes("react-native-webview"), "missing react-native-webview");
+    assert.ok(t.includes("leafletHtml"), "missing Leaflet map html");
+    assert.ok(t.includes("leafletUpdateScript"), "missing Leaflet marker updates");
     assert.ok(t.includes("bboxFromRegion"), "missing bboxFromRegion");
     assert.ok(t.includes("onRegionChange"), "missing region to bbox wiring");
   });

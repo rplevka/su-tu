@@ -210,7 +210,7 @@ describe("client-side clustering over full dataset", () => {
     const t = read(mapPath);
     assert.ok(t.includes("locate-button"), "missing locate-button testID");
     assert.ok(t.includes("onLocate"), "missing onLocate wiring");
-    assert.ok(t.includes("showsUserLocation"), "must keep user location dot");
+    assert.ok(t.includes("leafletUpdateScript"), "must keep user location dot");
   });
 });
 

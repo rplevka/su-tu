@@ -1,6 +1,7 @@
 /**
  * Mobile map per 9.3 + 10 + 13.3 + 13.1 + 9.2 + 11 + 13.2 + 9.5.
- * react-native-maps MapView with clustered markers from visible region bbox.
+ * Leaflet + OpenStreetMap inside a WebView with clustered markers from
+ * the visible region bbox. No Google Maps key required.
  * Category filter chips. Collected dimming via visitedIds set.
  * Tap marker shows name, distance, collected state, coords plus Collect.
  * Tap on a cluster zooms in, tap on a POI opens its detail.
@@ -10,7 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import MapView, { Circle, Marker, type Region } from "react-native-maps";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Haptics from "expo-haptics";
 import { categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
 import type { Locale } from "@su-tu/shared";
@@ -32,8 +33,18 @@ import {
   clusterPois,
   nextRegionForCluster,
   type ClusterItem,
+  type ClusterRegion,
 } from "../lib/clustering";
+import {
+  leafletFlyToScript,
+  leafletHtml,
+  leafletUpdateScript,
+  parseLeafletMessage,
+} from "../lib/leafletMap";
 import type { MobilePosition } from "../hooks/useLocation";
+
+export type Region = ClusterRegion;
+
 
 export const CZ_INITIAL_REGION: Region = {
   latitude: 49.8,
@@ -143,11 +154,22 @@ export default function MapScreen({
 }: MapScreenProps) {
   const t = (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
     tr(locale, key, params);
-  const mapRef = useRef<MapView | null>(null);
+  const webRef = useRef<WebView | null>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
+  const mapSource = useMemo(() => ({ html: leafletHtml(CZ_INITIAL_REGION) }), []);
+
+  const sendMap = (script: string) => {
+    webRef.current?.injectJavaScript(script);
+  };
+
+  const animateToRegion = (next: Region, duration = 300) => {
+    sendMap(leafletFlyToScript(next, duration));
+  };
 
   const selectedId = selected?.properties.id ?? null;
   useEffect(() => {
@@ -167,24 +189,17 @@ export default function MapScreen({
     [pois, region, visitedIds],
   );
 
-  const handleRegionComplete = (next: Region) => {
-    setRegion(next);
-    onRegionChange(bboxFromRegion(next));
-  };
-
   const handleClusterPress = (cluster: ClusterItem) => {
     const next = nextRegionForCluster(cluster, region);
     setRegion(next);
     onRegionChange(bboxFromRegion(next));
-    if (mapRef.current) {
-      mapRef.current.animateToRegion(next, 300);
-    }
+    animateToRegion(next, 300);
   };
 
   const handleLocatePress = () => {
     onLocate();
-    if (userLocation && mapRef.current) {
-      mapRef.current.animateToRegion(
+    if (userLocation) {
+      animateToRegion(
         {
           latitude: userLocation.lat,
           longitude: userLocation.lon,
@@ -209,19 +224,90 @@ export default function MapScreen({
 
   const selectedCollected = selected ? visitedIds.has(selected.properties.id) : false;
 
-  const accuracyCircleRadius =
-    userLocation != null &&
-    typeof userLocation.accuracy === "number" &&
-    Number.isFinite(userLocation.accuracy)
-      ? userLocation.accuracy
-      : null;
-
   const targetCircleRadius =
     (selected
       ? (categoryTokens as Record<string, { defaultRadiusM?: number }>)[
           selected.properties.category_slug
         ]?.defaultRadiusM
       : undefined) ?? 50;
+
+  useEffect(() => {
+    if (!mapReady) return;
+    const markers = clustered.map((item) => {
+      if (item.kind === "cluster") {
+        return {
+          id: item.id,
+          kind: "cluster" as const,
+          latitude: item.latitude,
+          longitude: item.longitude,
+          color: item.allCollected ? "#15803d" : "#0f172a",
+          count: item.count,
+          opacity: item.allCollected ? 0.6 : 1,
+        };
+      }
+      const poi = item.poi;
+      const [lon, lat] = poi.geometry.coordinates;
+      return {
+        id: poi.properties.id,
+        kind: "poi" as const,
+        latitude: lat,
+        longitude: lon,
+        color: markerColorFor(poi.properties.category_slug),
+        title: poi.properties.name,
+        opacity: visitedIds.has(poi.properties.id) ? 0.45 : 1,
+      };
+    });
+    sendMap(
+      leafletUpdateScript({
+        markers,
+        user: userLocation
+          ? {
+              lat: userLocation.lat,
+              lon: userLocation.lon,
+              accuracy: userLocation.accuracy,
+            }
+          : null,
+        target: selected
+          ? {
+              lat: selected.geometry.coordinates[1],
+              lon: selected.geometry.coordinates[0],
+              radius: targetCircleRadius,
+            }
+          : null,
+      }),
+    );
+  }, [mapReady, clustered, userLocation, selected, visitedIds, targetCircleRadius]);
+
+  const handleMapMessage = (event: WebViewMessageEvent) => {
+    const message = parseLeafletMessage(event.nativeEvent.data);
+    if (!message) return;
+    if (message.type === "ready") {
+      setMapReady(true);
+      setMapError(null);
+      return;
+    }
+    if (message.type === "error") {
+      setMapError(message.message);
+      return;
+    }
+    if (message.type === "region") {
+      setRegion(message.region);
+      onRegionChange(bboxFromRegion(message.region));
+      return;
+    }
+    if (message.type === "select") {
+      const poi = pois.find((item) => item.properties.id === message.id);
+      if (poi) onSelect(poi);
+      return;
+    }
+    if (message.type === "cluster") {
+      const cluster = clustered.find(
+        (item): item is ClusterItem =>
+          item.kind === "cluster" && item.id === message.id,
+      );
+      if (cluster) handleClusterPress(cluster);
+    }
+  };
 
   const collectDisabled = selectedCollected || collecting || userLocation == null;
 
@@ -334,73 +420,26 @@ export default function MapScreen({
         </ScrollView>
       </View>
 
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        initialRegion={CZ_INITIAL_REGION}
-        onRegionChangeComplete={handleRegionComplete}
-        showsUserLocation={userLocation !== null}
-        testID="map-view"
-      >
-        {clustered.map((item) => {
-          if (item.kind === "cluster") {
-            const cluster = item;
-            return (
-              <Marker
-                key={cluster.id}
-                coordinate={{ latitude: cluster.latitude, longitude: cluster.longitude }}
-                pinColor={cluster.allCollected ? "#15803d" : "#0f172a"}
-                opacity={cluster.allCollected ? 0.6 : 1.0}
-                title={t("map.places", { count: cluster.count })}
-                description={
-                  cluster.allCollected ? t("map.allCollectedZoom") : t("map.tapToZoom")
-                }
-                onPress={() => handleClusterPress(cluster)}
-                testID={`cluster-${cluster.id}`}
-              />
-            );
-          }
-          const poi = item.poi;
-          const [lon, lat] = poi.geometry.coordinates;
-          const collected = visitedIds.has(poi.properties.id);
-          const color = markerColorFor(poi.properties.category_slug);
-          return (
-            <Marker
-              key={poi.properties.id}
-              coordinate={{ latitude: lat, longitude: lon }}
-              pinColor={color}
-              opacity={collected ? 0.45 : 1.0}
-              title={poi.properties.name}
-              description={collected ? t("detail.collectedBadge") : t("detail.notCollectedBadge")}
-              onPress={() => onSelect(poi)}
-              testID={`marker-${poi.properties.id}`}
-            />
-          );
-        })}
-        {accuracyCircleRadius != null && userLocation && (
-          <Circle
-            center={{ latitude: userLocation.lat, longitude: userLocation.lon }}
-            radius={accuracyCircleRadius}
-            fillColor="rgba(59,130,246,0.15)"
-            strokeColor="rgba(59,130,246,0.6)"
-            strokeWidth={1}
-            testID="accuracy-circle"
-          />
-        )}
-        {selected && (
-          <Circle
-            center={{
-              latitude: selected.geometry.coordinates[1],
-              longitude: selected.geometry.coordinates[0],
-            }}
-            radius={targetCircleRadius}
-            fillColor="rgba(245,158,11,0.12)"
-            strokeColor="rgba(245,158,11,0.8)"
-            strokeWidth={2}
-            testID="target-circle"
-          />
-        )}
-      </MapView>
+      <View style={styles.map}>
+        <WebView
+          ref={webRef}
+          style={styles.webview}
+          originWhitelist={["*"]}
+          source={mapSource}
+          onMessage={handleMapMessage}
+          javaScriptEnabled
+          domStorageEnabled
+          setSupportMultipleWindows={false}
+          mixedContentMode="never"
+          applicationNameForUserAgent="su-tu-dev"
+          testID="map-view"
+        />
+      </View>
+      {mapError && (
+        <View style={styles.mapErrorBox}>
+          <Text style={styles.errorText}>{mapError}</Text>
+        </View>
+      )}
 
       {userLocation?.accuracy != null && (
         <View style={styles.accuracyBadge} testID="accuracy-badge">
@@ -505,6 +544,16 @@ const styles = StyleSheet.create({
   chipText: { color: "#334155", fontSize: 13 },
   chipTextActive: { color: "#fff", fontWeight: "600" },
   map: { flex: 1 },
+  webview: { flex: 1, backgroundColor: "#e5e7eb" },
+  mapErrorBox: {
+    position: "absolute",
+    top: 56,
+    left: 12,
+    right: 12,
+    backgroundColor: "#fef2f2",
+    padding: 8,
+    borderRadius: 8,
+  },
   accuracyBadge: {
     position: "absolute",
     top: 56,
