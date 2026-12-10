@@ -34,7 +34,7 @@ export const cs: Record<keyof typeof en, string> = {
 
   "map.locate": "Lokalizovat",
   "map.locating": "Lokalizuji...",
-  "map.locateMe": "Najdi me",
+  "map.locateMe": "Moje poloha",
   "map.loadingPois": "Nacitam POI...",
   "map.loadFailed": "Nepodarilo se nacist POI: {message}",
   "map.places": "{count} mist",

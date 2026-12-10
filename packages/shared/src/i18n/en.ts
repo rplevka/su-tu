@@ -32,7 +32,7 @@ export const en = {
 
   "map.locate": "Locate",
   "map.locating": "Locating...",
-  "map.locateMe": "Locate me",
+  "map.locateMe": "My position",
   "map.loadingPois": "Loading POIs...",
   "map.loadFailed": "Failed to load POIs: {message}",
   "map.places": "{count} places",

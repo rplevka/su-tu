@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
 import { categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
 import type { Locale } from "@su-tu/shared";
 import {
@@ -39,6 +40,7 @@ import {
   leafletFlyToScript,
   leafletHtml,
   leafletUpdateScript,
+  leafletUserScript,
   parseLeafletMessage,
 } from "../lib/leafletMap";
 import type { MobilePosition } from "../hooks/useLocation";
@@ -155,8 +157,10 @@ export default function MapScreen({
   const t = (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
     tr(locale, key, params);
   const webRef = useRef<WebView | null>(null);
+  const centerOnFix = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [heading, setHeading] = useState<number | null>(null);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
@@ -176,6 +180,46 @@ export default function MapScreen({
   const animateToRegion = (next: Region, duration = 300) => {
     sendMap(leafletFlyToScript(next, duration));
   };
+
+  useEffect(() => {
+    let disposed = false;
+    let subscription: Location.LocationSubscription | null = null;
+    let lastUpdate = 0;
+    Location.watchHeadingAsync((value) => {
+      const now = Date.now();
+      if (now - lastUpdate < 200) return;
+      lastUpdate = now;
+      const raw = value.trueHeading >= 0 ? value.trueHeading : value.magHeading;
+      if (Number.isFinite(raw)) {
+        setHeading(((raw % 360) + 360) % 360);
+      }
+    })
+      .then((sub) => {
+        if (disposed) sub.remove();
+        else subscription = sub;
+      })
+      .catch(() => {
+        // Compass is optional; the blue dot still works without it.
+      });
+    return () => {
+      disposed = true;
+      subscription?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!centerOnFix.current || !userLocation) return;
+    centerOnFix.current = false;
+    animateToRegion(
+      {
+        latitude: userLocation.lat,
+        longitude: userLocation.lon,
+        latitudeDelta: 0.02,
+        longitudeDelta: 0.02,
+      },
+      500,
+    );
+  }, [userLocation]);
 
   const selectedId = selected?.properties.id ?? null;
   useEffect(() => {
@@ -203,18 +247,8 @@ export default function MapScreen({
   };
 
   const handleLocatePress = () => {
+    centerOnFix.current = true;
     onLocate();
-    if (userLocation) {
-      animateToRegion(
-        {
-          latitude: userLocation.lat,
-          longitude: userLocation.lon,
-          latitudeDelta: 0.05,
-          longitudeDelta: 0.05,
-        },
-        500,
-      );
-    }
   };
 
   const selectedDistance =
@@ -271,6 +305,7 @@ export default function MapScreen({
               lat: userLocation.lat,
               lon: userLocation.lon,
               accuracy: userLocation.accuracy,
+              heading,
             }
           : null,
         target: selected
@@ -284,6 +319,18 @@ export default function MapScreen({
       }),
     );
   }, [mapReady, clustered, userLocation, selected, visitedIds, targetCircleRadius]);
+
+  useEffect(() => {
+    if (!mapReady || !userLocation) return;
+    sendMap(
+      leafletUserScript({
+        lat: userLocation.lat,
+        lon: userLocation.lon,
+        accuracy: userLocation.accuracy,
+        heading,
+      }),
+    );
+  }, [mapReady, userLocation, heading]);
 
   const handleMapMessage = (event: WebViewMessageEvent) => {
     const message = parseLeafletMessage(event.nativeEvent.data);
@@ -461,6 +508,7 @@ export default function MapScreen({
         style={styles.locateButton}
         onPress={handleLocatePress}
         accessibilityRole="button"
+        accessibilityLabel={t("map.locateMe")}
         testID="locate-button"
       >
         <Text style={styles.locateText}>

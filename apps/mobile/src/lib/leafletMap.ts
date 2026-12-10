@@ -23,9 +23,16 @@ export type LeafletMarker = {
   opacity: number;
 };
 
+export type LeafletUser = {
+  lat: number;
+  lon: number;
+  accuracy: number | null;
+  heading?: number | null;
+};
+
 export type LeafletUpdate = {
   markers: LeafletMarker[];
-  user?: { lat: number; lon: number; accuracy: number | null } | null;
+  user?: LeafletUser | null;
   target?: { lat: number; lon: number; radius: number } | null;
   selectedId?: number | string | null;
 };
@@ -59,6 +66,7 @@ export function leafletHtml(center: LeafletRegion): string {
   .pin-wrap { line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45)); }
   .pin-wrap.collected { filter: grayscale(1) drop-shadow(0 1px 3px rgba(0,0,0,0.35)); opacity: 0.82; }
   .pin-wrap.selected { filter: drop-shadow(0 0 5px #f59e0b) drop-shadow(0 1px 3px rgba(0,0,0,0.4)); }
+  .user-heading { line-height: 0; }
   .cluster { display: block; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 600 14px/38px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
   .leaflet-control-attribution { font-size: 9px; }
 </style>
@@ -99,6 +107,43 @@ export function leafletHtml(center: LeafletRegion): string {
     });
   });
 
+  window.updateUser = function (user) {
+    userLayer.clearLayers();
+    if (!user) return;
+    if (typeof user.accuracy === "number" && user.accuracy > 0) {
+      L.circle([user.lat, user.lon], {
+        radius: user.accuracy,
+        color: "#3b82f6",
+        weight: 1,
+        fillColor: "#3b82f6",
+        fillOpacity: 0.15
+      }).addTo(userLayer);
+    }
+    if (typeof user.heading === "number" && isFinite(user.heading)) {
+      var arrow =
+        '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" style="transform:rotate(' + user.heading + 'deg);transform-origin:18px 18px">' +
+        '<path d="M18 1 L23 17 L18 14 L13 17 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<circle cx="18" cy="18" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>' +
+        '</svg>';
+      var headingIcon = L.divIcon({
+        html: '<div class="user-heading">' + arrow + '</div>',
+        className: "",
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
+      });
+      L.marker([user.lat, user.lon], { icon: headingIcon, interactive: false, keyboard: false })
+        .addTo(userLayer);
+    } else {
+      L.circleMarker([user.lat, user.lon], {
+        radius: 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#2563eb",
+        fillOpacity: 1
+      }).addTo(userLayer);
+    }
+  };
+
   window.updateMap = function (payload) {
     markerLayer.clearLayers();
     userLayer.clearLayers();
@@ -133,25 +178,7 @@ export function leafletHtml(center: LeafletRegion): string {
         post({ type: m.kind === "cluster" ? "cluster" : "select", id: m.id });
       });
     });
-    var user = payload && payload.user;
-    if (user) {
-      if (typeof user.accuracy === "number" && user.accuracy > 0) {
-        L.circle([user.lat, user.lon], {
-          radius: user.accuracy,
-          color: "#3b82f6",
-          weight: 1,
-          fillColor: "#3b82f6",
-          fillOpacity: 0.15
-        }).addTo(userLayer);
-      }
-      L.circleMarker([user.lat, user.lon], {
-        radius: 7,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: "#2563eb",
-        fillOpacity: 1
-      }).addTo(userLayer);
-    }
+    window.updateUser(payload && payload.user);
     var target = payload && payload.target;
     if (target) {
       L.circle([target.lat, target.lon], {
@@ -178,6 +205,11 @@ export function leafletHtml(center: LeafletRegion): string {
 /** Command sent to the WebView whenever visible data changes. */
 export function leafletUpdateScript(payload: LeafletUpdate): string {
   return `window.updateMap(${JSON.stringify(payload)}); true;`;
+}
+
+/** Update only the user dot, accuracy ring, and heading arrow. */
+export function leafletUserScript(user: LeafletUser): string {
+  return `window.updateUser(${JSON.stringify(user)}); true;`;
 }
 
 /** Command that animates the Leaflet camera to a Google-style region. */

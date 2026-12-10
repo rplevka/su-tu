@@ -5,6 +5,7 @@ import {
   leafletFlyToScript,
   leafletHtml,
   leafletUpdateScript,
+  leafletUserScript,
   parseLeafletMessage,
   zoomForLatitudeDelta,
 } from "../src/lib/leafletMap.ts";
@@ -25,7 +26,9 @@ describe("leaflet map html", () => {
     assert.ok(html.includes("setView([49.8,15.5]"), "missing initial center");
     assert.ok(html.includes("ReactNativeWebView.postMessage"), "missing native bridge");
     assert.ok(html.includes("window.updateMap"), "missing marker update hook");
+    assert.ok(html.includes("window.updateUser"), "missing user marker hook");
     assert.ok(html.includes("window.flyTo"), "missing camera hook");
+    assert.ok(html.includes("user-heading"), "missing heading marker");
     assert.ok(html.includes("pin-wrap"), "missing game pin marker");
     assert.ok(html.includes('viewBox="0 0 30 40"'), "missing pin icon viewBox");
     assert.ok(html.includes("grayscale"), "collected markers must turn grey");
@@ -93,6 +96,19 @@ describe("leaflet marker updates", () => {
 
     assert.ok(script.includes("window.flyTo(49.2,16.6,0.05,450)"));
     assert.ok(script.endsWith("true;"));
+  });
+
+  it("updates only the user marker with heading", () => {
+    const script = leafletUserScript({
+      lat: 50,
+      lon: 14,
+      accuracy: 12,
+      heading: 45,
+    });
+
+    assert.ok(script.startsWith("window.updateUser("));
+    const payload = JSON.parse(script.slice("window.updateUser(".length, -"); true;".length));
+    assert.deepEqual(payload, { lat: 50, lon: 14, accuracy: 12, heading: 45 });
   });
 });
 
