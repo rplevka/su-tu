@@ -7,10 +7,19 @@ existing idempotent published-POI loader.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import argparse
+import asyncio
+import json
+import os
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
-from etl.launch_volume import LaunchCandidate
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from etl.ingest import haversine_m
+from etl.launch_volume import LaunchCandidate, apply_launch_to_pois
 
 _SEASONAL_VALUES = {"yes", "spring", "summer", "autumn", "winter"}
 _PRIVATE_ACCESS_VALUES = {"private", "no"}
@@ -126,3 +135,108 @@ def rows_from_payload(
         if row is not None:
             rows.append(row)
     return rows
+
+
+async def _seed_points(session: AsyncSession) -> list[tuple[float, float]]:
+    result = await session.execute(
+        text(
+            "SELECT ST_X(geom::geometry), ST_Y(geom::geometry) "
+            "FROM pois "
+            "WHERE category_id = (SELECT id FROM categories WHERE slug='pramen') "
+            "AND slug IN ('pramen-labe','pramen-vltava','pramen-moravy')"
+        )
+    )
+    return [(float(row[0]), float(row[1])) for row in result.all()]
+
+
+async def load_rows(
+    session: AsyncSession,
+    rows: list[LaunchCandidate],
+    *,
+    seed_radius_m: float = 1000.0,
+) -> dict[str, int]:
+    """Load spring rows, skipping the protected seed prameny."""
+    seeds = await _seed_points(session)
+    kept: list[LaunchCandidate] = []
+    skipped_seed_nearby = 0
+    for row in rows:
+        if any(
+            haversine_m(row.lon, row.lat, seed_lon, seed_lat) <= seed_radius_m
+            for seed_lon, seed_lat in seeds
+        ):
+            skipped_seed_nearby += 1
+            continue
+        kept.append(row)
+    stats = await apply_launch_to_pois(kept, session)
+    stats["skipped_seed_nearby"] = skipped_seed_nearby
+    return stats
+
+
+async def load_file(
+    session: AsyncSession,
+    path: Path,
+    *,
+    source_version: str,
+) -> dict[str, int]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    rows = rows_from_payload(payload, source_version=source_version)
+    return await load_rows(session, rows)
+
+
+def _database_url(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    url = os.getenv("DATABASE_URL", "")
+    if url:
+        return url
+    from app.core.config import settings
+
+    return settings.database_url
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Load OSM spring candidates into published POIs")
+    parser.add_argument("--json", required=True, help="Path to the spring candidates JSON")
+    parser.add_argument(
+        "--source-version",
+        default="osm-pbf",
+        help="Source version recorded on loaded POIs",
+    )
+    parser.add_argument("--database-url", default=None, help="Override DATABASE_URL")
+    parser.add_argument("--dry-run", action="store_true", help="Read and validate only")
+    args = parser.parse_args(argv)
+
+    path = Path(args.json)
+    if not path.is_file():
+        print(f"JSON not found: {path}")
+        return 2
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    rows = rows_from_payload(payload, source_version=args.source_version)
+    if args.dry_run:
+        print(f"[spring-load] dry-run rows={len(rows)}")
+        return 0
+
+    async def _run() -> dict[str, int]:
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        engine = create_async_engine(_database_url(args.database_url), future=True)
+        try:
+            factory = async_sessionmaker(engine, expire_on_commit=False)
+            async with factory() as session:
+                return await load_rows(session, rows)
+        finally:
+            await engine.dispose()
+
+    result = asyncio.run(_run())
+    print(
+        f"[spring-load] inserted={result['inserted']} "
+        f"skipped_exists={result['skipped_exists']} "
+        f"skipped_nearby={result['skipped_nearby']} "
+        f"skipped_seed_nearby={result['skipped_seed_nearby']} "
+        f"updated={result['updated']} total={result['total']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
