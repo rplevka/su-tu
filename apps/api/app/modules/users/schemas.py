@@ -12,8 +12,14 @@ class UserMeResponse(BaseModel):
     role: str
     created_at: datetime | None
     is_active: bool
+    avatar_updated_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class AvatarUploadRequest(BaseModel):
+    image_base64: str = Field(..., min_length=32, max_length=1_500_000)
+    mime: str = Field(..., pattern=r"^image/(jpeg|png|webp)$")
 
 
 class PatchMeRequest(BaseModel):
