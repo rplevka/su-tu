@@ -12,6 +12,7 @@ import argparse
 import json
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -152,14 +153,104 @@ def find_wedge_vertex(
     return best
 
 
-def upstream_vectors(
+def _cross2(
+    left: tuple[float, float],
+    right: tuple[float, float],
+) -> float:
+    return left[0] * right[1] - left[1] * right[0]
+
+
+def _unit(vector: tuple[float, float]) -> tuple[float, float] | None:
+    length = math.hypot(vector[0], vector[1])
+    if length <= 0:
+        return None
+    return vector[0] / length, vector[1] / length
+
+
+def _to_lon_lat(
+    crossing: tuple[float, float],
+    local: tuple[float, float],
+) -> tuple[float, float]:
+    lon, lat = crossing
+    dx, dy = local
+    scale = _M_PER_DEG_LON * math.cos(math.radians(lat))
+    return lon + dx / scale, lat + dy / _M_PER_DEG_LAT
+
+
+def find_synthetic_bank_vertex(
+    *,
+    crossing: tuple[float, float],
+    upstream_a: tuple[float, float],
+    upstream_b: tuple[float, float],
+    width_a_m: float,
+    width_b_m: float,
+    max_distance_m: float = 300.0,
+) -> tuple[float, float, float] | None:
+    """Estimate a bank tip from two centerline rays and river widths.
+
+    The bank of each river is approximated by a line offset half a river
+    width toward the other branch. The intersection of those two offset
+    lines is the estimated land wedge tip. No mapped water polygon is
+    required.
+    """
+    unit_a = _unit(upstream_a)
+    unit_b = _unit(upstream_b)
+    if unit_a is None or unit_b is None:
+        return None
+    ax, ay = unit_a
+    bx, by = unit_b
+    denom = _cross2(unit_a, unit_b)
+    if abs(denom) < 1e-6:
+        return None
+
+    sign = 1.0 if denom > 0 else -1.0
+    normal_a = (-ay * sign, ax * sign)
+    normal_b = (by * sign, -bx * sign)
+    point_a = (width_a_m * normal_a[0], width_a_m * normal_a[1])
+    point_b = (width_b_m * normal_b[0], width_b_m * normal_b[1])
+    delta = (point_b[0] - point_a[0], point_b[1] - point_a[1])
+    t_a = _cross2(delta, unit_b) / denom
+    t_b = _cross2(delta, unit_a) / denom
+
+    if t_a > 0 and t_b > 0:
+        local = (point_a[0] + t_a * ax, point_a[1] + t_a * ay)
+    else:
+        bisector = _unit((ax + bx, ay + by))
+        if bisector is None:
+            return None
+        half = abs(_norm_angle(math.atan2(ay, ax) - math.atan2(by, bx))) / 2
+        sine = math.sin(half)
+        if sine <= 0:
+            return None
+        distance = max(width_a_m, width_b_m) / sine
+        local = (bisector[0] * distance, bisector[1] * distance)
+
+    distance = math.hypot(local[0], local[1])
+    if distance <= 0 or distance > max_distance_m:
+        return None
+    lon, lat = _to_lon_lat(crossing, local)
+    return lon, lat, distance
+
+
+@dataclass(frozen=True)
+class UpstreamBranch:
+    """One upstream river branch at a confluence node."""
+
+    name: str
+    dx: float
+    dy: float
+    waterway: str
+    width_m: float
+
+
+def upstream_branches(
     candidate: ConfluenceCandidate,
     ways_by_id: Mapping[int, WayRecord],
     coords: Mapping[int, tuple[float, float]],
-) -> tuple[tuple[float, float], tuple[float, float]] | None:
-    """Return upstream vectors for the two named endpoint ways at a node."""
+) -> tuple[UpstreamBranch, UpstreamBranch] | None:
+    """Return the two named upstream branches with width metadata."""
     node_id = candidate.node_id
-    by_name: dict[str, tuple[float, float]] = {}
+    by_name: dict[str, UpstreamBranch] = {}
     for way_id in sorted(candidate.way_ids):
         way = ways_by_id.get(way_id)
         if way is None or way.name not in candidate.names or way.name in by_name:
@@ -188,12 +279,30 @@ def upstream_vectors(
         dx, dy, _distance = _local_vector((candidate.lon, candidate.lat), neighbor_coord)
         if dx == 0 and dy == 0:
             continue
-        by_name[way.name] = (dx, dy)
+        by_name[way.name] = UpstreamBranch(
+            name=way.name,
+            dx=dx,
+            dy=dy,
+            waterway=way.waterway,
+            width_m=way.width_m,
+        )
 
     if len(by_name) < 2:
         return None
     names = sorted(by_name)[:2]
     return by_name[names[0]], by_name[names[1]]
+
+
+def upstream_vectors(
+    candidate: ConfluenceCandidate,
+    ways_by_id: Mapping[int, WayRecord],
+    coords: Mapping[int, tuple[float, float]],
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Return upstream vectors for the two named endpoint ways at a node."""
+    branches = upstream_branches(candidate, ways_by_id, coords)
+    if branches is None:
+        return None
+    return (branches[0].dx, branches[0].dy), (branches[1].dx, branches[1].dy)
 
 
 def _cell(lon: float, lat: float) -> tuple[int, int]:
@@ -296,6 +405,7 @@ def build_bank_pins(
     stats: dict[str, Any] = {
         "total": len(candidates),
         "wedge_tip": 0,
+        "synthetic_bank": 0,
         "crossing": 0,
         "no_upstream": 0,
         "no_water": 0,
@@ -310,25 +420,21 @@ def build_bank_pins(
         pin_rule = "crossing"
         reason = ""
         moved_m = 0.0
-        upstream = upstream_vectors(candidate, ways_by_id, coords)
+        branches = upstream_branches(candidate, ways_by_id, coords)
         nearby = _nearby_polygons(grid, polygon_coords, candidate.lon, candidate.lat)
-        if upstream is None:
+        if branches is None:
             reason = "no_upstream"
             stats["no_upstream"] += 1
-        elif not nearby:
-            reason = "no_water"
-            stats["no_water"] += 1
         else:
-            containing = containing_polygons(nearby, original)
-            if not containing:
-                reason = "outside_water"
-                stats["outside_water"] += 1
-            else:
+            upstream_a = (branches[0].dx, branches[0].dy)
+            upstream_b = (branches[1].dx, branches[1].dy)
+            containing = containing_polygons(nearby, original) if nearby else []
+            if containing:
                 result = find_wedge_vertex(
                     containing,
                     crossing=original,
-                    upstream_a=upstream[0],
-                    upstream_b=upstream[1],
+                    upstream_a=upstream_a,
+                    upstream_b=upstream_b,
                     max_distance_m=max_distance_m,
                     excluded_points=excluded_points,
                 )
@@ -340,9 +446,30 @@ def build_bank_pins(
                     moved_m = result[2]
                     pin_rule = "wedge_tip"
                     stats["wedge_tip"] += 1
-                    stats["max_moved_m"] = max(stats["max_moved_m"], moved_m)
-                    stats["sum_moved_m"] += moved_m
-        if pin_rule == "crossing":
+            else:
+                if nearby:
+                    reason = "outside_water"
+                    stats["outside_water"] += 1
+                else:
+                    reason = "no_water"
+                    stats["no_water"] += 1
+                synthetic = find_synthetic_bank_vertex(
+                    crossing=original,
+                    upstream_a=upstream_a,
+                    upstream_b=upstream_b,
+                    width_a_m=branches[0].width_m,
+                    width_b_m=branches[1].width_m,
+                    max_distance_m=max_distance_m,
+                )
+                if synthetic is not None:
+                    pin = (synthetic[0], synthetic[1])
+                    moved_m = synthetic[2]
+                    pin_rule = "synthetic_bank"
+                    stats["synthetic_bank"] += 1
+        if pin_rule in ("wedge_tip", "synthetic_bank"):
+            stats["max_moved_m"] = max(stats["max_moved_m"], moved_m)
+            stats["sum_moved_m"] += moved_m
+        else:
             stats["crossing"] += 1
         rows.append(
             {
@@ -359,8 +486,9 @@ def build_bank_pins(
                 "reason": reason,
             }
         )
-    if stats["wedge_tip"]:
-        stats["avg_moved_m"] = round(stats["sum_moved_m"] / stats["wedge_tip"], 1)
+    moved = stats["wedge_tip"] + stats["synthetic_bank"]
+    if moved:
+        stats["avg_moved_m"] = round(stats["sum_moved_m"] / moved, 1)
     else:
         stats["avg_moved_m"] = 0.0
     stats["max_moved_m"] = round(stats["max_moved_m"], 1)
@@ -390,9 +518,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(json.dumps(stats, indent=2, ensure_ascii=False))
     printed = 0
     for row in rows:
-        if row["pin_rule"] == "wedge_tip":
+        if row["pin_rule"] in ("wedge_tip", "synthetic_bank"):
             print(
-                f"{row['source_key']} {row['names']} "
+                f"{row['source_key']} {row['pin_rule']} {row['names']} "
                 f"{row['original_lon']},{row['original_lat']} -> "
                 f"{row['pin_lon']},{row['pin_lat']} ({row['moved_m']}m)"
             )

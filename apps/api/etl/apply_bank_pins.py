@@ -1,8 +1,8 @@
-"""Apply reviewed A-B wedge bank pins to published POIs.
+"""Apply reviewed bank pins to published POIs.
 
-Only rows with ``pin_rule=wedge_tip`` are updated. Rows are matched by
-``source_id`` and limited to OSM POIs. Primary keys, visits, names, and
-other metadata are preserved.
+Both mapped wedge-tip pins and estimated synthetic bank pins are updated.
+Rows are matched by ``source_id`` and limited to OSM POIs. Primary keys,
+visits, names, and other metadata are preserved.
 """
 
 from __future__ import annotations
@@ -17,16 +17,18 @@ from typing import Any
 
 
 def select_wedge_rows(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Return only reviewed wedge-tip rows from a bank pin payload."""
+    """Return reviewed bank pin rows, mapped or estimated."""
     return [
-        dict(row) for row in payload.get("candidates", []) if row.get("pin_rule") == "wedge_tip"
+        dict(row)
+        for row in payload.get("candidates", [])
+        if row.get("pin_rule") in ("wedge_tip", "synthetic_bank")
     ]
 
 
 def pin_metadata(row: Mapping[str, Any]) -> dict[str, Any]:
     """Metadata patch that records the pin rule and original coordinates."""
     return {
-        "pin_rule": "wedge_tip",
+        "pin_rule": row["pin_rule"],
         "original_lon": row["original_lon"],
         "original_lat": row["original_lat"],
         "pin_moved_m": row["moved_m"],
