@@ -348,3 +348,25 @@ body {
   color: var(--color-muted);
   font-size: var(--text-12);
 }
+
+@media (min-width: 641px) {
+  .about-page {
+    padding: calc(var(--safe-top, 0px) + 24px) 24px calc(var(--safe-bottom, 0px) + 32px);
+  }
+
+  .about-card {
+    padding: 20px;
+  }
+}
+
+@media (min-width: 1025px) {
+  .about-page {
+    padding-top: calc(var(--safe-top, 0px) + 32px);
+  }
+}
+
+@media (max-width: 640px) {
+  .about-topbar .lang-toggle__label {
+    display: none;
+  }
+}
