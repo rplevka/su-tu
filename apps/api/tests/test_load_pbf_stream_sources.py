@@ -92,6 +92,23 @@ def test_stream_source_metadata_is_complete() -> None:
     }
 
 
+def test_stream_source_metadata_keeps_original_osm_name() -> None:
+    metadata = stream_source_metadata(
+        {
+            "relation_id": 123822,
+            "node_id": 1,
+            "way_id": 2,
+            "member_role": "main_stream",
+            "name": "Labe",
+            "waterway": "river",
+            "tags": {"name": "Elbe", "name:cs": "Labe", "waterway": "river"},
+        }
+    )
+
+    assert metadata["name"] == "Elbe"
+    assert metadata["name:cs"] == "Labe"
+
+
 def test_stream_source_to_row_rejects_bad_coordinates() -> None:
     assert (
         stream_source_to_row(

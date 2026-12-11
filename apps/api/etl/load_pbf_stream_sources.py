@@ -39,10 +39,13 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
         "osm_node_id": int(source["node_id"]),
         "osm_way_id": int(source["way_id"]),
         "member_role": str(source.get("member_role") or ""),
-        "name": stream_source_name(tags, str(source.get("name") or "")),
+        "name": str(tags.get("name") or source.get("name") or "").strip(),
         "source_method": "relation_first_main_stream_way",
     }
-    for key in ("name:cs", "wikidata", "dibavod:id", "wikipedia"):
+    czech_name = str(tags.get("name:cs") or "").strip()
+    if czech_name and czech_name != metadata["name"]:
+        metadata["name:cs"] = czech_name
+    for key in ("wikidata", "dibavod:id", "wikipedia"):
         value = str(tags.get(key) or "").strip()
         if value:
             metadata[key] = value

@@ -8,10 +8,12 @@ import zlib
 from pathlib import Path
 
 import pytest
+from shapely.geometry import Point, box
 
 from etl.pbf_stream_sources import (
     build_stream_sources,
     first_main_stream_member,
+    load_country_boundary,
     read_waterway_relations,
 )
 
@@ -261,13 +263,32 @@ def test_build_stream_sources_uses_first_main_stream_node(tmp_path: Path) -> Non
     assert sources[1].lat == pytest.approx(50.11)
 
 
-def test_build_stream_sources_skips_outside_czechia(tmp_path: Path) -> None:
+def test_build_stream_sources_skips_outside_boundary(tmp_path: Path) -> None:
     pbf = tmp_path / "streams.osm.pbf"
     _stream_pbf(pbf)
 
-    sources = build_stream_sources(pbf, read_waterway_relations(pbf))
+    sources = build_stream_sources(
+        pbf,
+        read_waterway_relations(pbf),
+        boundary=box(14.0, 49.9, 14.6, 50.2),
+    )
 
     assert [source.relation_id for source in sources] == [100, 101]
+
+
+def test_czechia_boundary_fixture_excludes_known_foreign_points() -> None:
+    boundary = load_country_boundary()
+
+    for lon, lat in (
+        (13.5637857, 48.9625867),
+        (12.5170664, 49.6703147),
+        (12.1754913, 50.2126332),
+        (14.1980752, 50.8593406),
+        (14.2492415, 50.8878268),
+        (12.4855303, 50.3825338),
+    ):
+        assert boundary.covers(Point(lon, lat)) is False
+    assert boundary.covers(Point(16.9086683, 49.1006935)) is True
 
 
 def test_cli_writes_stream_sources(tmp_path: Path) -> None:
@@ -290,7 +311,7 @@ def test_committed_stream_fixture_counts_and_nizkovicky_sample() -> None:
     payload = json.loads(fixture.read_text(encoding="utf-8"))
 
     assert payload["relations"] == 6417
-    assert payload["sources"] == 6309
+    assert payload["sources"] == 6139
     sample = [c for c in payload["candidates"] if c["relation_id"] == 18933463]
     assert len(sample) == 1
     source = sample[0]
@@ -308,3 +329,8 @@ def test_committed_stream_fixture_counts_and_nizkovicky_sample() -> None:
         "waterway": "stream",
         "wikidata": "Q123041897",
     }
+
+    by_relation = {c["relation_id"]: c for c in payload["candidates"]}
+    assert by_relation[123822]["name"] == "Labe"
+    for relation_id in (10795113, 11053339, 15075143, 16375760, 19400474, 6172886):
+        assert relation_id not in by_relation

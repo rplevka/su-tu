@@ -1,9 +1,9 @@
 {
   "source": "geofabrik-czechia-osm-pbf",
   "pbf": "/workspace/su-tu/tmp/pbf/czech-republic-latest.osm.pbf",
-  "generated_at": "2026-12-11T19:44:28.552568+00:00",
+  "generated_at": "2026-12-11T20:36:14.726866+00:00",
   "relations": 6417,
-  "sources": 6309,
+  "sources": 6139,
   "candidates": [
     {
       "relation_id": 88264,
@@ -461,27 +461,6 @@
       }
     },
     {
-      "relation_id": 1773018,
-      "name": "Jizera",
-      "waterway": "river",
-      "way_id": 442199800,
-      "member_role": "main_stream",
-      "node_id": 3483617527,
-      "lon": 15.3005536,
-      "lat": 50.8860346,
-      "tags": {
-        "destination": "Labe",
-        "length": "165",
-        "name": "Jizera",
-        "name:de": "Iser",
-        "name:pl": "Izera",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q582675",
-        "wikipedia": "cs:Jizera (řeka)"
-      }
-    },
-    {
       "relation_id": 1922664,
       "name": "Malá Řezná",
       "waterway": "river",
@@ -503,27 +482,6 @@
       }
     },
     {
-      "relation_id": 1929516,
-      "name": "Bělá",
-      "waterway": "stream",
-      "way_id": 849045775,
-      "member_role": "main_stream",
-      "node_id": 254011645,
-      "lon": 14.0469118,
-      "lat": 50.810120700000006,
-      "tags": {
-        "destination": "Elbe",
-        "name": "Biela",
-        "name:cs": "Bělá",
-        "name:de": "Biela",
-        "ref:fgkz": "537132",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q562369",
-        "wikipedia": "de:Biela (Elbe)"
-      }
-    },
-    {
       "relation_id": 1957879,
       "name": "Oslava",
       "waterway": "river",
@@ -540,27 +498,6 @@
         "waterway": "river",
         "wikidata": "Q1818444",
         "wikipedia": "cs:Oslava"
-      }
-    },
-    {
-      "relation_id": 2062671,
-      "name": "Lesní Nába",
-      "waterway": "river",
-      "way_id": 81455458,
-      "member_role": "",
-      "node_id": 1630583237,
-      "lon": 12.407157400000001,
-      "lat": 49.763243200000005,
-      "tags": {
-        "destination": "Naab",
-        "name": "Waldnaab",
-        "name:cs": "Lesní Nába",
-        "name:de": "Waldnaab",
-        "ref:fgkz": "14",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q447783",
-        "wikipedia": "de:Waldnaab"
       }
     },
     {
@@ -622,26 +559,6 @@
       }
     },
     {
-      "relation_id": 2843101,
-      "name": "Polavský potok",
-      "waterway": "stream",
-      "way_id": 192554242,
-      "member_role": "main_stream",
-      "node_id": 1170885014,
-      "lon": 12.868753400000001,
-      "lat": 50.4502986,
-      "tags": {
-        "destination": "Große Mittweida",
-        "name": "Pöhlwasser",
-        "name:cs": "Polavský potok",
-        "ref:fgkz": "541284",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q2120706",
-        "wikipedia": "de:Pöhlwasser"
-      }
-    },
-    {
       "relation_id": 2850770,
       "name": "Opava",
       "waterway": "river",
@@ -671,30 +588,6 @@
       }
     },
     {
-      "relation_id": 3205675,
-      "name": "Svídnická Bystřice",
-      "waterway": "river",
-      "way_id": 623174856,
-      "member_role": "main_stream",
-      "node_id": 5885464388,
-      "lon": 16.3870332,
-      "lat": 50.632124700000006,
-      "tags": {
-        "name": "Bystrzyca",
-        "name:cs": "Svídnická Bystřice",
-        "name:de": "Weistritz",
-        "name:pl": "Bystrzyca",
-        "ref:mphp": "134",
-        "ref:prng": "14134",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/34834",
-        "url:tributaries": "https://overpass-turbo.eu/s/26Mi",
-        "waterway": "river",
-        "wikidata": "Q1018675",
-        "wikipedia": "pl:Bystrzyca (dopływ Odry)"
-      }
-    },
-    {
       "relation_id": 3484937,
       "name": "Osoblaha",
       "waterway": "river",
@@ -716,37 +609,6 @@
         "waterway": "river",
         "wikidata": "Q1411962",
         "wikipedia": "en:Osobloga"
-      }
-    },
-    {
-      "relation_id": 3510490,
-      "name": "Kladská Nisa",
-      "waterway": "river",
-      "way_id": 169803919,
-      "member_role": "main_stream",
-      "node_id": 2670870205,
-      "lon": 16.790166000000003,
-      "lat": 50.164158400000005,
-      "tags": {
-        "alt_name:de": "Schlesische Neiße",
-        "description": "rzeka",
-        "destination": "Odra",
-        "name": "Nysa Kłodzka",
-        "name:cs": "Kladská Nisa",
-        "name:de": "Glatzer Neisse",
-        "name:en": "Eastern Neisse",
-        "name:pl": "Nysa Kłodzka",
-        "name:ru": "Ныса-Клодзка",
-        "name:sk": "Kladská Nisa",
-        "ref:mphp": "12",
-        "ref:mphp50": "12",
-        "ref:prng": "90571",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/223710",
-        "waterway": "river",
-        "wikidata": "Q1455991",
-        "wikipedia": "pl:Nysa Kłodzka"
       }
     },
     {
@@ -776,34 +638,6 @@
         "waterway": "river",
         "wikidata": "Q855904",
         "wikipedia": "pl:Biała Głuchołaska"
-      }
-    },
-    {
-      "relation_id": 4668737,
-      "name": "Landecká Bělá",
-      "waterway": "river",
-      "way_id": 239544676,
-      "member_role": "main_stream",
-      "node_id": 3793874437,
-      "lon": 17.0083232,
-      "lat": 50.21929170000001,
-      "tags": {
-        "alt_name:pl": "Białka",
-        "description": "rzeka",
-        "destination": "Nysa Kłodzka",
-        "name": "Biała Lądecka",
-        "name:cs": "Landecká Bělá",
-        "name:de": "Landecker Biele",
-        "name:pl": "Biała Lądecka",
-        "ref:mphp": "1216",
-        "ref:mphp50": "1216",
-        "ref:prng": "4393",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/11144",
-        "waterway": "river",
-        "wikidata": "Q855909",
-        "wikipedia": "pl:Biała Lądecka"
       }
     },
     {
@@ -846,25 +680,6 @@
       }
     },
     {
-      "relation_id": 5553076,
-      "name": "Biela voda",
-      "waterway": "river",
-      "way_id": 52999798,
-      "member_role": "",
-      "node_id": 10560020846,
-      "lon": 18.233455900000003,
-      "lat": 49.2821884,
-      "tags": {
-        "destination": "Váh",
-        "name": "Biela voda",
-        "name:hu": "Béli-víz",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q12763178",
-        "wikipedia": "sk:Biela voda (prítok Váhu)"
-      }
-    },
-    {
       "relation_id": 5556055,
       "name": "Drietomice",
       "waterway": "river",
@@ -883,84 +698,6 @@
         "waterway": "river",
         "wikidata": "Q31926332",
         "wikipedia": "sk:Drietomica"
-      }
-    },
-    {
-      "relation_id": 5559027,
-      "name": "Chocholnica",
-      "waterway": "stream",
-      "way_id": 1104494782,
-      "member_role": "",
-      "node_id": 5752411291,
-      "lon": 17.850798400000002,
-      "lat": 48.923770000000005,
-      "tags": {
-        "complete": "no",
-        "destination": "Bošáčka",
-        "name": "Chocholnica",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12763997",
-        "wikipedia": "sk:Chocholnica"
-      }
-    },
-    {
-      "relation_id": 5559051,
-      "name": "Chvojnica",
-      "waterway": "river",
-      "way_id": 1124924109,
-      "member_role": "",
-      "node_id": 10287127818,
-      "lon": 17.433951800000003,
-      "lat": 48.823502100000006,
-      "tags": {
-        "complete": "no",
-        "destination": "Morava",
-        "name": "Chvojnica",
-        "name:hu": "Vojnica",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q3488931",
-        "wikipedia": "sk:Chvojnica (prítok Moravy)"
-      }
-    },
-    {
-      "relation_id": 5567823,
-      "name": "Marikovský potok",
-      "waterway": "stream",
-      "way_id": 1132532392,
-      "member_role": "",
-      "node_id": 10559987762,
-      "lon": 18.306398400000003,
-      "lat": 49.2971258,
-      "tags": {
-        "destination": "Váh",
-        "name": "Marikovský potok",
-        "name:hu": "Marikó",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12771040",
-        "wikipedia": "sk:Marikovský potok"
-      }
-    },
-    {
-      "relation_id": 5568759,
-      "name": "Papradnianka",
-      "waterway": "stream",
-      "way_id": 1146993254,
-      "member_role": "",
-      "node_id": 765934380,
-      "lon": 18.3067035,
-      "lat": 49.3054106,
-      "tags": {
-        "complete": "yes",
-        "destination": "Váh",
-        "name": "Papradnianka",
-        "name:hu": "Papradna",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12773382",
-        "wikipedia": "sk:Papradnianka"
       }
     },
     {
@@ -1121,22 +858,6 @@
         "waterway": "river",
         "wikidata": "Q1362517",
         "wikipedia": "cs:Ostravice (řeka)"
-      }
-    },
-    {
-      "relation_id": 6172886,
-      "name": "Steinbach",
-      "waterway": "stream",
-      "way_id": 413894558,
-      "member_role": "main_stream",
-      "node_id": 11022232395,
-      "lon": 12.4855303,
-      "lat": 50.382533800000004,
-      "tags": {
-        "name": "Steinbach",
-        "old_name": "Seifenbächel",
-        "type": "waterway",
-        "waterway": "stream"
       }
     },
     {
@@ -1600,26 +1321,6 @@
         "waterway": "river",
         "wikidata": "Q14541865",
         "wikipedia": "cs:Bílá Desná"
-      }
-    },
-    {
-      "relation_id": 7031861,
-      "name": "Smědá",
-      "waterway": "river",
-      "way_id": 50404799,
-      "member_role": "main_stream",
-      "node_id": 640388755,
-      "lon": 15.0229821,
-      "lat": 51.027656500000006,
-      "tags": {
-        "destination": "Lužická Nisa",
-        "name": "Witka",
-        "name:cs": "Smědá",
-        "name:de": "Wittig",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q453217",
-        "wikipedia": "en:Smědá"
       }
     },
     {
@@ -3222,54 +2923,6 @@
       }
     },
     {
-      "relation_id": 7073634,
-      "name": "Svitavka",
-      "waterway": "stream",
-      "way_id": 997802221,
-      "member_role": "main_stream",
-      "node_id": 9213039265,
-      "lon": 14.671742300000002,
-      "lat": 50.846876900000005,
-      "tags": {
-        "destination": "Ploučnice",
-        "name:cs": "Svitavka",
-        "name:de": "Zwittebach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q245101"
-      }
-    },
-    {
-      "relation_id": 7124882,
-      "name": "Střela",
-      "waterway": "stream",
-      "way_id": 321449150,
-      "member_role": "main_stream",
-      "node_id": 3281923883,
-      "lon": 16.3526682,
-      "lat": 50.3842517,
-      "tags": {
-        "alt_name:cs": "Slánský potok;Šnela",
-        "alt_name:pl": "Bystra",
-        "description:pl": "potok",
-        "destination": "Metuje",
-        "dibavod:id": "101790000100",
-        "name": "Střela / Klikawa",
-        "name:cs": "Střela",
-        "name:pl": "Klikawa",
-        "old_name:de": "Schnelle",
-        "ref:mphp": "946",
-        "ref:mphp50": "946",
-        "ref:prng": "14054",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/136355",
-        "waterway": "stream",
-        "wikidata": "Q4308476",
-        "wikipedia": "pl:Klikawa (potok)"
-      }
-    },
-    {
       "relation_id": 7149292,
       "name": "Černá",
       "waterway": "river",
@@ -3324,92 +2977,6 @@
       }
     },
     {
-      "relation_id": 7580422,
-      "name": "Puńcówka",
-      "waterway": "stream",
-      "way_id": 1147594316,
-      "member_role": "main_stream",
-      "node_id": 1431695053,
-      "lon": 18.6306528,
-      "lat": 49.734909200000004,
-      "tags": {
-        "alt_name:de": "Punzawka;Punzawka Bach",
-        "description": "potok",
-        "destination": "Olza",
-        "distance": "12.01",
-        "name": "Puńcówka",
-        "name:pl": "Puńcówka",
-        "old_name:de": "Punzowka",
-        "order:classic": "3",
-        "ref:mphp": "11436",
-        "ref:mphp50": "11436",
-        "ref:prng": "113034",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/273353",
-        "waterway": "stream",
-        "wikidata": "Q11832155",
-        "wikipedia": "pl:Puńcówka"
-      }
-    },
-    {
-      "relation_id": 7737193,
-      "name": "Wrzosówka",
-      "waterway": "river",
-      "way_id": 517876181,
-      "member_role": "",
-      "node_id": 5052900797,
-      "lon": 15.5846478,
-      "lat": 50.7798098,
-      "tags": {
-        "destination": "Kamienna",
-        "name": "Wrzosówka",
-        "old_name": "Śnieżny Potok",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q9378225",
-        "wikipedia": "pl:Wrzosówka (potok)"
-      }
-    },
-    {
-      "relation_id": 7737196,
-      "name": "Srebrny Potok",
-      "waterway": "stream",
-      "way_id": 186034695,
-      "member_role": "",
-      "node_id": 11878923839,
-      "lon": 15.672325200000001,
-      "lat": 50.760064500000006,
-      "tags": {
-        "destination": "Podgórna",
-        "name": "Srebrny Potok",
-        "name:de": "Silberwasser",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q9340885",
-        "wikipedia": "pl:Srebrny Potok (dopływ Podgórnej)"
-      }
-    },
-    {
-      "relation_id": 7737198,
-      "name": "Czerwień",
-      "waterway": "stream",
-      "way_id": 601418112,
-      "member_role": "",
-      "node_id": 5716237610,
-      "lon": 15.626399500000002,
-      "lat": 50.7702393,
-      "tags": {
-        "destination": "Podgórna",
-        "name": "Czerwień",
-        "name:de": "Rotes Wasser",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q9198745",
-        "wikipedia": "pl:Czerwień (dopływ Podgórnej)"
-      }
-    },
-    {
       "relation_id": 8082100,
       "name": "Ponávka",
       "waterway": "river",
@@ -3426,27 +2993,6 @@
         "waterway": "river",
         "wikidata": "Q12046358",
         "wikipedia": "cs:Ponávka"
-      }
-    },
-    {
-      "relation_id": 8324290,
-      "name": "Černice",
-      "waterway": "river",
-      "way_id": 230252569,
-      "member_role": "main_stream",
-      "node_id": 2057039810,
-      "lon": 12.6426885,
-      "lat": 49.518835100000004,
-      "tags": {
-        "alt_name:cs": "Švarcava",
-        "destination": "Schwarzach",
-        "name": "Bayerische Schwarzach / Černice",
-        "name:cs": "Černice",
-        "name:de": "Bayerische Schwarzach",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q1500735",
-        "wikipedia": "de:Bayerische Schwarzach"
       }
     },
     {
@@ -3642,23 +3188,6 @@
       }
     },
     {
-      "relation_id": 8401946,
-      "name": "Svarožná",
-      "waterway": "stream",
-      "way_id": 596923798,
-      "member_role": "main_stream",
-      "node_id": 12176905625,
-      "lon": 13.1674629,
-      "lat": 49.1649569,
-      "tags": {
-        "name": "Büchelbach / Svarožná",
-        "name:cs": "Svarožná",
-        "name:de": "Büchelbach",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 8402106,
       "name": "Jezerní potok",
       "waterway": "stream",
@@ -3698,25 +3227,6 @@
         "waterway": "river",
         "wikidata": "Q1018673",
         "wikipedia": "pl:Bystrzyca Dusznicka"
-      }
-    },
-    {
-      "relation_id": 8792702,
-      "name": "Přimda",
-      "waterway": "river",
-      "way_id": 267212239,
-      "member_role": "main_stream",
-      "node_id": 319568101,
-      "lon": 12.524783500000002,
-      "lat": 49.6152899,
-      "tags": {
-        "destination": "Naab",
-        "name": "Pfreimd",
-        "name:cs": "Přimda",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q640734",
-        "wikipedia": "de:Pfreimd (Fluss)"
       }
     },
     {
@@ -4706,22 +4216,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q15120111"
-      }
-    },
-    {
-      "relation_id": 10615904,
-      "name": "Višňovský potok",
-      "waterway": "stream",
-      "way_id": 82025599,
-      "member_role": "",
-      "node_id": 954060578,
-      "lon": 15.0100572,
-      "lat": 50.9625987,
-      "tags": {
-        "name": "Višňovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q52284676"
       }
     },
     {
@@ -6045,29 +5539,6 @@
       }
     },
     {
-      "relation_id": 10650985,
-      "name": "Flájský potok",
-      "waterway": "river",
-      "way_id": 305224958,
-      "member_role": "main_stream",
-      "node_id": 3098249096,
-      "lon": 13.499432400000002,
-      "lat": 50.69391400000001,
-      "tags": {
-        "boat": "no",
-        "destination": "Zschopau",
-        "dibavod:id": "147620000100",
-        "name": "Flöha",
-        "name:cs": "Flájský potok",
-        "name:de": "Flöha",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q521434",
-        "wikipedia": "de:Flöha (Fluss)"
-      }
-    },
-    {
       "relation_id": 10663945,
       "name": "Gottleuba",
       "waterway": "river",
@@ -6285,25 +5756,6 @@
       }
     },
     {
-      "relation_id": 10667676,
-      "name": "Große Bockau",
-      "waterway": "stream",
-      "way_id": 801817162,
-      "member_role": "main_stream",
-      "node_id": 7499854747,
-      "lon": 12.6470125,
-      "lat": 50.412093500000005,
-      "tags": {
-        "destination": "Zwickauer Mulde",
-        "name": "Große Bockau",
-        "ref:fgkz": "54116",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q260256",
-        "wikipedia": "de:Große Bockau"
-      }
-    },
-    {
       "relation_id": 10669476,
       "name": "Lipanský potok",
       "waterway": "stream",
@@ -6483,27 +5935,6 @@
         "waterway": "stream",
         "wikidata": "Q11730792",
         "wikipedia": "cs:Chříčký potok"
-      }
-    },
-    {
-      "relation_id": 10673955,
-      "name": "Polava",
-      "waterway": "stream",
-      "way_id": 1464459661,
-      "member_role": "main_stream",
-      "node_id": 947542217,
-      "lon": 12.9436779,
-      "lat": 50.406049200000005,
-      "tags": {
-        "alt_name:de": "Pöhla",
-        "destination": "Zschopau",
-        "name": "Pöhlbach",
-        "name:cs": "Polava",
-        "name:de": "Pöhlbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q884698",
-        "wikipedia": "de:Pöhlbach"
       }
     },
     {
@@ -6698,35 +6129,6 @@
         "waterway": "stream",
         "wikidata": "Q47044505",
         "wikipedia": "cs:Strouženský potok"
-      }
-    },
-    {
-      "relation_id": 10701105,
-      "name": "Židovka",
-      "waterway": "stream",
-      "way_id": 1118744830,
-      "member_role": "main_stream",
-      "node_id": 10231777068,
-      "lon": 16.329587,
-      "lat": 50.502887900000005,
-      "tags": {
-        "alt_name:cs": "Srbský potok",
-        "alt_name:pl": "Piekło",
-        "description:pl": "potok",
-        "destination": "Metuje",
-        "dibavod:id": "101610000100",
-        "name": "Židovka / Żydawka",
-        "name:cs": "Židovka",
-        "name:pl": "Żydawka",
-        "ref:mphp": "942",
-        "ref:mphp50": "942",
-        "ref:prng": "165011",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/406315",
-        "waterway": "stream",
-        "wikidata": "Q6335140",
-        "wikipedia": "cs:Židovka"
       }
     },
     {
@@ -7689,24 +7091,6 @@
       }
     },
     {
-      "relation_id": 10729797,
-      "name": "Plesná",
-      "waterway": "river",
-      "way_id": 1552471682,
-      "member_role": "",
-      "node_id": 656605762,
-      "lon": 12.2850321,
-      "lat": 50.201191300000005,
-      "tags": {
-        "name": "Plesná",
-        "name:de": "Fleißenbach",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q328839",
-        "wikipedia": "cs:Plesná (řeka)"
-      }
-    },
-    {
       "relation_id": 10749823,
       "name": "Čepel",
       "waterway": "stream",
@@ -7885,26 +7269,6 @@
         "type": "waterway",
         "waterway": "river",
         "wikidata": "Q766761"
-      }
-    },
-    {
-      "relation_id": 10795113,
-      "name": "Reschbach",
-      "waterway": "river",
-      "way_id": 29419730,
-      "member_role": "main_stream",
-      "node_id": 324239013,
-      "lon": 13.5637857,
-      "lat": 48.9625867,
-      "tags": {
-        "alt_name": "Reschwasser",
-        "destination": "Wolfsteiner Ohe",
-        "name": "Reschbach",
-        "ref:fgkz": "17882",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q2145545",
-        "wikipedia": "de:Reschbach (Wolfsteiner Ohe)"
       }
     },
     {
@@ -8088,22 +7452,6 @@
       }
     },
     {
-      "relation_id": 10846329,
-      "name": "Bukový potok",
-      "waterway": "stream",
-      "way_id": 1466332751,
-      "member_role": "",
-      "node_id": 7717392558,
-      "lon": 12.6660003,
-      "lat": 50.4194679,
-      "tags": {
-        "name": "Bukový potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q27923827"
-      }
-    },
-    {
       "relation_id": 10864784,
       "name": "Černá",
       "waterway": "stream",
@@ -8224,22 +7572,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q27974334"
-      }
-    },
-    {
-      "relation_id": 11053339,
-      "name": "Mühlbach",
-      "waterway": "stream",
-      "way_id": 234767637,
-      "member_role": "main_stream",
-      "node_id": 2429050029,
-      "lon": 12.517066400000001,
-      "lat": 49.670314700000006,
-      "tags": {
-        "destination": "Mühlweiher",
-        "name": "Mühlbach",
-        "type": "waterway",
-        "waterway": "stream"
       }
     },
     {
@@ -10283,22 +9615,6 @@
       }
     },
     {
-      "relation_id": 11131699,
-      "name": "Hazlovský potok",
-      "waterway": "stream",
-      "way_id": 807301012,
-      "member_role": "",
-      "node_id": 8840370314,
-      "lon": 12.285533800000001,
-      "lat": 50.1902002,
-      "tags": {
-        "name": "Hazlovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q27523517"
-      }
-    },
-    {
       "relation_id": 11131989,
       "name": "Libušský potok",
       "waterway": "stream",
@@ -11359,23 +10675,6 @@
         "name": "Opusta",
         "name:cs": "Opusta",
         "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 12598521,
-      "name": "Dúbrava",
-      "waterway": "stream",
-      "way_id": 671131989,
-      "member_role": "main_stream",
-      "node_id": 6284799667,
-      "lon": 17.0000114,
-      "lat": 48.680108700000005,
-      "tags": {
-        "destination": "Kanál Brodské – Kúty",
-        "intermittent": "no",
-        "name": "Dúbrava",
         "type": "waterway",
         "waterway": "stream"
       }
@@ -12741,106 +12040,6 @@
       }
     },
     {
-      "relation_id": 13816098,
-      "name": "Dopływ w Kolonii Kolejowej",
-      "waterway": "stream",
-      "way_id": 239796737,
-      "member_role": "main_stream",
-      "node_id": 2475673165,
-      "lon": 16.356993600000003,
-      "lat": 50.6670918,
-      "tags": {
-        "destination": "Złota Woda",
-        "name": "Dopływ w Kolonii Kolejowej",
-        "name:pl": "Dopływ w Kolonii Kolejowej",
-        "ref:mphp": "134126",
-        "source:name": "Mapa Podziału Hydrograficznego Polski",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 13816099,
-      "name": "Dopływ w Łomnicy",
-      "waterway": "stream",
-      "way_id": 975278577,
-      "member_role": "main_stream",
-      "node_id": 9025242681,
-      "lon": 16.341598400000002,
-      "lat": 50.6660228,
-      "tags": {
-        "destination": "Złota Woda",
-        "name": "Dopływ w Łomnicy",
-        "name:pl": "Dopływ w Łomnicy",
-        "ref:mphp": "134124",
-        "source:name": "Mapa Podziału Hydrograficznego Polski",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 13816100,
-      "name": "Dopływ spod Radosnej",
-      "waterway": "stream",
-      "way_id": 1032726424,
-      "member_role": "main_stream",
-      "node_id": 9515165988,
-      "lon": 16.2956399,
-      "lat": 50.665803200000006,
-      "tags": {
-        "destination": "Złota Woda",
-        "name": "Dopływ spod Radosnej",
-        "name:pl": "Dopływ spod Radosnej",
-        "ref:mphp": "134122",
-        "source:name": "Mapa Podziału Hydrograficznego Polski",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 13816102,
-      "name": "Otłuczyna",
-      "waterway": "stream",
-      "way_id": 973471200,
-      "member_role": "main_stream",
-      "node_id": 9515166258,
-      "lon": 16.3857088,
-      "lat": 50.65273680000001,
-      "tags": {
-        "destination": "Bystrzyca",
-        "name": "Otłuczyna",
-        "name:pl": "Otłuczyna",
-        "ref:mphp": "134116",
-        "ref:prng": "95792",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q11801180",
-        "wikipedia": "pl:Otłuczyna"
-      }
-    },
-    {
-      "relation_id": 13816103,
-      "name": "Złota Woda",
-      "waterway": "stream",
-      "way_id": 239796732,
-      "member_role": "main_stream",
-      "node_id": 2475673239,
-      "lon": 16.2780151,
-      "lat": 50.6737022,
-      "tags": {
-        "destination": "Bystrzyca",
-        "name": "Złota Woda",
-        "name:de": "Lomnitzer Goldwasser",
-        "name:pl": "Złota Woda",
-        "ref:mphp": "13412",
-        "ref:prng": "161966",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q9393365",
-        "wikipedia": "pl:Złota Woda (dopływ Bystrzycy)"
-      }
-    },
-    {
       "relation_id": 13930542,
       "name": "Mlýnský náhon",
       "waterway": "stream",
@@ -12913,25 +12112,6 @@
         "waterway": "stream",
         "wikidata": "Q111632478",
         "wikipedia": "cs:Loucká Mlýnka"
-      }
-    },
-    {
-      "relation_id": 14078282,
-      "name": "Rokytník",
-      "waterway": "stream",
-      "way_id": 81452643,
-      "member_role": "",
-      "node_id": 947656103,
-      "lon": 12.3281448,
-      "lat": 50.234706,
-      "tags": {
-        "dibavod:id": "140080000100",
-        "name": "Rokytník",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q111662928",
-        "wikipedia": "cs:Rokytník (přítok Pstruhového potoka)"
       }
     },
     {
@@ -13173,26 +12353,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q91936806"
-      }
-    },
-    {
-      "relation_id": 14324821,
-      "name": "Teufelsbach",
-      "waterway": "stream",
-      "way_id": 81478185,
-      "member_role": "main_stream",
-      "node_id": 12447042766,
-      "lon": 13.583982800000001,
-      "lat": 48.9691398,
-      "tags": {
-        "description": "Teil des Wasserlaufs Teufelsbach - Saußbach/Saußwasser - Wolfsteiner Ohe (FGKZ=1788)",
-        "destination": "Saußbach",
-        "name": "Teufelsbach",
-        "ref:fgkz": "1788",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q41121574",
-        "wikipedia": "de:Teufelsbach (Saußbach)"
       }
     },
     {
@@ -13871,24 +13031,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q44046833"
-      }
-    },
-    {
-      "relation_id": 14362694,
-      "name": "Minkovický potok",
-      "waterway": "stream",
-      "way_id": 82023513,
-      "member_role": "main_stream",
-      "node_id": 952974381,
-      "lon": 15.0152631,
-      "lat": 50.9499616,
-      "tags": {
-        "dibavod:id": "207990010400",
-        "name": "Minkovický potok",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q112081709"
       }
     },
     {
@@ -16930,25 +16072,6 @@
       }
     },
     {
-      "relation_id": 14379660,
-      "name": "Mílnice",
-      "waterway": "stream",
-      "way_id": 381255688,
-      "member_role": "main_stream",
-      "node_id": 4130540519,
-      "lon": 15.443750600000001,
-      "lat": 50.81175390000001,
-      "tags": {
-        "alt_name": "Mělnice",
-        "name": "Mielnica / Mělnice",
-        "name:cs": "Mílnice",
-        "name:pl": "Mielnica",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q120485485"
-      }
-    },
-    {
       "relation_id": 14379661,
       "name": "Kamenice",
       "waterway": "stream",
@@ -17601,23 +16724,6 @@
       }
     },
     {
-      "relation_id": 14379718,
-      "name": "Olšina",
-      "waterway": "stream",
-      "way_id": 82027178,
-      "member_role": "main_stream",
-      "node_id": 954000560,
-      "lon": 15.3834637,
-      "lat": 50.775995800000004,
-      "tags": {
-        "dibavod:id": "110780009400",
-        "name": "Olšina",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 14379719,
       "name": "Černá říčka",
       "waterway": "stream",
@@ -17715,21 +16821,6 @@
         "dibavod:id": "111860011200",
         "name": "Jeřmanický potok",
         "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14379747,
-      "name": "Kamionek",
-      "waterway": "stream",
-      "way_id": 266866272,
-      "member_role": "main_stream",
-      "node_id": 2723681132,
-      "lon": 15.39483,
-      "lat": 50.807008800000006,
-      "tags": {
-        "name": "Kamionek",
         "type": "waterway",
         "waterway": "stream"
       }
@@ -17885,21 +16976,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q111958864"
-      }
-    },
-    {
-      "relation_id": 14379775,
-      "name": "Kosiniec",
-      "waterway": "stream",
-      "way_id": 1228341166,
-      "member_role": "main_stream",
-      "node_id": 3019232767,
-      "lon": 15.3861094,
-      "lat": 50.803569100000004,
-      "tags": {
-        "name": "Kosiniec",
-        "type": "waterway",
-        "waterway": "stream"
       }
     },
     {
@@ -20666,24 +19742,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q112620601"
-      }
-    },
-    {
-      "relation_id": 14391799,
-      "name": "Ličná",
-      "waterway": "stream",
-      "way_id": 136387785,
-      "member_role": "main_stream",
-      "node_id": 1496141975,
-      "lon": 15.988686500000002,
-      "lat": 50.6159771,
-      "tags": {
-        "name": "Ličná",
-        "name:cs": "Ličná",
-        "name:de": "Litsche",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12033724"
       }
     },
     {
@@ -26925,33 +25983,6 @@
       }
     },
     {
-      "relation_id": 14400982,
-      "name": "Mątwa",
-      "waterway": "stream",
-      "way_id": 928198303,
-      "member_role": "main_stream",
-      "node_id": 10224055756,
-      "lon": 16.4319913,
-      "lat": 50.6068246,
-      "tags": {
-        "alt_name": "Marcowski Potok",
-        "description": "potok",
-        "destination": "Ścinawka",
-        "name": "Mątwa",
-        "name:pl": "Mątwa",
-        "old_name:de": "Trübe Wasser",
-        "ref:mphp": "12238",
-        "ref:mphp50": "12238",
-        "ref:prng": "175613",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/193041",
-        "waterway": "stream",
-        "wikidata": "Q11767958",
-        "wikipedia": "pl:Marcowski Potok"
-      }
-    },
-    {
       "relation_id": 14400983,
       "name": "Šonovský potok",
       "waterway": "stream",
@@ -27326,30 +26357,6 @@
       }
     },
     {
-      "relation_id": 14773571,
-      "name": "Červený potok",
-      "waterway": "stream",
-      "way_id": 81919625,
-      "member_role": "main_stream",
-      "node_id": 954623914,
-      "lon": 16.626180400000003,
-      "lat": 50.119757,
-      "tags": {
-        "destination": "Divoká Orlice",
-        "name": "Červený potok / Czerwony Strumień",
-        "name:cs": "Červený potok",
-        "name:pl": "Czerwony Strumień",
-        "old_name:de": "Rothflössel",
-        "ref:mphp": "9618",
-        "ref:prng": "20626",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/52704",
-        "waterway": "stream",
-        "wikidata": "Q11692173",
-        "wikipedia": "pl:Czerwony Strumień (potok)"
-      }
-    },
-    {
       "relation_id": 14773573,
       "name": "Bartošovický potok",
       "waterway": "stream",
@@ -27385,26 +26392,6 @@
       }
     },
     {
-      "relation_id": 14773576,
-      "name": "Głożynka",
-      "waterway": "stream",
-      "way_id": 580564672,
-      "member_role": "main_stream",
-      "node_id": 5557310895,
-      "lon": 16.5606321,
-      "lat": 50.2550569,
-      "tags": {
-        "alt_name": "Głożyna;Dopływ spod góry Jagodnej",
-        "destination": "Dzika Orlica",
-        "name": "Głożynka",
-        "name:pl": "Głożynka",
-        "ref:mphp": "96152",
-        "ref:prng": "247797",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 14773578,
       "name": "Černá voda",
       "waterway": "stream",
@@ -27418,390 +26405,6 @@
         "name": "Černá voda",
         "name:cs": "Černá voda",
         "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14891956,
-      "name": "Bobosz",
-      "waterway": "stream",
-      "way_id": 327348302,
-      "member_role": "main_stream",
-      "node_id": 10186734934,
-      "lon": 16.721124800000002,
-      "lat": 50.1199701,
-      "tags": {
-        "description": "potok",
-        "destination": "Nysa Kłodzka",
-        "name": "Bobosz",
-        "name:pl": "Bobosz",
-        "old_name:de": "Ziegen Flössel",
-        "ref:mphp": "121116",
-        "ref:mphp50": "121116",
-        "ref:prng": "201287",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/19187",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14893896,
-      "name": "Goworówka",
-      "waterway": "stream",
-      "way_id": 278466510,
-      "member_role": "main_stream",
-      "node_id": 2828318861,
-      "lon": 16.7982336,
-      "lat": 50.1769995,
-      "tags": {
-        "description": "potok",
-        "destination": "Nysa Kłodzka",
-        "name": "Goworówka",
-        "name:pl": "Goworówka",
-        "old_name:de": "Lauterbacher Wasser",
-        "ref:mphp": "12114",
-        "ref:mphp50": "12114",
-        "ref:prng": "35554",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/92812",
-        "waterway": "stream",
-        "wikidata": "Q30904678",
-        "wikipedia": "pl:Goworówka"
-      }
-    },
-    {
-      "relation_id": 14907195,
-      "name": "Czarna",
-      "waterway": "stream",
-      "way_id": 470492395,
-      "member_role": "main_stream",
-      "node_id": 4646669837,
-      "lon": 16.8055872,
-      "lat": 50.1905334,
-      "tags": {
-        "destination": "Wilczka",
-        "mphp:name": "Dopływ spod Małego Śnieżnika",
-        "name": "Czarna",
-        "name:pl": "Czarna",
-        "note": "nazwa \"Czarna\" wzięta z Wikipedii",
-        "ref:mphp": "12122",
-        "ref:mphp50": "1212",
-        "source": "MPHP",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q9197854",
-        "wikipedia": "pl:Czarna (dopływ Wilczki)"
-      }
-    },
-    {
-      "relation_id": 14912020,
-      "name": "Bielawka",
-      "waterway": "stream",
-      "way_id": 239557602,
-      "member_role": "main_stream",
-      "node_id": 2473344213,
-      "lon": 16.9689087,
-      "lat": 50.24217650000001,
-      "tags": {
-        "description": "potok",
-        "destination": "Biała Lądecka",
-        "name": "Bielawka",
-        "name:pl": "Bielawka",
-        "old_name:de": "Schwarze Biele",
-        "ref:mphp": "121612",
-        "ref:mphp50": "121612",
-        "ref:prng": "5366",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/14098",
-        "waterway": "stream",
-        "wikidata": "Q25413029",
-        "wikipedia": "pl:Bielawka (dopływ Białej Lądeckiej)"
-      }
-    },
-    {
-      "relation_id": 14912021,
-      "name": "Działowy Spław",
-      "waterway": "stream",
-      "way_id": 239557568,
-      "member_role": "main_stream",
-      "node_id": 2473344135,
-      "lon": 16.983883900000002,
-      "lat": 50.233572800000005,
-      "tags": {
-        "alt_name:pl": "Dopływ z Przełęczy Działowe Siodło",
-        "description": "potok",
-        "destination": "Biała Lądecka",
-        "name": "Działowy Spław",
-        "name:pl": "Działowy Spław",
-        "old_name:de": "Saalwiesengraben",
-        "ref:mphp": "1216112",
-        "ref:mphp50": "1216112",
-        "ref:prng": "28351",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/70134",
-        "waterway": "stream",
-        "wikidata": "Q24944201",
-        "wikipedia": "pl:Działowy Spław"
-      }
-    },
-    {
-      "relation_id": 14918666,
-      "name": "Chmelová",
-      "waterway": "stream",
-      "way_id": 380729549,
-      "member_role": "",
-      "node_id": 5747844070,
-      "lon": 17.8394741,
-      "lat": 48.922536300000004,
-      "tags": {
-        "name": "Chmelová",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q110889181",
-        "wikipedia": "sk:Chmeľová (potok)"
-      }
-    },
-    {
-      "relation_id": 14918667,
-      "name": "Lopenický potok",
-      "waterway": "stream",
-      "way_id": 847128682,
-      "member_role": "",
-      "node_id": 7904857495,
-      "lon": 17.8082777,
-      "lat": 48.918178100000006,
-      "tags": {
-        "name": "Lopenický potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q111128352",
-        "wikipedia": "sk:Lopenícky potok"
-      }
-    },
-    {
-      "relation_id": 14918668,
-      "name": "Poloma",
-      "waterway": "stream",
-      "way_id": 606154609,
-      "member_role": "",
-      "node_id": 5747843940,
-      "lon": 17.842226,
-      "lat": 48.905795700000006,
-      "tags": {
-        "name": "Poloma",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q110889251",
-        "wikipedia": "sk:Poloma (potok)"
-      }
-    },
-    {
-      "relation_id": 14920267,
-      "name": "Milošovský potok",
-      "waterway": "stream",
-      "way_id": 195221025,
-      "member_role": "",
-      "node_id": 2056885187,
-      "lon": 18.6874636,
-      "lat": 49.499434300000004,
-      "tags": {
-        "alt_name": "Klokoč;Milošov;Milošová;Milošovka;Ráztoky",
-        "name": "Milošovský potok",
-        "name:sk": "Milošovský potok",
-        "ref": "4-21-06-058",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q13450015",
-        "wikipedia": "sk:Milošovský potok"
-      }
-    },
-    {
-      "relation_id": 14920816,
-      "name": "Kamienica",
-      "waterway": "stream",
-      "way_id": 175444738,
-      "member_role": "main_stream",
-      "node_id": 611079782,
-      "lon": 16.86571,
-      "lat": 50.199040000000004,
-      "tags": {
-        "description": "potok",
-        "destination": "Morawa",
-        "name": "Kamienica",
-        "name:pl": "Kamienica",
-        "old_name:de": "Kamnitz Bach",
-        "ref:mphp": "121624",
-        "ref:mphp50": "121624",
-        "ref:prng": "48931",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/124304",
-        "waterway": "stream",
-        "wikidata": "Q28676830",
-        "wikipedia": "pl:Kamienica (dopływ Morawki)"
-      }
-    },
-    {
-      "relation_id": 14920818,
-      "name": "Morawa",
-      "waterway": "stream",
-      "way_id": 175444710,
-      "member_role": "main_stream",
-      "node_id": 611091267,
-      "lon": 16.959580000000003,
-      "lat": 50.229910000000004,
-      "tags": {
-        "alt_name:de": "Mohrau",
-        "alt_name:pl": "Morawka",
-        "description": "potok",
-        "destination": "Biała Lądecka",
-        "name": "Morawa",
-        "name:pl": "Morawa",
-        "old_name:de": "Mohre",
-        "ref:mphp": "12162",
-        "ref:mphp50": "12162",
-        "ref:prng": "83059",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/207279",
-        "waterway": "stream",
-        "wikidata": "Q11785425",
-        "wikipedia": "pl:Morawka (dopływ Białej Lądeckiej)"
-      }
-    },
-    {
-      "relation_id": 14921196,
-      "name": "Bošačky",
-      "waterway": "stream",
-      "way_id": 380729588,
-      "member_role": "",
-      "node_id": 3840571120,
-      "lon": 17.813328600000002,
-      "lat": 48.901875700000005,
-      "tags": {
-        "name": "Predpolomský potok",
-        "name:cs": "Bošačky",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q110889255",
-        "wikipedia": "sk:Predpolomský potok"
-      }
-    },
-    {
-      "relation_id": 14922269,
-      "name": "Bahnový potok",
-      "waterway": "stream",
-      "way_id": 194041626,
-      "member_role": "",
-      "node_id": 953080918,
-      "lon": 18.7791174,
-      "lat": 49.5049487,
-      "tags": {
-        "alt_name": "Prostredný potok;Studeničný potok;Svrčinovec;Sťaté",
-        "fixme": "was names \"Kuffov potok\"",
-        "name": "Bahnový potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q111128220",
-        "wikipedia": "sk:Bahnový potok"
-      }
-    },
-    {
-      "relation_id": 14922841,
-      "name": "Vlkovský potok",
-      "waterway": "stream",
-      "way_id": 135700576,
-      "member_role": "",
-      "node_id": 1489944272,
-      "lon": 18.2668869,
-      "lat": 49.2742718,
-      "tags": {
-        "name": "Vlkovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12778693",
-        "wikipedia": "sk:Vlkovský potok (prítok Marikovského potoka)"
-      }
-    },
-    {
-      "relation_id": 14922955,
-      "name": "Pląsawa",
-      "waterway": "stream",
-      "way_id": 1116351911,
-      "member_role": "main_stream",
-      "node_id": 10210417524,
-      "lon": 16.8956267,
-      "lat": 50.383937700000004,
-      "tags": {
-        "alt_name:pl": "Borówkowy Potok",
-        "description": "potok",
-        "destination": "Biała Lądecka",
-        "name": "Pląsawa",
-        "name:pl": "Pląsawa",
-        "note": "w Elektronicznym słowniku hydronimów Polski ustalenie który ciek wodny jest faktycznie Wądołem, Pląsawą bądź Lutą jest problematyczne",
-        "ref:mphp": "121638",
-        "ref:mphp50": "121638",
-        "ref:prng": "9225",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/251892",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14922956,
-      "name": "Wądół",
-      "waterway": "stream",
-      "way_id": 901265978,
-      "member_role": "main_stream",
-      "node_id": 8372511589,
-      "lon": 16.904629200000002,
-      "lat": 50.3879433,
-      "tags": {
-        "alt_name": "Luta;Lutynia;Lutyński Potok",
-        "alt_name:de": "Hölle",
-        "description": "potok",
-        "destination": "Biała Lądecka",
-        "name": "Wądół",
-        "name:pl": "Wądół",
-        "note": "w Elektronicznym słowniku hydronimów Polski ustalenie który ciek wodny jest faktycznie Wądołem, Pląsawą bądź Lutą jest problematyczne",
-        "old_name:de": "Steingrund",
-        "ref:mphp": "121634",
-        "ref:mphp50": "121634",
-        "ref:prng": "70801",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/365669",
-        "waterway": "stream",
-        "wikidata": "Q48865423",
-        "wikipedia": "pl:Luta (dopływ Białej Lądeckiej)"
-      }
-    },
-    {
-      "relation_id": 14922961,
-      "name": "Orliczka",
-      "waterway": "stream",
-      "way_id": 1116351890,
-      "member_role": "main_stream",
-      "node_id": 10210417176,
-      "lon": 16.866690300000002,
-      "lat": 50.4013573,
-      "tags": {
-        "description": "potok",
-        "destination": "Biała Lądecka",
-        "name": "Orliczka",
-        "name:pl": "Orliczka",
-        "old_name:de": "Schönauer Wasser",
-        "ref:mphp": "12164",
-        "ref:mphp50": "12164",
-        "ref:prng": "93569",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/251892",
         "waterway": "stream"
       }
     },
@@ -27987,23 +26590,6 @@
       }
     },
     {
-      "relation_id": 14926461,
-      "name": "Drdákovský potok",
-      "waterway": "stream",
-      "way_id": 142503184,
-      "member_role": "",
-      "node_id": 1559492638,
-      "lon": 18.1482631,
-      "lat": 49.1662716,
-      "tags": {
-        "name": "Drdákovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12764904",
-        "wikipedia": "sk:Drdákovský potok"
-      }
-    },
-    {
       "relation_id": 14926729,
       "name": "Ráztocký potok",
       "waterway": "stream",
@@ -28022,57 +26608,6 @@
       }
     },
     {
-      "relation_id": 14926731,
-      "name": "Trojačka",
-      "waterway": "stream",
-      "way_id": 217900660,
-      "member_role": "",
-      "node_id": 2272079617,
-      "lon": 18.4276224,
-      "lat": 49.3806159,
-      "tags": {
-        "name": "Trojačka",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q16518909",
-        "wikipedia": "sk:Trojačka (potok)"
-      }
-    },
-    {
-      "relation_id": 14926739,
-      "name": "Liešťanský potok",
-      "waterway": "stream",
-      "way_id": 1118563164,
-      "member_role": "",
-      "node_id": 10230247592,
-      "lon": 17.5295448,
-      "lat": 48.7951537,
-      "tags": {
-        "name": "Liešťanský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q13430371",
-        "wikipedia": "sk:Liešťanský potok"
-      }
-    },
-    {
-      "relation_id": 14926745,
-      "name": "Bojkov potok",
-      "waterway": "stream",
-      "way_id": 997569774,
-      "member_role": "",
-      "node_id": 9211078127,
-      "lon": 17.9331934,
-      "lat": 49.0055295,
-      "tags": {
-        "name": "Bojkov potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q107782564",
-        "wikipedia": "sk:Bojkov potok"
-      }
-    },
-    {
       "relation_id": 14926882,
       "name": "Lysky",
       "waterway": "stream",
@@ -28088,24 +26623,6 @@
         "waterway": "stream",
         "wikidata": "Q13431175",
         "wikipedia": "sk:Lysky"
-      }
-    },
-    {
-      "relation_id": 14926918,
-      "name": "Zubák",
-      "waterway": "stream",
-      "way_id": 1132540526,
-      "member_role": "",
-      "node_id": 10560093179,
-      "lon": 18.1242764,
-      "lat": 49.150910100000004,
-      "tags": {
-        "name": "Zubák",
-        "name:hu": "Zobák",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12780864",
-        "wikipedia": "sk:Zubák (potok)"
       }
     },
     {
@@ -28146,41 +26663,6 @@
       }
     },
     {
-      "relation_id": 14927104,
-      "name": "Tŕstie",
-      "waterway": "river",
-      "way_id": 88367576,
-      "member_role": "",
-      "node_id": 7475892852,
-      "lon": 17.6305479,
-      "lat": 48.841417500000006,
-      "tags": {
-        "name": "Tŕstie",
-        "name:hu": "Nádas",
-        "type": "waterway",
-        "waterway": "river",
-        "wikidata": "Q16519206",
-        "wikipedia": "sk:Tŕstie (potok)"
-      }
-    },
-    {
-      "relation_id": 14927178,
-      "name": "Bartošovský potok",
-      "waterway": "stream",
-      "way_id": 142503206,
-      "member_role": "",
-      "node_id": 1559492914,
-      "lon": 18.134845300000002,
-      "lat": 49.174618,
-      "tags": {
-        "name": "Bartošovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12762962",
-        "wikipedia": "sk:Bartošovský potok"
-      }
-    },
-    {
       "relation_id": 14927269,
       "name": "Vlčí potok",
       "waterway": "stream",
@@ -28194,40 +26676,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q92014749"
-      }
-    },
-    {
-      "relation_id": 14927305,
-      "name": "Vrzavka",
-      "waterway": "stream",
-      "way_id": 1244056381,
-      "member_role": "",
-      "node_id": 3836877205,
-      "lon": 17.6952827,
-      "lat": 48.851106200000004,
-      "tags": {
-        "name": "Vrzavka",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q16520153",
-        "wikipedia": "sk:Vrzavka (potok)"
-      }
-    },
-    {
-      "relation_id": 14927369,
-      "name": "Ľuborča",
-      "waterway": "stream",
-      "way_id": 868015354,
-      "member_role": "",
-      "node_id": 5765980999,
-      "lon": 17.9894776,
-      "lat": 49.014358200000004,
-      "tags": {
-        "name": "Ľuborča",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12781461",
-        "wikipedia": "sk:Ľuborča (potok)"
       }
     },
     {
@@ -28301,73 +26749,6 @@
       }
     },
     {
-      "relation_id": 14928339,
-      "name": "Šiancovský potok",
-      "waterway": "stream",
-      "way_id": 606154592,
-      "member_role": "",
-      "node_id": 5747843591,
-      "lon": 17.754362200000003,
-      "lat": 48.9004817,
-      "tags": {
-        "name": "Šiancovský potok",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14928420,
-      "name": "Čakanovský potok",
-      "waterway": "stream",
-      "way_id": 902686698,
-      "member_role": "",
-      "node_id": 8384168229,
-      "lon": 18.0443298,
-      "lat": 49.020542600000006,
-      "tags": {
-        "name": "Čakanovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q136471000",
-        "wikipedia": "sk:Čakanovský potok"
-      }
-    },
-    {
-      "relation_id": 14928606,
-      "name": "Gorilov potok",
-      "waterway": "stream",
-      "way_id": 193244154,
-      "member_role": "",
-      "node_id": 952839742,
-      "lon": 18.8360621,
-      "lat": 49.515347500000004,
-      "tags": {
-        "alt_name": "Osobitá;Bradačkov potok;Bradačov potok;Brodalka;Malý Čierny potok",
-        "name": "Gorilov potok",
-        "name:sk": "Gorilov potok",
-        "ref": "4-21-06-051",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12031820"
-      }
-    },
-    {
-      "relation_id": 14928656,
-      "name": "Zlatnícky potok",
-      "waterway": "stream",
-      "way_id": 995643713,
-      "member_role": "",
-      "node_id": 9193822671,
-      "lon": 17.3454112,
-      "lat": 48.813588200000005,
-      "tags": {
-        "name": "Zlatnícky potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123045866"
-      }
-    },
-    {
       "relation_id": 14928761,
       "name": "Lemešná",
       "waterway": "stream",
@@ -28378,37 +26759,6 @@
       "lat": 49.3501216,
       "tags": {
         "name": "Lemešná",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14928774,
-      "name": "Mandlový potok",
-      "waterway": "stream",
-      "way_id": 460397724,
-      "member_role": "",
-      "node_id": 4560682685,
-      "lon": 17.7337437,
-      "lat": 48.879628000000004,
-      "tags": {
-        "name": "Majlovský potok",
-        "name:cs": "Mandlový potok",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14928804,
-      "name": "Ježov potok",
-      "waterway": "stream",
-      "way_id": 888449382,
-      "member_role": "",
-      "node_id": 7475892902,
-      "lon": 17.622826800000002,
-      "lat": 48.8289714,
-      "tags": {
-        "name": "Ježov potok",
         "type": "waterway",
         "waterway": "stream"
       }
@@ -28432,44 +26782,6 @@
       }
     },
     {
-      "relation_id": 14929319,
-      "name": "Prostredný potok",
-      "waterway": "stream",
-      "way_id": 799351091,
-      "member_role": "",
-      "node_id": 7475892743,
-      "lon": 17.657758,
-      "lat": 48.849532700000005,
-      "tags": {
-        "name": "Prostredný potok",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14932664,
-      "name": "Biały Potok",
-      "waterway": "stream",
-      "way_id": 1351862858,
-      "member_role": "main_stream",
-      "node_id": 12507351142,
-      "lon": 16.363906500000002,
-      "lat": 50.3512463,
-      "tags": {
-        "alt_name": "Dopływ spod góry Orlica",
-        "description": "potok",
-        "destination": "Bystrzyca Dusznicka",
-        "name": "Biały Potok",
-        "name:pl": "Biały Potok",
-        "ref:mphp": "121812",
-        "ref:mphp50": "121812",
-        "ref:prng": "247735",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 14938554,
       "name": "Radíčeveská strouha",
       "waterway": "stream",
@@ -28486,31 +26798,6 @@
         "waterway": "stream",
         "wikidata": "Q19364634",
         "wikipedia": "cs:Radičeveská strouha"
-      }
-    },
-    {
-      "relation_id": 14939343,
-      "name": "Sokołowiec Mały",
-      "waterway": "stream",
-      "way_id": 995280163,
-      "member_role": "main_stream",
-      "node_id": 9190738427,
-      "lon": 16.264763300000002,
-      "lat": 50.669767400000005,
-      "tags": {
-        "description": "potok",
-        "destination": "Sokołowiec",
-        "mphp:name": "Dopływ spod góry Kopicy",
-        "name": "Sokołowiec Mały",
-        "name:pl": "Sokołowiec Mały",
-        "ref:mphp": "122162",
-        "ref:mphp50": "122162",
-        "ref:prng": "247724",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q110387426",
-        "wikipedia": "pl:Sokołowiec Mały"
       }
     },
     {
@@ -28574,55 +26861,6 @@
         "type": "waterway",
         "url": "https://eshp.ijp.pan.pl/search/results/24268",
         "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14945359,
-      "name": "Lipowy Potok",
-      "waterway": "stream",
-      "way_id": 81896488,
-      "member_role": "main_stream",
-      "node_id": 954348755,
-      "lon": 16.1823959,
-      "lat": 50.627803,
-      "tags": {
-        "description:pl": "potok",
-        "destination": "Ścinawka",
-        "dibavod:id": "205870030200",
-        "name": "Lipowy Potok",
-        "name:pl": "Lipowy Potok",
-        "ref:mphp": "122196",
-        "ref:mphp50": "122196",
-        "ref:prng": "250269",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14945363,
-      "name": "Włodzica",
-      "waterway": "river",
-      "way_id": 954558020,
-      "member_role": "main_stream",
-      "node_id": 8328086866,
-      "lon": 16.4458996,
-      "lat": 50.617529000000005,
-      "tags": {
-        "description": "rzeka",
-        "destination": "Ścinawka",
-        "name": "Włodzica",
-        "name:pl": "Włodzica",
-        "old_name:de": "Walditz",
-        "ref:mphp": "1224",
-        "ref:mphp50": "1224",
-        "ref:prng": "149198",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/380349",
-        "waterway": "river",
-        "wikidata": "Q4903947",
-        "wikipedia": "pl:Włodzica"
       }
     },
     {
@@ -28699,51 +26937,6 @@
       }
     },
     {
-      "relation_id": 14958563,
-      "name": "Dopływ spod góry Rogal",
-      "waterway": "stream",
-      "way_id": 383436876,
-      "member_role": "main_stream",
-      "node_id": 10231777069,
-      "lon": 16.142899200000002,
-      "lat": 50.662941800000006,
-      "tags": {
-        "destination": "Zdoňovský potok",
-        "dibavod:id": "101450400800",
-        "name": "Dopływ spod góry Rogal",
-        "name:pl": "Dopływ spod góry Rogal",
-        "ref:mphp": "94124",
-        "ref:mphp50": "94124",
-        "source": "dibavod / MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14958565,
-      "name": "Machovský potok",
-      "waterway": "stream",
-      "way_id": 1118744828,
-      "member_role": "main_stream",
-      "node_id": 10231777018,
-      "lon": 16.3168317,
-      "lat": 50.4737238,
-      "tags": {
-        "description:pl": "potok",
-        "destination": "Židovka",
-        "dibavod:id": "101620000100",
-        "name": "Machovský potok / Machowski Potok",
-        "name:cs": "Machovský potok",
-        "name:pl": "Machowski Potok",
-        "ref:mphp": "9424",
-        "ref:mphp50": "9424",
-        "ref:prng": "267984",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 14959717,
       "name": "Wilga",
       "waterway": "stream",
@@ -28768,75 +26961,6 @@
       }
     },
     {
-      "relation_id": 14959718,
-      "name": "Dopływ spod Świniego Grzbietu",
-      "waterway": "stream",
-      "way_id": 839758609,
-      "member_role": "main_stream",
-      "node_id": 10232510828,
-      "lon": 16.277315700000003,
-      "lat": 50.4594199,
-      "tags": {
-        "destination": "Trzemeszna",
-        "name": "Dopływ spod Świniego Grzbietu",
-        "name:pl": "Dopływ spod Świniego Grzbietu",
-        "ref:mphp": "94426",
-        "ref:mphp50": "94426",
-        "source": "MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14959720,
-      "name": "Dopływ spod Lelkowej Góry",
-      "waterway": "stream",
-      "way_id": 1118832203,
-      "member_role": "main_stream",
-      "node_id": 10232511252,
-      "lon": 16.2894913,
-      "lat": 50.46263140000001,
-      "tags": {
-        "destination": "Trzemeszna",
-        "name": "Dopływ spod Lelkowej Góry",
-        "name:pl": "Dopływ spod Lelkowej Góry",
-        "ref:mphp": "94422",
-        "ref:mphp50": "94422",
-        "source": "MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14959722,
-      "name": "Čermná",
-      "waterway": "stream",
-      "way_id": 392296731,
-      "member_role": "main_stream",
-      "node_id": 3955344909,
-      "lon": 16.302005700000002,
-      "lat": 50.473226600000004,
-      "tags": {
-        "alt_name:cs": "Čermenský potok",
-        "description:pl": "potok",
-        "destination": "Brlenka",
-        "dibavod:id": "101760000100",
-        "name": "Čermná / Czermnica",
-        "name:cs": "Čermná",
-        "name:pl": "Czermnica",
-        "old_name:de": "Tscherbeneyer Wasser",
-        "ref:mphp": "944",
-        "ref:mphp50": "944",
-        "ref:prng": "20060",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/50388",
-        "waterway": "stream",
-        "wikidata": "Q4419963",
-        "wikipedia": "pl:Czermnica (dopływ Metuji)"
-      }
-    },
-    {
       "relation_id": 14960215,
       "name": "Zlukovský potok",
       "waterway": "stream",
@@ -28852,29 +26976,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q44075498"
-      }
-    },
-    {
-      "relation_id": 14961109,
-      "name": "Kotelský potok",
-      "waterway": "stream",
-      "way_id": 1118926956,
-      "member_role": "main_stream",
-      "node_id": 10233259095,
-      "lon": 16.3184349,
-      "lat": 50.3806274,
-      "tags": {
-        "description:pl": "potok",
-        "destination": "Klikawa",
-        "dibavod:id": "101790002100",
-        "name": "Kotelský potok",
-        "name:pl": "Kościelski Potok",
-        "ref:mphp": "9462",
-        "ref:mphp50": "9462",
-        "ref:prng": "250325",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "waterway": "stream"
       }
     },
     {
@@ -28920,26 +27021,6 @@
       }
     },
     {
-      "relation_id": 14962337,
-      "name": "Dopływ z Taszowa",
-      "waterway": "stream",
-      "way_id": 1118976065,
-      "member_role": "main_stream",
-      "node_id": 10233616177,
-      "lon": 16.269087000000003,
-      "lat": 50.3815449,
-      "tags": {
-        "destination": "Olešenka",
-        "dibavod:id": "101830009600",
-        "name": "Dopływ z Taszowa",
-        "name:pl": "Dopływ z Taszowa",
-        "ref:mphp": "9482",
-        "source": "dibavod / Mapa Podziału Hydrograficznego Polski",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 14976766,
       "name": "Mlýnský potok",
       "waterway": "stream",
@@ -28979,33 +27060,6 @@
         "type": "waterway",
         "url": "https://eshp.ijp.pan.pl/search/results/273579",
         "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14984233,
-      "name": "Trująca",
-      "waterway": "stream",
-      "way_id": 377999745,
-      "member_role": "main_stream",
-      "node_id": 956503129,
-      "lon": 16.8577939,
-      "lat": 50.4109903,
-      "tags": {
-        "alt_name:pl": "Złoty Potok",
-        "description": "potok",
-        "destination": "Nysa Kłodzka",
-        "name": "Trująca",
-        "name:pl": "Trująca",
-        "old_name:de": "Giftbach",
-        "ref:mphp": "123512",
-        "ref:mphp50": "12352",
-        "ref:prng": "140570",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/160984",
-        "waterway": "stream",
-        "wikidata": "Q96023300",
-        "wikipedia": "pl:Trująca"
       }
     },
     {
@@ -29758,31 +27812,6 @@
         "ref:mphp50": "12594",
         "source": "dibavod / MPHP",
         "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 14988149,
-      "name": "Płocha",
-      "waterway": "stream",
-      "way_id": 1120644754,
-      "member_role": "main_stream",
-      "node_id": 10249609500,
-      "lon": 17.1105308,
-      "lat": 50.405317600000004,
-      "tags": {
-        "alt_name:de": "Kalmetschebach",
-        "description": "potok",
-        "destination": "Nysa Kłodzka",
-        "name": "Płocha",
-        "name:pl": "Płocha",
-        "old_name:de": "Hasenbach",
-        "ref:mphp": "12592",
-        "ref:mphp50": "12594",
-        "ref:prng": "102393",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/253648",
         "waterway": "stream"
       }
     },
@@ -32990,27 +31019,6 @@
       }
     },
     {
-      "relation_id": 15063665,
-      "name": "Borský potok",
-      "waterway": "stream",
-      "way_id": 81897324,
-      "member_role": "main_stream",
-      "node_id": 3654697801,
-      "lon": 16.2763753,
-      "lat": 50.4812529,
-      "tags": {
-        "destination": "Židovka",
-        "dibavod:id": "101630000200",
-        "name": "Borský potok",
-        "name:pl": "Dopływ spod Błędnych Skał",
-        "ref:mphp": "9426",
-        "ref:mphp50": "9426",
-        "source": "dibavod / MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 15074956,
       "name": "Prusický potok",
       "waterway": "stream",
@@ -33025,196 +31033,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q108003773"
-      }
-    },
-    {
-      "relation_id": 15075143,
-      "name": "Selbbach",
-      "waterway": "stream",
-      "way_id": 590557332,
-      "member_role": "",
-      "node_id": 947379228,
-      "lon": 12.175491300000001,
-      "lat": 50.212633200000006,
-      "tags": {
-        "name": "Selbbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q1771306",
-        "wikipedia": "de:Selbbach"
-      }
-    },
-    {
-      "relation_id": 15075508,
-      "name": "Haluzníkov potok",
-      "waterway": "stream",
-      "way_id": 1125835639,
-      "member_role": "",
-      "node_id": 10295078849,
-      "lon": 17.450805900000002,
-      "lat": 48.842866,
-      "tags": {
-        "name": "Haluzníkov potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q13417917",
-        "wikipedia": "sk:Haluzníkov potok"
-      }
-    },
-    {
-      "relation_id": 15075516,
-      "name": "Kyštor",
-      "waterway": "stream",
-      "way_id": 117259922,
-      "member_role": "",
-      "node_id": 10293681383,
-      "lon": 17.159756700000003,
-      "lat": 48.805835300000005,
-      "tags": {
-        "name": "Kyštor",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15076003,
-      "name": "Kostolnik",
-      "waterway": "stream",
-      "way_id": 611234639,
-      "member_role": "",
-      "node_id": 5787449927,
-      "lon": 17.613562400000003,
-      "lat": 48.8244832,
-      "tags": {
-        "name": "Kostolnik",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15076050,
-      "name": "Brestovský potok",
-      "waterway": "stream",
-      "way_id": 380039033,
-      "member_role": "",
-      "node_id": 3833856857,
-      "lon": 17.561090500000002,
-      "lat": 48.8232322,
-      "tags": {
-        "name": "Brestovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12763503",
-        "wikipedia": "sk:Brestovský potok (prítok Myjavy)"
-      }
-    },
-    {
-      "relation_id": 15076341,
-      "name": "Richtárka",
-      "waterway": "stream",
-      "way_id": 1124924111,
-      "member_role": "",
-      "node_id": 10287127971,
-      "lon": 17.354177800000002,
-      "lat": 48.805562900000005,
-      "tags": {
-        "name": "Richtárka",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15076346,
-      "name": "Raková",
-      "waterway": "stream",
-      "way_id": 1124924112,
-      "member_role": "",
-      "node_id": 10287128246,
-      "lon": 17.3860372,
-      "lat": 48.812680900000004,
-      "tags": {
-        "name": "Raková",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q13400795",
-        "wikipedia": "sk:Raková (prítok Chvojnice)"
-      }
-    },
-    {
-      "relation_id": 15078042,
-      "name": "Barinky",
-      "waterway": "stream",
-      "way_id": 1124924108,
-      "member_role": "",
-      "node_id": 10287127652,
-      "lon": 17.2852497,
-      "lat": 48.8395251,
-      "tags": {
-        "name": "Barinky",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15078045,
-      "name": "Výtržina",
-      "waterway": "stream",
-      "way_id": 1124924100,
-      "member_role": "",
-      "node_id": 10287127482,
-      "lon": 17.1857233,
-      "lat": 48.8525806,
-      "tags": {
-        "name": "Výtržina",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15078052,
-      "name": "Kostolný jarok",
-      "waterway": "stream",
-      "way_id": 1124924106,
-      "member_role": "",
-      "node_id": 10287127527,
-      "lon": 17.3058145,
-      "lat": 48.8355473,
-      "tags": {
-        "name": "Kostolný jarok",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15078054,
-      "name": "Skalický potok",
-      "waterway": "stream",
-      "way_id": 1124924107,
-      "member_role": "",
-      "node_id": 10287127580,
-      "lon": 17.2914754,
-      "lat": 48.8193841,
-      "tags": {
-        "name": "Skalický potok",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15078056,
-      "name": "Baracký jarok",
-      "waterway": "stream",
-      "way_id": 1094102340,
-      "member_role": "",
-      "node_id": 10020625535,
-      "lon": 17.319678,
-      "lat": 48.8261429,
-      "tags": {
-        "name": "Baracký jarok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q111128222",
-        "wikipedia": "sk:Baracký jarok"
       }
     },
     {
@@ -33233,40 +31051,6 @@
       }
     },
     {
-      "relation_id": 15078235,
-      "name": "Pavelkovský potok",
-      "waterway": "stream",
-      "way_id": 617568782,
-      "member_role": "",
-      "node_id": 5837794943,
-      "lon": 18.4529865,
-      "lat": 49.3913541,
-      "tags": {
-        "name": "Pavelkovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12773508",
-        "wikipedia": "sk:Pavelkovský potok"
-      }
-    },
-    {
-      "relation_id": 15078236,
-      "name": "Tisovský potok",
-      "waterway": "stream",
-      "way_id": 142503215,
-      "member_role": "",
-      "node_id": 1559497428,
-      "lon": 18.193425700000002,
-      "lat": 49.2558456,
-      "tags": {
-        "name": "Tisovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q16518647",
-        "wikipedia": "sk:Tisovský potok"
-      }
-    },
-    {
       "relation_id": 15078277,
       "name": "Chmelinec",
       "waterway": "stream",
@@ -33281,155 +31065,6 @@
         "waterway": "stream",
         "wikidata": "Q12763993",
         "wikipedia": "sk:Chmelinec (prítok Backárovho potoka)"
-      }
-    },
-    {
-      "relation_id": 15078278,
-      "name": "Beňadín",
-      "waterway": "stream",
-      "way_id": 52999831,
-      "member_role": "",
-      "node_id": 1559497236,
-      "lon": 18.1649229,
-      "lat": 49.2441882,
-      "tags": {
-        "name": "Beňadín",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q13395798",
-        "wikipedia": "sk:Beňadín"
-      }
-    },
-    {
-      "relation_id": 15078283,
-      "name": "Mladoňovský potok",
-      "waterway": "stream",
-      "way_id": 1124920244,
-      "member_role": "",
-      "node_id": 10287094969,
-      "lon": 18.241333700000002,
-      "lat": 49.271097000000005,
-      "tags": {
-        "name": "Mladoňovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12771808",
-        "wikipedia": "sk:Mladoňovský potok"
-      }
-    },
-    {
-      "relation_id": 15078328,
-      "name": "Kaštinka",
-      "waterway": "stream",
-      "way_id": 81899579,
-      "member_role": "",
-      "node_id": 953125898,
-      "lon": 17.711317100000002,
-      "lat": 48.8656068,
-      "tags": {
-        "name": "Kaštinka",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12029107"
-      }
-    },
-    {
-      "relation_id": 15078332,
-      "name": "Rôtovský potok",
-      "waterway": "stream",
-      "way_id": 142503204,
-      "member_role": "",
-      "node_id": 952875124,
-      "lon": 18.149496600000003,
-      "lat": 49.2050562,
-      "tags": {
-        "name": "Rôtovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q13403939",
-        "wikipedia": "sk:Rôtovský potok"
-      }
-    },
-    {
-      "relation_id": 15078404,
-      "name": "Baluchovský potok",
-      "waterway": "stream",
-      "way_id": 142503201,
-      "member_role": "",
-      "node_id": 10560036813,
-      "lon": 18.1830041,
-      "lat": 49.240158900000004,
-      "tags": {
-        "name": "Baluchovský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q12762888",
-        "wikipedia": "sk:Baluchovský potok"
-      }
-    },
-    {
-      "relation_id": 15078430,
-      "name": "Udičiansky potok",
-      "waterway": "stream",
-      "way_id": 135700588,
-      "member_role": "",
-      "node_id": 1489944442,
-      "lon": 18.3047198,
-      "lat": 49.288555900000006,
-      "tags": {
-        "alt_name": "Gacovecký potok",
-        "name": "Udičiansky potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q16519244",
-        "wikipedia": "sk:Udičiansky potok"
-      }
-    },
-    {
-      "relation_id": 15078438,
-      "name": "Medvedinský potok",
-      "waterway": "stream",
-      "way_id": 1116342414,
-      "member_role": "",
-      "node_id": 10210293285,
-      "lon": 18.251944400000003,
-      "lat": 49.2727778,
-      "tags": {
-        "name": "Medvedinský potok",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q115620145",
-        "wikipedia": "sk:Medvedinský potok"
-      }
-    },
-    {
-      "relation_id": 15078448,
-      "name": "Debšín",
-      "waterway": "stream",
-      "way_id": 380784979,
-      "member_role": "",
-      "node_id": 3840926721,
-      "lon": 17.974406300000002,
-      "lat": 49.01903900000001,
-      "tags": {
-        "name": "Debšín",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15078480,
-      "name": "Javorový potok",
-      "waterway": "stream",
-      "way_id": 445983818,
-      "member_role": "",
-      "node_id": 5754704430,
-      "lon": 17.8913265,
-      "lat": 48.930478900000004,
-      "tags": {
-        "name": "Javorový potok",
-        "type": "waterway",
-        "waterway": "stream"
       }
     },
     {
@@ -35176,26 +32811,6 @@
         "source": "dibavod",
         "type": "waterway",
         "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15401251,
-      "name": "Černý potok",
-      "waterway": "stream",
-      "way_id": 82025002,
-      "member_role": "main_stream",
-      "node_id": 953603503,
-      "lon": 15.9199616,
-      "lat": 50.684301700000006,
-      "tags": {
-        "dibavod:id": "207150000100",
-        "name": "Černý potok",
-        "name:de": "Schwarzbach",
-        "name:pl": "Czarnuszka",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q9198138",
-        "wikipedia": "pl:Czarnuszka (potok)"
       }
     },
     {
@@ -37040,24 +34655,6 @@
         "dibavod:id": "102490000100",
         "name": "Suchá",
         "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15401625,
-      "name": "Stekelnice",
-      "waterway": "stream",
-      "way_id": 112879656,
-      "member_role": "main_stream",
-      "node_id": 3212730320,
-      "lon": 16.329102000000002,
-      "lat": 50.490135300000006,
-      "tags": {
-        "dibavod:id": "101610000600",
-        "name": "Pieklo / Stekelnice",
-        "name:cs": "Stekelnice",
-        "name:pl": "Pieklo",
         "type": "waterway",
         "waterway": "stream"
       }
@@ -39817,25 +37414,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q123043174"
-      }
-    },
-    {
-      "relation_id": 15407187,
-      "name": "Dřevíč",
-      "waterway": "stream",
-      "way_id": 952421414,
-      "member_role": "main_stream",
-      "node_id": 8815289301,
-      "lon": 14.4011969,
-      "lat": 51.024883300000006,
-      "tags": {
-        "dibavod:id": "147030005000",
-        "name": "Schebichbach / Dřevíč",
-        "name:cs": "Dřevíč",
-        "name:de": "Schebichbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q28162475"
       }
     },
     {
@@ -56545,28 +54123,6 @@
       }
     },
     {
-      "relation_id": 15436450,
-      "name": "Złota Opawica",
-      "waterway": "stream",
-      "way_id": 1360340262,
-      "member_role": "main_stream",
-      "node_id": 4039689238,
-      "lon": 17.6065796,
-      "lat": 50.1656946,
-      "tags": {
-        "description:pl": "potok",
-        "destination": "Opavice / Opawica",
-        "name": "Złota Opawica",
-        "name:pl": "Złota Opawica",
-        "ref:mphp": "112252",
-        "ref:mphp50": "112252",
-        "ref:prng": "203581",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 15436451,
       "name": "Burkvízský potok",
       "waterway": "stream",
@@ -56851,29 +54407,6 @@
       }
     },
     {
-      "relation_id": 15446774,
-      "name": "Młynówka",
-      "waterway": "stream",
-      "way_id": 399496547,
-      "member_role": "main_stream",
-      "node_id": 4022304206,
-      "lon": 17.744421300000003,
-      "lat": 50.0806143,
-      "tags": {
-        "description:pl": "struga",
-        "destination": "Opava / Opawa",
-        "name": "Młynówka",
-        "name:pl": "Młynówka",
-        "ref:mphp": "112334",
-        "ref:mphp50": "112334",
-        "ref:prng": "81744",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/200572",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 15448784,
       "name": "Kateřinský potok",
       "waterway": "stream",
@@ -56984,26 +54517,6 @@
         "name": "Lipinka",
         "name:cs": "Lipinka",
         "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15448793,
-      "name": "Młynówka",
-      "waterway": "stream",
-      "way_id": 1140130839,
-      "member_role": "main_stream",
-      "node_id": 954012707,
-      "lon": 17.761650500000002,
-      "lat": 50.057795600000006,
-      "tags": {
-        "destination": "Opava / Opawa",
-        "mphp:name": "Boczne koryto Opawy",
-        "name": "Młynówka",
-        "ref:mphp": "112374",
-        "ref:mphp50": "112374",
-        "source": "MPHP",
         "type": "waterway",
         "waterway": "stream"
       }
@@ -63528,59 +61041,6 @@
       }
     },
     {
-      "relation_id": 15487019,
-      "name": "Oleška",
-      "waterway": "stream",
-      "way_id": 1146884592,
-      "member_role": "main_stream",
-      "node_id": 10672347374,
-      "lon": 18.847307400000002,
-      "lat": 49.528724100000005,
-      "tags": {
-        "alt_name:de": "Olezka Bach",
-        "alt_name:pl": "Potok Olecka",
-        "description:pl": "potok",
-        "destination": "Olše / Olza",
-        "dibavod:id": "204720000900",
-        "name": "Oleška / Olecka",
-        "name:cs": "Oleška",
-        "name:pl": "Olecka",
-        "old_name:de": "Olecka Bach",
-        "ref:mphp": "114138",
-        "ref:mphp50": "114138",
-        "ref:prng": "92260",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/229785",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15487028,
-      "name": "Olecka",
-      "waterway": "stream",
-      "way_id": 904060447,
-      "member_role": "main_stream",
-      "node_id": 7710970050,
-      "lon": 18.8415612,
-      "lat": 49.59586040000001,
-      "tags": {
-        "alt_name:de": "Oleckabach",
-        "description": "potok",
-        "destination": "Olše / Olza",
-        "name": "Olecka",
-        "name:pl": "Olecka",
-        "old_name:de": "Olezka Bach",
-        "ref:mphp": "11412",
-        "ref:mphp50": "11412",
-        "ref:prng": "92257",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/229798",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 15505106,
       "name": "Suchý potok",
       "waterway": "stream",
@@ -64171,34 +61631,6 @@
       }
     },
     {
-      "relation_id": 15505137,
-      "name": "Bystrý potok",
-      "waterway": "stream",
-      "way_id": 825363303,
-      "member_role": "main_stream",
-      "node_id": 7706710349,
-      "lon": 18.838233000000002,
-      "lat": 49.592365300000004,
-      "tags": {
-        "alt_name:pl": "Bystry;Bystry Potok",
-        "description:pl": "potok",
-        "destination": "Olše / Olza",
-        "dibavod:id": "204730000100",
-        "name": "Bystrý potok",
-        "name:pl": "Potok Bystrzański",
-        "old_name:de": "Bystrybach",
-        "ref:mphp": "11414",
-        "ref:mphp50": "11414",
-        "ref:prng": "14124",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/34588",
-        "waterway": "stream",
-        "wikidata": "Q28675876",
-        "wikipedia": "pl:Potok Bystrzański"
-      }
-    },
-    {
       "relation_id": 15505138,
       "name": "LP Glembiec",
       "waterway": "stream",
@@ -64630,32 +62062,6 @@
       }
     },
     {
-      "relation_id": 15508756,
-      "name": "Młynówka",
-      "waterway": "stream",
-      "way_id": 59586608,
-      "member_role": "main_stream",
-      "node_id": 1431695230,
-      "lon": 18.6302583,
-      "lat": 49.7370959,
-      "tags": {
-        "alt_name:pl": "Młynówka Cieszyńska",
-        "description": "struga",
-        "destination": "Bobrówka",
-        "name": "Młynówka",
-        "name:pl": "Młynówka",
-        "ref:mphp": "11448",
-        "ref:mphp50": "11446",
-        "ref:prng": "81814",
-        "source": "PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/201858",
-        "waterway": "stream",
-        "wikidata": "Q25413468",
-        "wikipedia": "pl:Młynówka (Cieszyn)"
-      }
-    },
-    {
       "relation_id": 15508760,
       "name": "Hrabinka",
       "waterway": "stream",
@@ -64675,24 +62081,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikipedia": "cs:Hrabinka"
-      }
-    },
-    {
-      "relation_id": 15508761,
-      "name": "Kanał Młynówka",
-      "waterway": "stream",
-      "way_id": 273083632,
-      "member_role": "main_stream",
-      "node_id": 2777536628,
-      "lon": 18.6281196,
-      "lat": 49.7281332,
-      "tags": {
-        "destination": "Puńcówka",
-        "name": "Kanał Młynówka",
-        "name:pl": "Kanał Młynówka",
-        "type": "waterway",
-        "url": "https://fotopolska.eu/Cieki_wodne_Kanal_Mlynowka",
-        "waterway": "stream"
       }
     },
     {
@@ -65386,25 +62774,6 @@
       }
     },
     {
-      "relation_id": 15514743,
-      "name": "Veveřský potok",
-      "waterway": "stream",
-      "way_id": 82080908,
-      "member_role": "main_stream",
-      "node_id": 953542896,
-      "lon": 14.801705900000002,
-      "lat": 48.7306566,
-      "tags": {
-        "alt_name": "Jedlický potok",
-        "dibavod:id": "115920000100",
-        "name": "Veveřský potok",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q116793883"
-      }
-    },
-    {
       "relation_id": 15514744,
       "name": "Raštský potok",
       "waterway": "stream",
@@ -65441,31 +62810,6 @@
       }
     },
     {
-      "relation_id": 15521339,
-      "name": "Petrůvka",
-      "waterway": "stream",
-      "way_id": 1148627755,
-      "member_role": "main_stream",
-      "node_id": 10686697327,
-      "lon": 18.5941176,
-      "lat": 49.8506045,
-      "tags": {
-        "description:pl": "potok",
-        "destination": "Pietrówka",
-        "dibavod:id": "205360000100",
-        "name": "Petrůvka / Skotniczanka",
-        "name:cs": "Petrůvka",
-        "name:pl": "Skotniczanka",
-        "ref:mphp": "114692",
-        "ref:mphp50": "114692",
-        "ref:prng": "178701",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/308967",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 15521496,
       "name": "Vápovka",
       "waterway": "stream",
@@ -65482,30 +62826,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q23809678"
-      }
-    },
-    {
-      "relation_id": 15522016,
-      "name": "Radecký potok",
-      "waterway": "stream",
-      "way_id": 1148719587,
-      "member_role": "main_stream",
-      "node_id": 10687455076,
-      "lon": 18.577876500000002,
-      "lat": 49.9172415,
-      "tags": {
-        "description:pl": "potok",
-        "destination": "Petrůvka",
-        "dibavod:id": "205360003300",
-        "name": "Radecký potok",
-        "name:pl": "Pająkówka",
-        "ref:mphp": "114698",
-        "ref:mphp50": "114698",
-        "ref:prng": "165725",
-        "source": "dibavod / PRNG / MPHP",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/239043",
-        "waterway": "stream"
       }
     },
     {
@@ -68869,24 +66189,6 @@
       }
     },
     {
-      "relation_id": 15542523,
-      "name": "Prášilský potok",
-      "waterway": "stream",
-      "way_id": 189353064,
-      "member_role": "main_stream",
-      "node_id": 1999919899,
-      "lon": 13.3613446,
-      "lat": 49.0522027,
-      "tags": {
-        "name": "Stubenbach / Prášilský potok",
-        "name:cs": "Prášilský potok",
-        "name:de": "Stubenbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q19787584"
-      }
-    },
-    {
       "relation_id": 15542566,
       "name": "Lobezský potok",
       "waterway": "stream",
@@ -71382,27 +68684,6 @@
       }
     },
     {
-      "relation_id": 15606677,
-      "name": "Bystřina",
-      "waterway": "stream",
-      "way_id": 693984380,
-      "member_role": "main_stream",
-      "node_id": 947166120,
-      "lon": 12.1630135,
-      "lat": 50.3215512,
-      "tags": {
-        "alt_name:de": "Schwammbach",
-        "dibavod:id": "148170000100",
-        "name": "Bystřina / Wolfsbach",
-        "name:cs": "Bystřina",
-        "name:de": "Wolfsbach",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q91754527"
-      }
-    },
-    {
       "relation_id": 15606684,
       "name": "Bílenecký potok",
       "waterway": "stream",
@@ -71634,27 +68915,6 @@
         "name:cs": "Oleška",
         "source": "dibavod",
         "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 15607782,
-      "name": "Smutny Potok",
-      "waterway": "stream",
-      "way_id": 1154676237,
-      "member_role": "main_stream",
-      "node_id": 10738603847,
-      "lon": 18.846276,
-      "lat": 49.5319359,
-      "tags": {
-        "description": "potok",
-        "destination": "Oleška / Olecka",
-        "name": "Smutny Potok",
-        "name:pl": "Smutny Potok",
-        "ref:prng": "125749",
-        "source": "PRNG",
-        "type": "waterway",
-        "url": "https://eshp.ijp.pan.pl/search/results/313947",
         "waterway": "stream"
       }
     },
@@ -73025,26 +70285,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q23072036"
-      }
-    },
-    {
-      "relation_id": 15628313,
-      "name": "Lesní potok",
-      "waterway": "stream",
-      "way_id": 1102851971,
-      "member_role": "main_stream",
-      "node_id": 7872528149,
-      "lon": 12.110122700000002,
-      "lat": 50.3305443,
-      "tags": {
-        "dibavod:id": "148190000600",
-        "name": "Lesní potok / Erlbach",
-        "name:cs": "Lesní potok",
-        "name:de": "Erlbach",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q23929363"
       }
     },
     {
@@ -74843,25 +72083,6 @@
       }
     },
     {
-      "relation_id": 15662097,
-      "name": "Severní potok",
-      "waterway": "stream",
-      "way_id": 1427057941,
-      "member_role": "main_stream",
-      "node_id": 2818092477,
-      "lon": 14.3000029,
-      "lat": 51.057853800000004,
-      "tags": {
-        "dibavod:id": "146810004000",
-        "name": "Severní potok",
-        "name:de": "Zahlwasser",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q93437284"
-      }
-    },
-    {
       "relation_id": 15662140,
       "name": "Stěžovský potok",
       "waterway": "stream",
@@ -75131,25 +72352,6 @@
       }
     },
     {
-      "relation_id": 15663240,
-      "name": "Debrník",
-      "waterway": "stream",
-      "way_id": 31061961,
-      "member_role": "main_stream",
-      "node_id": 1401399921,
-      "lon": 13.3061401,
-      "lat": 49.105283400000005,
-      "tags": {
-        "dibavod:id": "400630000100",
-        "name": "Große Deffernik / Debrník",
-        "name:cs": "Debrník",
-        "name:de": "Große Deffernik",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q23821116"
-      }
-    },
-    {
       "relation_id": 15663245,
       "name": "Bradava",
       "waterway": "stream",
@@ -75202,25 +72404,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q23821361"
-      }
-    },
-    {
-      "relation_id": 15665072,
-      "name": "Luzenský potok",
-      "waterway": "stream",
-      "way_id": 81470519,
-      "member_role": "main_stream",
-      "node_id": 1446438822,
-      "lon": 13.496366900000002,
-      "lat": 48.9413442,
-      "tags": {
-        "dibavod:id": "119650000100",
-        "name": "Luzenský potok",
-        "name:cs": "Luzenský potok",
-        "name:de": "Lusenbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q116953388"
       }
     },
     {
@@ -76270,24 +73453,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q116691888"
-      }
-    },
-    {
-      "relation_id": 15715913,
-      "name": "Údolský potok",
-      "waterway": "stream",
-      "way_id": 81504181,
-      "member_role": "main_stream",
-      "node_id": 12461732126,
-      "lon": 13.795716800000001,
-      "lat": 48.813180100000004,
-      "tags": {
-        "dibavod:id": "113790000800",
-        "name": "Údolský potok",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q116692595"
       }
     },
     {
@@ -81373,23 +78538,6 @@
       }
     },
     {
-      "relation_id": 16368811,
-      "name": "Velkolužský potok",
-      "waterway": "stream",
-      "way_id": 1532870737,
-      "member_role": "main_stream",
-      "node_id": 947086531,
-      "lon": 12.336117300000002,
-      "lat": 50.194559000000005,
-      "tags": {
-        "dibavod:id": "139920000100",
-        "name": "Velkolužský potok",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 16368812,
       "name": "Mlýnský potok",
       "waterway": "stream",
@@ -84275,21 +81423,6 @@
       }
     },
     {
-      "relation_id": 16375760,
-      "name": "Quergelobtbach",
-      "waterway": "stream",
-      "way_id": 482734842,
-      "member_role": "main_stream",
-      "node_id": 4755331078,
-      "lon": 14.198075200000002,
-      "lat": 50.8593406,
-      "tags": {
-        "name": "Quergelobtbach",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 16375761,
       "name": "Dlouhá Bělá",
       "waterway": "stream",
@@ -84730,44 +81863,6 @@
       }
     },
     {
-      "relation_id": 16375786,
-      "name": "Jelení potok",
-      "waterway": "stream",
-      "way_id": 1003284653,
-      "member_role": "main_stream",
-      "node_id": 7824232280,
-      "lon": 13.6879466,
-      "lat": 50.719686900000006,
-      "tags": {
-        "dibavod:id": "147400007000",
-        "name": "Jelení potok - Hirschbach",
-        "name:cs": "Jelení potok",
-        "name:de": "Hirschbach",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 16375787,
-      "name": "Hraniční potok",
-      "waterway": "stream",
-      "way_id": 81484703,
-      "member_role": "main_stream",
-      "node_id": 948846237,
-      "lon": 13.6881944,
-      "lat": 50.7196063,
-      "tags": {
-        "dibavod:id": "147390029000",
-        "name": "Hraniční potok",
-        "name:cs": "Hraniční potok",
-        "name:de": "Holperbach",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 16375788,
       "name": "Oldřišský potok",
       "waterway": "stream",
@@ -84918,23 +82013,6 @@
       "tags": {
         "dibavod:id": "147630000100",
         "name": "Mackovský potok",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 16375797,
-      "name": "Grenzbach",
-      "waterway": "stream",
-      "way_id": 548194590,
-      "member_role": "main_stream",
-      "node_id": 948974092,
-      "lon": 13.9755088,
-      "lat": 50.8136875,
-      "tags": {
-        "dibavod:id": "147320004600",
-        "name": "Grenzbach",
         "source": "dibavod",
         "type": "waterway",
         "waterway": "stream"
@@ -86290,25 +83368,6 @@
       }
     },
     {
-      "relation_id": 16409801,
-      "name": "Hraniční potok",
-      "waterway": "stream",
-      "way_id": 572642829,
-      "member_role": "main_stream",
-      "node_id": 1603922280,
-      "lon": 13.9388509,
-      "lat": 50.789915300000004,
-      "tags": {
-        "name": "Hraniční potok",
-        "name:cs": "Hraniční potok",
-        "name:de": "Grenzbach",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q122910841"
-      }
-    },
-    {
       "relation_id": 16489832,
       "name": "Rumsovský járek",
       "waterway": "stream",
@@ -87042,24 +84101,6 @@
         "type": "waterway",
         "waterway": "river",
         "wikidata": "Q123166635"
-      }
-    },
-    {
-      "relation_id": 16701234,
-      "name": "Vyšenský potok",
-      "waterway": "stream",
-      "way_id": 82160095,
-      "member_role": "main_stream",
-      "node_id": 949659428,
-      "lon": 14.8927811,
-      "lat": 48.7721767,
-      "tags": {
-        "dibavod:id": "116000000100",
-        "name": "Vyšenský potok",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123040431"
       }
     },
     {
@@ -88673,22 +85714,6 @@
       }
     },
     {
-      "relation_id": 18067023,
-      "name": "Velká Stanovnice",
-      "waterway": "stream",
-      "way_id": 1386012139,
-      "member_role": "main_stream",
-      "node_id": 953211199,
-      "lon": 18.3196032,
-      "lat": 49.3140597,
-      "tags": {
-        "name": "Velká Stanovnice",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123040688"
-      }
-    },
-    {
       "relation_id": 18067058,
       "name": "Senice",
       "waterway": "river",
@@ -88791,24 +85816,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q130746364"
-      }
-    },
-    {
-      "relation_id": 18256429,
-      "name": "Mechový potok",
-      "waterway": "stream",
-      "way_id": 617880321,
-      "member_role": "main_stream",
-      "node_id": 14264257228,
-      "lon": 13.7550874,
-      "lat": 48.8544574,
-      "tags": {
-        "dibavod:id": "113620000100",
-        "name": "Mechový potok",
-        "source": "dibavod",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123044984"
       }
     },
     {
@@ -89981,24 +86988,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q123042825"
-      }
-    },
-    {
-      "relation_id": 18933439,
-      "name": "Daníž",
-      "waterway": "stream",
-      "way_id": 82037741,
-      "member_role": "main_stream",
-      "node_id": 1080943241,
-      "lon": 15.949964800000002,
-      "lat": 48.804869700000005,
-      "tags": {
-        "dibavod:id": "411990000100",
-        "name": "Daníž",
-        "ref": "1",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q23821112"
       }
     },
     {
@@ -102303,24 +99292,6 @@
       }
     },
     {
-      "relation_id": 19022597,
-      "name": "Smrkový potok",
-      "waterway": "stream",
-      "way_id": 81506999,
-      "member_role": "main_stream",
-      "node_id": 2125639882,
-      "lon": 13.378028400000002,
-      "lat": 49.0501634,
-      "tags": {
-        "dibavod:id": "119910000100",
-        "name": "Smrkový potok",
-        "name:cs": "Smrkový potok",
-        "name:de": "Hochfichtenbachl",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 19022598,
       "name": "Žiznětický potok",
       "waterway": "stream",
@@ -104721,23 +101692,6 @@
       }
     },
     {
-      "relation_id": 19037885,
-      "name": "Kulířů potok",
-      "waterway": "stream",
-      "way_id": 369221743,
-      "member_role": "main_stream",
-      "node_id": 3730297517,
-      "lon": 14.8148139,
-      "lat": 48.7336864,
-      "tags": {
-        "dibavod:id": "115920001200",
-        "name": "Kulířů potok",
-        "name:de": "Göllitzbach",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 19037886,
       "name": "Smrčinský potok",
       "waterway": "stream",
@@ -104752,25 +101706,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q123041545"
-      }
-    },
-    {
-      "relation_id": 19037887,
-      "name": "Pestřice",
-      "waterway": "stream",
-      "way_id": 81470798,
-      "member_role": "main_stream",
-      "node_id": 948949315,
-      "lon": 13.9765431,
-      "lat": 48.711156,
-      "tags": {
-        "dibavod:id": "114290000100",
-        "name": "Pestřice",
-        "name:cs": "Pestřice",
-        "name:de": "Rotbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q112307915"
       }
     },
     {
@@ -105197,26 +102132,6 @@
       }
     },
     {
-      "relation_id": 19037913,
-      "name": "Menší Vltavice",
-      "waterway": "stream",
-      "way_id": 351841404,
-      "member_role": "main_stream",
-      "node_id": 3576442154,
-      "lon": 14.265353800000002,
-      "lat": 48.570904600000006,
-      "tags": {
-        "alt_name": "Hamerský potok",
-        "alt_name:de": "Dürnauer Bach",
-        "dibavod:id": "114550000100",
-        "name": "Menší Vltavice",
-        "name:de": "Kleine Moldau",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q1570995"
-      }
-    },
-    {
       "relation_id": 19037914,
       "name": "Práčovský potok",
       "waterway": "stream",
@@ -105282,24 +102197,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q123042416"
-      }
-    },
-    {
-      "relation_id": 19037918,
-      "name": "Hajský potok",
-      "waterway": "stream",
-      "way_id": 418093651,
-      "member_role": "main_stream",
-      "node_id": 953058725,
-      "lon": 14.4315452,
-      "lat": 48.5892452,
-      "tags": {
-        "dibavod:id": "114620000100",
-        "name": "Hajský potok",
-        "name:de": "Hainbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123044197"
       }
     },
     {
@@ -105949,22 +102846,6 @@
       }
     },
     {
-      "relation_id": 19037957,
-      "name": "Seplovský potok",
-      "waterway": "stream",
-      "way_id": 1301838006,
-      "member_role": "main_stream",
-      "node_id": 12058550584,
-      "lon": 14.6910281,
-      "lat": 48.581073200000006,
-      "tags": {
-        "dibavod:id": "115780000400",
-        "name": "Seplovský potok",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 19037958,
       "name": "Římovský potok",
       "waterway": "stream",
@@ -106013,23 +102894,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q123041565"
-      }
-    },
-    {
-      "relation_id": 19037961,
-      "name": "Tetřeví potok",
-      "waterway": "stream",
-      "way_id": 82160066,
-      "member_role": "main_stream",
-      "node_id": 657714237,
-      "lon": 14.8511199,
-      "lat": 48.777359800000006,
-      "tags": {
-        "dibavod:id": "116000002800",
-        "name": "Tetřeví potok",
-        "name:de": "namenloser Bach",
-        "type": "waterway",
-        "waterway": "stream"
       }
     },
     {
@@ -106356,24 +103220,6 @@
       }
     },
     {
-      "relation_id": 19037982,
-      "name": "Rybná",
-      "waterway": "stream",
-      "way_id": 82158689,
-      "member_role": "main_stream",
-      "node_id": 953612241,
-      "lon": 14.9119463,
-      "lat": 48.767063500000006,
-      "tags": {
-        "dibavod:id": "117000000100",
-        "name": "Rybná",
-        "name:de": "Fischbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123043150"
-      }
-    },
-    {
       "relation_id": 19037983,
       "name": "Děkanský potok",
       "waterway": "stream",
@@ -106388,24 +103234,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q123042975"
-      }
-    },
-    {
-      "relation_id": 19037984,
-      "name": "Vodoteč I",
-      "waterway": "stream",
-      "way_id": 1054183783,
-      "member_role": "main_stream",
-      "node_id": 953585589,
-      "lon": 14.9852939,
-      "lat": 48.9240119,
-      "tags": {
-        "dibavod:id": "117260000100",
-        "name": "Vodoteč I",
-        "name:de": "Sandbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123041828"
       }
     },
     {
@@ -107904,23 +104732,6 @@
       }
     },
     {
-      "relation_id": 19038074,
-      "name": "Svatomírovský potok",
-      "waterway": "stream",
-      "way_id": 1220692864,
-      "member_role": "main_stream",
-      "node_id": 953230325,
-      "lon": 14.368487300000002,
-      "lat": 48.569830100000004,
-      "tags": {
-        "dibavod:id": "114680000200",
-        "name": "Svatomírovský potok",
-        "name:de": "namenloser Bach",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 19038075,
       "name": "Tušť",
       "waterway": "stream",
@@ -108103,23 +104914,6 @@
         "type": "waterway",
         "waterway": "stream",
         "wikidata": "Q123042065"
-      }
-    },
-    {
-      "relation_id": 19038086,
-      "name": "Rosberský potok",
-      "waterway": "stream",
-      "way_id": 82075331,
-      "member_role": "main_stream",
-      "node_id": 11310484048,
-      "lon": 14.3271119,
-      "lat": 48.554071500000006,
-      "tags": {
-        "dibavod:id": "114650000200",
-        "name": "Rosberský potok",
-        "name:de": "Zubringer zum Granitzbach",
-        "type": "waterway",
-        "waterway": "stream"
       }
     },
     {
@@ -111491,23 +108285,6 @@
       }
     },
     {
-      "relation_id": 19111849,
-      "name": "Suchá Bělá",
-      "waterway": "stream",
-      "way_id": 315422091,
-      "member_role": "main_stream",
-      "node_id": 3215372114,
-      "lon": 14.2679682,
-      "lat": 50.895741900000004,
-      "tags": {
-        "name": "Suchá Bělá",
-        "name:de": "Dürre Biele",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q123998245"
-      }
-    },
-    {
       "relation_id": 19222840,
       "name": "Černý potok",
       "waterway": "stream",
@@ -111534,21 +108311,6 @@
       "lat": 49.464276100000006,
       "tags": {
         "name": "Mlýnský potok",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 19400474,
-      "name": "Diebsteigbach",
-      "waterway": "stream",
-      "way_id": 487542340,
-      "member_role": "",
-      "node_id": 5853189897,
-      "lon": 14.2492415,
-      "lat": 50.887826800000006,
-      "tags": {
-        "name": "Diebsteigbach",
         "type": "waterway",
         "waterway": "stream"
       }
@@ -111603,24 +108365,6 @@
       }
     },
     {
-      "relation_id": 19535399,
-      "name": "Strouha",
-      "waterway": "stream",
-      "way_id": 122461917,
-      "member_role": "",
-      "node_id": 2917066812,
-      "lon": 14.385503000000002,
-      "lat": 50.931637800000004,
-      "tags": {
-        "name": "Heidelbach",
-        "name:cs": "Strouha",
-        "name:de": "Heidelbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q130626873"
-      }
-    },
-    {
       "relation_id": 19535546,
       "name": "Železný potok",
       "waterway": "stream",
@@ -111655,21 +108399,6 @@
       }
     },
     {
-      "relation_id": 19538663,
-      "name": "Mannsgraben",
-      "waterway": "stream",
-      "way_id": 636934757,
-      "member_role": "",
-      "node_id": 6005524461,
-      "lon": 14.288948900000001,
-      "lat": 50.977845300000006,
-      "tags": {
-        "name": "Mannsgraben",
-        "type": "waterway",
-        "waterway": "stream"
-      }
-    },
-    {
       "relation_id": 19540377,
       "name": "Čechovický náhon",
       "waterway": "stream",
@@ -111684,58 +108413,6 @@
         "source": "dibavod",
         "type": "waterway",
         "waterway": "stream"
-      }
-    },
-    {
-      "relation_id": 19541236,
-      "name": "Fukovský potok",
-      "waterway": "stream",
-      "way_id": 667240650,
-      "member_role": "",
-      "node_id": 6247318303,
-      "lon": 14.484694500000002,
-      "lat": 51.04345300000001,
-      "tags": {
-        "name": "Weißbach",
-        "name:cs": "Fukovský potok",
-        "name:de": "Weißbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q28051807"
-      }
-    },
-    {
-      "relation_id": 19541283,
-      "name": "Richterflössel",
-      "waterway": "stream",
-      "way_id": 89042259,
-      "member_role": "",
-      "node_id": 1033230655,
-      "lon": 14.541629100000002,
-      "lat": 51.019747800000005,
-      "tags": {
-        "name": "Richterflössel",
-        "name:de": "Richterflössel",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q28034146",
-        "wikipedia": "de:Richterflössel"
-      }
-    },
-    {
-      "relation_id": 19543369,
-      "name": "Waltersdorfer Dorfbach",
-      "waterway": "stream",
-      "way_id": 391267216,
-      "member_role": "",
-      "node_id": 3944759824,
-      "lon": 14.650934500000002,
-      "lat": 50.88752220000001,
-      "tags": {
-        "name": "Waltersdorfer Dorfbach",
-        "type": "waterway",
-        "waterway": "stream",
-        "wikidata": "Q27886804"
       }
     },
     {

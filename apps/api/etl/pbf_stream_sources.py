@@ -16,6 +16,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from shapely.geometry import Point, shape
+from shapely.geometry.base import BaseGeometry
+
 from etl.pbf_confluences import (
     _iter_fields,
     _iter_packed,
@@ -26,7 +29,7 @@ from etl.pbf_confluences import (
 )
 
 _WATERWAY_VALUES = {"river", "stream"}
-_CZ_BBOX = (12.0, 48.5, 19.0, 51.2)
+_BOUNDARY_PATH = Path(__file__).resolve().parent / "fixtures" / "czechia_boundary.geojson"
 
 
 @dataclass(frozen=True)
@@ -145,16 +148,21 @@ def first_main_stream_member(
     return None
 
 
-def _inside_czechia(lon: float, lat: float) -> bool:
-    min_lon, min_lat, max_lon, max_lat = _CZ_BBOX
-    return min_lon <= lon <= max_lon and min_lat <= lat <= max_lat
+def load_country_boundary(path: Path | None = None) -> BaseGeometry:
+    """Load the committed Czech boundary polygon."""
+    boundary_path = path or _BOUNDARY_PATH
+    payload = json.loads(boundary_path.read_text(encoding="utf-8"))
+    return shape(payload["features"][0]["geometry"])
 
 
 def build_stream_sources(
     path: Path,
     relations: Sequence[WaterwayRelation],
+    *,
+    boundary: BaseGeometry | None = None,
 ) -> list[StreamSource]:
-    """Resolve the first main-stream node for each relation."""
+    """Resolve the first main-stream node for each relation inside Czechia."""
+    country = boundary or load_country_boundary()
     selected: list[tuple[WaterwayRelation, int, str]] = []
     for relation in relations:
         member = first_main_stream_member(relation)
@@ -179,7 +187,7 @@ def build_stream_sources(
         if coord is None:
             continue
         lon, lat = coord
-        if not _inside_czechia(lon, lat):
+        if not country.covers(Point(lon, lat)):
             continue
         sources.append(
             StreamSource(
