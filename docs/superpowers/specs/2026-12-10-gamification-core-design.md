@@ -276,8 +276,7 @@ Public. Returns:
   "total": 1,
   "limit": 50,
   "offset": 0,
-  "period": "all",
-  "category": null
+  "period": "all"
 }
 ```
 

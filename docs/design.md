@@ -772,7 +772,7 @@ Append new rows when future sessions change direction - do not edit history.
 2. **River name authoritative list:** does DIBAVOD or HEIS provide canonical river naming for soutok labels? Check VÚV license for commercial use even if free.
 3. **Radius tuning:** 50/30m is proposal - field test in Bohemian Karst vs flat Labe?
 4. **Admin granularity:** single admin vs role `curator` who can publish but not edit categories?
-5. **Visit undo window:** allow delete within 24h or never? Affects leaderboard integrity later.
+5. **Visit undo window (resolved 2026-12-10):** 24h soft-delete undo with ledger reversal; first-find rank and cooldown are kept (§13.1, §14).
 6. **Analytics:** PostHog/self-host vs plausible? GDPR minimal.
 7. **Hosting scale-up:** if Oracle Free Tier outgrown, Hetzner vs Fly vs CZ provider (Master Internet)?
 8. **Map style:** commission water-emphasis style or fork OMT bright now?
