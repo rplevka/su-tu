@@ -108,6 +108,9 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
   const [pointsLoading, setPointsLoading] = useState(false);
   const [pointsError, setPointsError] = useState<string | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [pointsRefresh, setPointsRefresh] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -269,23 +272,18 @@ export default function App() {
     // first GET /visits/me succeeds, so logged-out users never hit these paths.
     if (activeTab !== "profile" || visitsUnauthorized) return;
     let cancelled = false;
-    async function loadLeaderboard() {
+    // Two independent requests: a board failure must not hide the personal
+    // totals that succeeded, and vice versa. Each card owns its error state.
+    async function loadPoints() {
       setPointsLoading(true);
       setPointsError(null);
       try {
-        const [mine, top] = await Promise.all([
-          fetchMyLeaderboard({ period: "all" }),
-          fetchLeaderboard({ period: "all", limit: 10 }),
-        ]);
-        if (!cancelled) {
-          setMyLeaderboard(mine);
-          setLeaderboard(top.items ?? []);
-        }
+        const mine = await fetchMyLeaderboard({ period: "all" });
+        if (!cancelled) setMyLeaderboard(mine);
       } catch (e) {
         if (!cancelled) {
           if (e instanceof Error && e.message === "unauthorized") {
             setMyLeaderboard(null);
-            setLeaderboard([]);
           } else {
             setPointsError(e instanceof Error ? e.message : "Failed to load points");
           }
@@ -294,11 +292,31 @@ export default function App() {
         if (!cancelled) setPointsLoading(false);
       }
     }
-    loadLeaderboard();
+    async function loadBoard() {
+      setBoardLoading(true);
+      setBoardError(null);
+      try {
+        const top = await fetchLeaderboard({ period: "all", limit: 10 });
+        if (!cancelled) setLeaderboard(top.items ?? []);
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setLeaderboard([]);
+          } else {
+            setLeaderboard([]);
+            setBoardError(e instanceof Error ? e.message : "Failed to load leaderboard");
+          }
+        }
+      } finally {
+        if (!cancelled) setBoardLoading(false);
+      }
+    }
+    loadPoints();
+    loadBoard();
     return () => {
       cancelled = true;
     };
-  }, [activeTab, visitsUnauthorized]);
+  }, [activeTab, visitsUnauthorized, pointsRefresh]);
 
   const handleLogin = useCallback(async () => {
     setLoginBusy(true);
@@ -341,6 +359,8 @@ export default function App() {
       setLeaderboard([]);
       setPointsError(null);
       setPointsLoading(false);
+      setBoardError(null);
+      setBoardLoading(false);
       setLoginError(null);
       setRegisterError(null);
       // logout clears the cached profile so the UI returns to logged-out state
@@ -461,6 +481,8 @@ export default function App() {
         setLeaderboard([]);
         setPointsError(null);
         setPointsLoading(false);
+        setBoardError(null);
+        setBoardLoading(false);
         setLoginError(null);
         setRegisterError(null);
         setConfirmUndoId(null);
@@ -513,6 +535,9 @@ export default function App() {
         } catch {
           // keep reloaded visits even when stats reload fails
         }
+        // Undo reverses points server-side - refresh the points card and board
+        // while the profile tab stays active.
+        setPointsRefresh((n) => n + 1);
         setUndoErrors((prev) => {
           if (!(visitId in prev)) return prev;
           const next = { ...prev };
@@ -568,6 +593,9 @@ export default function App() {
       };
       return [...prev, entry];
     });
+    // Points and rank changed server-side - refresh them on the next profile
+    // render instead of waiting for a tab switch.
+    setPointsRefresh((n) => n + 1);
   }, []);
 
   const handleSearchChange = useCallback((value: string) => {
@@ -1135,7 +1163,15 @@ export default function App() {
                 </View>
                 <View style={styles.statsBox} testID="leaderboard-top">
                   <Text style={styles.statsText}>{t("profile.leaderboardTop")}</Text>
-                  {leaderboard.length === 0 ? (
+                  {boardError ? (
+                    <Text style={styles.errorText} testID="leaderboard-error">
+                      {t("leaderboard.loadFailed", { message: boardError })}
+                    </Text>
+                  ) : boardLoading && leaderboard.length === 0 ? (
+                    <Text style={styles.statsText} testID="leaderboard-loading">
+                      {t("common.loading")}
+                    </Text>
+                  ) : leaderboard.length === 0 ? (
                     <Text style={styles.statsText} testID="leaderboard-empty">
                       {t("leaderboard.empty")}
                     </Text>

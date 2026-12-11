@@ -111,6 +111,36 @@ describe("mobile profile points card and leaderboard", () => {
     );
   });
 
+  it("loads the personal row and the board independently with separate errors", () => {
+    const src = read("src/App.tsx");
+    assert.ok(
+      !src.includes("Promise.all"),
+      "personal row and board must not share one Promise.all",
+    );
+    assert.ok(src.includes("boardError"), "missing board-specific error state");
+    assert.ok(src.includes('testID="leaderboard-error"'), "missing board error view");
+    assert.ok(
+      src.includes('t("leaderboard.loadFailed"'),
+      "board errors must use leaderboard.loadFailed",
+    );
+    assert.ok(src.includes('testID="points-error"'), "points card keeps its own error");
+    assert.ok(
+      src.includes("setBoardError"),
+      "board failure must not clear the personal row",
+    );
+  });
+
+  it("refreshes points after collect and after undo while profile stays active", () => {
+    const src = read("src/App.tsx");
+    assert.ok(src.includes("pointsRefresh"), "missing points refresh counter");
+    const bumps = (src.match(/setPointsRefresh/g) ?? []).length;
+    assert.ok(bumps >= 2, "collect and undo must both bump the refresh counter");
+    assert.ok(
+      /\[\s*activeTab,\s*visitsUnauthorized,\s*pointsRefresh\s*\]/.test(src),
+      "refresh counter must be in the leaderboard effect deps",
+    );
+  });
+
   it("keeps the existing stats flow intact", () => {
     const src = read("src/App.tsx");
     assert.ok(src.includes("fetchStats"), "fetchStats flow must stay");
@@ -146,6 +176,18 @@ describe("mobile collect points and cooldown", () => {
     assert.ok(src.includes("detail.regularFinder"), "missing regular note");
     assert.ok(src.includes("detail.revisitNote"), "missing revisit note");
     assert.ok(src.includes("detail.revisitCapped"), "missing revisit cap note");
+  });
+
+  it("never prints +0 points when the award field is absent", () => {
+    const src = read("src/screens/MapScreen.tsx");
+    assert.ok(
+      !src.includes("points_awarded ?? 0"),
+      "absent points_awarded must not render as +0 points",
+    );
+    assert.ok(
+      src.includes("points_awarded != null"),
+      "points line must be guarded on points_awarded != null",
+    );
   });
 
   it("localizes the cooldown date instead of dumping the server detail", () => {
