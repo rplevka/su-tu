@@ -2,19 +2,25 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import {
+  createInvitation,
   fetchMe,
   fetchPoiById,
   getCategory,
   getIngestStatus,
+  listInvitations,
   listStaging,
   patchCategoryConfig,
   patchPoi,
   reviewStaging,
+  revokeInvitation,
   runIngest,
   setPoiStatus,
   type Category,
   type IngestRunResult,
   type IngestStatusResponse,
+  type InvitationCreated,
+  type InvitationItem,
+  type InvitationStatusFilter,
   type MeResponse,
   type PoiFeature,
   type StagingItem,
@@ -64,6 +70,19 @@ export function AdminPage() {
   const [catResult, setCatResult] = useState<Category | null>(null);
   const [catSuccess, setCatSuccess] = useState<string | null>(null);
   const [catError, setCatError] = useState<string | null>(null);
+  const [invFilter, setInvFilter] = useState<InvitationStatusFilter>("all");
+  const [invitations, setInvitations] = useState<InvitationItem[]>([]);
+  const [invListLoading, setInvListLoading] = useState(false);
+  const [invRole, setInvRole] = useState<"user" | "admin">("user");
+  const [invEmail, setInvEmail] = useState("");
+  const [invDays, setInvDays] = useState("7");
+  const [invNote, setInvNote] = useState("");
+  const [invCreating, setInvCreating] = useState(false);
+  const [invCreated, setInvCreated] = useState<InvitationCreated | null>(null);
+  const [invCopied, setInvCopied] = useState(false);
+  const [invBusyId, setInvBusyId] = useState<number | null>(null);
+  const [invSuccess, setInvSuccess] = useState<string | null>(null);
+  const [invError, setInvError] = useState<string | null>(null);
 
   const loadStaging = useCallback(async () => {
     setListLoading(true);
@@ -88,6 +107,19 @@ export function AdminPage() {
       setIngestStatusLoading(false);
     }
   }, []);
+
+  const loadInvitations = useCallback(async () => {
+    setInvListLoading(true);
+    setInvError(null);
+    try {
+      const data = await listInvitations({ status: invFilter, limit: 50, offset: 0 });
+      setInvitations(data.items);
+    } catch (e) {
+      setInvError((e as Error).message);
+    } finally {
+      setInvListLoading(false);
+    }
+  }, [invFilter]);
 
   const loadCategory = useCallback(async () => {
     setCatError(null);
@@ -189,6 +221,65 @@ export function AdminPage() {
     }
   }, [catSlug, catRadius, catAccuracy, catBasePoints, catCooldownDays, catRevisitPct, catRevisitCap, t]);
 
+  const handleCreateInvitation = useCallback(async () => {
+    setInvError(null);
+    setInvSuccess(null);
+    setInvCopied(false);
+    setInvCreating(true);
+    try {
+      const days = Number(invDays.trim() === "" ? "7" : invDays.trim());
+      if (!Number.isFinite(days) || days < 1 || days > 90) {
+        throw new Error(`Invalid expires_in_days ${invDays}: must be 1..90`);
+      }
+      const created = await createInvitation({
+        role: invRole,
+        email: invEmail.trim() === "" ? null : invEmail.trim(),
+        expires_in_days: Math.trunc(days),
+        note: invNote.trim() === "" ? null : invNote.trim(),
+      });
+      setInvCreated(created);
+      setInvSuccess(t("admin.invitationCreatedMsg", { id: created.id }));
+      await loadInvitations();
+    } catch (e) {
+      setInvCreated(null);
+      setInvError((e as Error).message);
+    } finally {
+      setInvCreating(false);
+    }
+  }, [invRole, invEmail, invDays, invNote, loadInvitations, t]);
+
+  const handleCopyInvite = useCallback(async () => {
+    if (!invCreated) return;
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(invCreated.url);
+        setInvCopied(true);
+      } else {
+        window.prompt(t("admin.invitationCopy"), invCreated.url);
+      }
+    } catch (e) {
+      setInvError((e as Error).message);
+    }
+  }, [invCreated, t]);
+
+  const handleRevokeInvitation = useCallback(
+    async (id: number) => {
+      setInvError(null);
+      setInvSuccess(null);
+      setInvBusyId(id);
+      try {
+        await revokeInvitation(id);
+        setInvSuccess(t("admin.invitationRevoked", { id }));
+        await loadInvitations();
+      } catch (e) {
+        setInvError((e as Error).message);
+      } finally {
+        setInvBusyId(null);
+      }
+    },
+    [loadInvitations, t],
+  );
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -213,6 +304,13 @@ export function AdminPage() {
       cancelled = true;
     };
   }, [loadStaging, loadIngestStatus]);
+
+  // Invitations load for admins only, and reload when the status filter
+  // changes without touching the staging or ingest requests.
+  useEffect(() => {
+    if (me?.role !== "admin") return;
+    void loadInvitations();
+  }, [me, loadInvitations]);
 
   const handleReview = useCallback(
     async (id: number, action: "approve" | "reject") => {
@@ -872,6 +970,151 @@ export function AdminPage() {
           >
             {catError}
           </div>
+        )}
+      </section>
+      <section
+        data-testid="invitations-section"
+        data-testid-admin-invitations="admin-invitations"
+        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
+      >
+        <h2>{t("admin.invitationsTitle")}</h2>
+        <p>{t("admin.invitationsDesc")}</p>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <label>
+            {t("admin.invitationRole")}{" "}
+            <select
+              data-testid="invitation-role"
+              value={invRole}
+              onChange={(e) => setInvRole(e.target.value === "admin" ? "admin" : "user")}
+            >
+              <option value="user">{t("admin.invitationRoleUser")}</option>
+              <option value="admin">{t("admin.invitationRoleAdmin")}</option>
+            </select>
+          </label>
+          <label>
+            {t("admin.invitationEmail")}{" "}
+            <input
+              data-testid="invitation-email"
+              value={invEmail}
+              onChange={(e) => setInvEmail(e.target.value)}
+              placeholder="friend@example.com"
+            />
+          </label>
+          <label>
+            {t("admin.invitationExpiry")}{" "}
+            <input
+              data-testid="invitation-expiry"
+              value={invDays}
+              onChange={(e) => setInvDays(e.target.value)}
+              inputMode="numeric"
+              placeholder="7"
+            />
+          </label>
+          <label>
+            {t("admin.invitationNote")}{" "}
+            <input
+              data-testid="invitation-note"
+              value={invNote}
+              onChange={(e) => setInvNote(e.target.value)}
+              placeholder="for a friend"
+            />
+          </label>
+          <button
+            type="button"
+            data-testid="invitation-create"
+            disabled={invCreating}
+            onClick={() => void handleCreateInvitation()}
+          >
+            {invCreating ? t("admin.invitationCreating") : t("admin.invitationCreate")}
+          </button>
+        </div>
+        {invCreated && (
+          <div data-testid="invitation-created" style={{ marginTop: 8 }}>
+            <div>{t("admin.invitationUrl")}</div>
+            <code data-testid="invitation-url">{invCreated.url}</code>
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button type="button" data-testid="invitation-copy" onClick={() => void handleCopyInvite()}>
+                {invCopied ? t("admin.invitationCopied") : t("admin.invitationCopy")}
+              </button>
+              <span className="hint--muted">{t("admin.invitationUrlOnce")}</span>
+            </div>
+          </div>
+        )}
+        {invSuccess && (
+          <div data-testid="invitation-success" role="status" style={{ color: "green", marginTop: 8 }}>
+            {invSuccess}
+          </div>
+        )}
+        {invError && (
+          <div data-testid="invitation-error" role="alert" style={{ color: "red", marginTop: 8 }}>
+            {invError}
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+          <h3 style={{ margin: 0 }}>{t("admin.invitationListTitle")}</h3>
+          <label>
+            {t("admin.invitationFilter")}{" "}
+            <select
+              data-testid="invitation-filter"
+              value={invFilter}
+              onChange={(e) => setInvFilter(e.target.value as InvitationStatusFilter)}
+            >
+              <option value="all">{t("filter.all")}</option>
+              <option value="pending">pending</option>
+              <option value="used">used</option>
+              <option value="revoked">revoked</option>
+              <option value="expired">expired</option>
+            </select>
+          </label>
+          <button type="button" data-testid="invitation-refresh" disabled={invListLoading} onClick={() => void loadInvitations()}>
+            {invListLoading ? t("common.loading") : t("admin.invitationRefresh")}
+          </button>
+        </div>
+        {invListLoading && invitations.length === 0 ? (
+          <div>{t("common.loading")}</div>
+        ) : invitations.length === 0 ? (
+          <ul data-testid="invitation-list" />
+        ) : (
+          <table data-testid="invitation-list" style={{ marginTop: 8, borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th>{t("admin.invitationStatus")}</th>
+                <th>{t("admin.invitationRole")}</th>
+                <th>{t("admin.invitationEmail")}</th>
+                <th>{t("admin.invitationCreated")}</th>
+                <th>{t("admin.invitationExpires")}</th>
+                <th>{t("admin.invitationUsedBy")}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {invitations.map((inv) => (
+                <tr key={inv.id} data-testid={`invitation-row-${inv.id}`}>
+                  <td>{inv.status}</td>
+                  <td>{inv.role}</td>
+                  <td>{inv.email ?? "-"}</td>
+                  <td>{new Date(inv.created_at).toLocaleString()}</td>
+                  <td>{new Date(inv.expires_at).toLocaleString()}</td>
+                  <td>{inv.used_by ?? "-"}</td>
+                  <td>
+                    {inv.status === "pending" && (
+                      <button
+                        type="button"
+                        data-testid={`invitation-revoke-${inv.id}`}
+                        disabled={invBusyId === inv.id}
+                        onClick={() => void handleRevokeInvitation(inv.id)}
+                      >
+                        {invBusyId === inv.id ? t("common.loading") : t("admin.invitationRevoke")}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {invitations.length === 0 && !invListLoading && (
+          <div className="hint--muted">{t("admin.invitationEmpty")}</div>
         )}
       </section>
     </div>

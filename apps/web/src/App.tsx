@@ -2,6 +2,7 @@ import { Routes, Route, Link } from "react-router-dom";
 import { MapPage } from "./routes/MapPage";
 import { ProfilePage } from "./routes/ProfilePage";
 import { AdminPage } from "./routes/AdminPage";
+import { RegisterPage } from "./routes/RegisterPage";
 import { LeaderboardPage } from "./routes/LeaderboardPage";
 import { RulesPage } from "./routes/RulesPage";
 import { LanguageToggle, useI18n } from "./i18n/LanguageContext";
@@ -41,6 +42,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<MapPage />} />
       <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/register" element={<RegisterPage />} />
       <Route path="/leaderboard" element={<LeaderboardPage />} />
       <Route path="/rules" element={<RulesPage />} />
       <Route path="/about" element={<AboutPlaceholder />} />
