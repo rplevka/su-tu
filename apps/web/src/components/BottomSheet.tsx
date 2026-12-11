@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PoiFeature, PostVisitInput, VisitSuccess } from "../lib/api";
 import { VisitApiError, haversineMeters, mapyCzUrl, postVisit } from "../lib/api";
+import { cooldownMessage } from "../lib/gamification";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
@@ -25,7 +26,7 @@ export function BottomSheet({
   isCollected,
   onCollected,
 }: BottomSheetProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [copied, setCopied] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
@@ -91,6 +92,8 @@ export function BottomSheet({
               ? t("detail.rateLimitedWait", { seconds: e.retryAfter })
               : t("detail.rateLimited"),
           );
+        } else if (e.status === 409 || e.code === "REVISIT_COOLDOWN") {
+          setCollectMsg(cooldownMessage(e, t, locale));
         } else if (
           e.status === 400 &&
           (e.code === "TOO_FAR" ||

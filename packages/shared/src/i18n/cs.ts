@@ -100,6 +100,8 @@ export const cs: Record<keyof typeof en, string> = {
   "detail.revisitNote": "Body za opakovanou navstevu bez bonusu za objev",
   "detail.nextRevisit": "Dalsi placena navsteva {date}",
   "detail.revisitCapped": "Rocni limit navstev vycerpan - tato navsteva ziskala 0 bodu",
+  "detail.revisitCooldown": "Toto misto muzete navstivit znovu {date}.",
+  "detail.revisitCooldownNoDate": "Toto misto muzete navstivit znovu pozdeji.",
   "detail.totalPoints": "Celkem: {points} bodu",
 
   "auth.loginTitle": "Prihlaste se pro statistiky",

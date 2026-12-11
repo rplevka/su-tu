@@ -98,6 +98,8 @@ export const en = {
   "detail.revisitNote": "Revisit points, no discovery bonus",
   "detail.nextRevisit": "Next paid revisit on {date}",
   "detail.revisitCapped": "Yearly revisit cap reached - this visit earned 0 points",
+  "detail.revisitCooldown": "This place can be revisited on {date}.",
+  "detail.revisitCooldownNoDate": "This place can be revisited later.",
   "detail.totalPoints": "Total: {points} points",
 
   "auth.loginTitle": "Login to see stats",
