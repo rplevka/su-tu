@@ -47,7 +47,7 @@
 - Create: `apps/web/src/assets/soutokLogo.ts`
 - Create: `apps/web/src/styles/tokens.css`
 - Create: `apps/web/src/styles/base.css`
-- Modify: `apps/web/src/index.css`
+- Modify: `apps/web/src/main.tsx`
 - Modify: `apps/mobile/src/components/MapIcons.tsx`
 
 **Interfaces:**
@@ -103,8 +103,9 @@ Add `SOUTOK_LOGO_SVG` from `brand/soutok-logo.svg` in the same format as
 
 Create `tokens.css` with the colors, radii, shadows, and typography from the
 spec. Create `base.css` with body reset, focus-visible ring, `.btn` base,
-`.input`, `.card`, `.chip`, and `.icon-button` primitives. Import both from
-`index.css`. Leave the old screen CSS in place until its screen is rebuilt;
+`.input`, `.card`, `.chip`, and `.icon-button` primitives. Import both in
+`main.tsx` after `index.css` so the new rules win while the old screen CSS is
+still present. Leave the old screen CSS in place until its screen is rebuilt;
 delete the dead rules in Task 8.
 
 Web `Icon`:
@@ -149,7 +150,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add packages/shared/src/icons.ts packages/shared/src/index.ts packages/shared/src/icons.test.ts apps/web/src/components/Icon.tsx apps/web/src/components/Icon.test.tsx apps/web/src/assets/soutokLogo.ts apps/web/src/styles apps/web/src/index.css apps/mobile/src/components/MapIcons.tsx
+git add packages/shared/src/icons.ts packages/shared/src/index.ts packages/shared/src/icons.test.ts apps/web/src/components/Icon.tsx apps/web/src/components/Icon.test.tsx apps/web/src/assets/soutokLogo.ts apps/web/src/styles apps/web/src/main.tsx apps/mobile/src/components/MapIcons.tsx
 git commit -m "feat(web): add shared icons and design tokens"
 ```
 
