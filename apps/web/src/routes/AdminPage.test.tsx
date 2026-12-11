@@ -141,3 +141,18 @@ describe("AdminPage", () => {
     expect(String(calls[0].init?.body)).toContain("reject");
   });
 });
+
+describe("AdminPage shell", () => {
+  it("uses the new admin shell and cards", () => {
+    expect(pageSrc).toContain("admin-shell");
+    expect(pageSrc).toContain("admin-card");
+    expect(pageSrc).toContain("admin-topbar");
+    expect(pageSrc).toContain("Icon");
+  });
+
+  it("stacks admin cards on phones", () => {
+    const css = fs.readFileSync(path.join(here, "..", "styles", "admin.css"), "utf8");
+    expect(css).toContain("@media (max-width: 640px)");
+    expect(css).toContain("grid-template-columns: 1fr");
+  });
+});

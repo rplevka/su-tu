@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
+import { Icon } from "../components/Icon";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import {
   fetchMe,
@@ -19,6 +21,38 @@ import {
   type PoiFeature,
   type StagingItem,
 } from "../lib/api";
+
+function AdminTopbar() {
+  const { t } = useI18n();
+  return (
+    <header className="admin-topbar">
+      <Link to="/" className="admin-brand" title={t("nav.backToMap")}>
+        <span
+          className="admin-brand__mark"
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: SOUTOK_LOGO_SVG }}
+        />
+        <span className="admin-brand__name">su-tu</span>
+      </Link>
+      <div className="admin-topbar__titles">
+        <h1 className="admin-topbar__title">{t("admin.title")}</h1>
+        <span className="admin-topbar__subtitle">{t("admin.stagingReview")}</span>
+      </div>
+      <div className="admin-topbar__actions">
+        <Link
+          to="/"
+          className="icon-button"
+          data-testid="admin-back"
+          aria-label={t("nav.backToMap")}
+          title={t("nav.backToMap")}
+        >
+          <Icon name="arrow-left" />
+        </Link>
+        <LanguageToggle />
+      </div>
+    </header>
+  );
+}
 
 export function AdminPage() {
   const { t } = useI18n();
@@ -337,456 +371,555 @@ export function AdminPage() {
   }, [ingestLimit, ingestSource, loadIngestStatus]);
 
   if (meLoading) {
-    return <div style={{ padding: 24 }}>{t("common.loading")}</div>;
+    return (
+      <div className="admin-shell">
+        <AdminTopbar />
+        <div className="admin-gate">
+          <p className="admin-gate__text">{t("common.loading")}</p>
+        </div>
+      </div>
+    );
   }
 
   if (unauthenticated || !me) {
     return (
-      <div style={{ padding: 24 }}>
-        <h1>{t("admin.title")}</h1>
-        <p>
-          {t("admin.loginToContinue")} <Link to="/profile">{t("nav.login")}</Link>
-        </p>
-        <LanguageToggle />
+      <div className="admin-shell">
+        <AdminTopbar />
+        <div className="admin-gate">
+          <section className="admin-card">
+            <h2 className="admin-card__title">{t("admin.title")}</h2>
+            <p className="admin-gate__text">
+              {t("admin.loginToContinue")}{" "}
+              <Link to="/profile" className="admin-gate__link">
+                {t("nav.login")}
+              </Link>
+            </p>
+          </section>
+        </div>
       </div>
     );
   }
 
   if (me.role !== "admin") {
     return (
-      <div style={{ padding: 24 }}>
-        <h1>{t("admin.title")}</h1>
-        <div data-testid="admin-denied">{t("admin.accessDenied")}</div>
-        <p>
-          <Link to="/">{t("nav.backToMap")}</Link>
-        </p>
+      <div className="admin-shell">
+        <AdminTopbar />
+        <div className="admin-gate">
+          <section className="admin-card">
+            <h2 className="admin-card__title">{t("admin.title")}</h2>
+            <div className="admin-alert admin-alert--error" data-testid="admin-denied" role="alert">
+              {t("admin.accessDenied")}
+            </div>
+            <p className="admin-gate__text">
+              <Link to="/" className="admin-gate__link">
+                {t("nav.backToMap")}
+              </Link>
+            </p>
+          </section>
+        </div>
       </div>
     );
   }
 
   return (
-    <div data-testid="admin-page" style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>{t("admin.stagingReview")}</h1>
-        <Link to="/">{t("nav.backToMap")}</Link>
-      </header>
-      <LanguageToggle />
-      {error && (
-        <div data-testid="admin-error" role="alert" style={{ color: "red", margin: "12px 0" }}>
-          {error}
-        </div>
-      )}
-      {listLoading && items.length === 0 ? (
-        <div>{t("admin.loadingStaging")}</div>
-      ) : items.length === 0 ? (
-        <div>
-          <ul data-testid="staging-list" />
-          <p>{t("admin.noPending")}</p>
-        </div>
-      ) : (
-        <ul data-testid="staging-list" style={{ listStyle: "none", padding: 0 }}>
-          {items.map((item) => (
-            <li
-              key={item.id}
-              data-testid={`staging-row-${item.id}`}
-              style={{ border: "1px solid #ddd", padding: 12, marginBottom: 8 }}
-            >
-              <div>
-                <strong>{item.name}</strong>
+    <div className="admin-shell" data-testid="admin-page">
+      <AdminTopbar />
+      <main className="admin-main">
+        {error && (
+          <div className="admin-alert admin-alert--error" data-testid="admin-error" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="admin-grid">
+          <section className="admin-card admin-card--wide">
+            <div className="admin-card__head">
+              <span className="admin-card__icon">
+                <Icon name="list" size={20} />
+              </span>
+              <h2 className="admin-card__title">{t("admin.stagingReview")}</h2>
+            </div>
+            {listLoading && items.length === 0 ? (
+              <p className="admin-empty">{t("admin.loadingStaging")}</p>
+            ) : items.length === 0 ? (
+              <>
+                <ul data-testid="staging-list" className="admin-staging-list" />
+                <p className="admin-empty">{t("admin.noPending")}</p>
+              </>
+            ) : (
+              <ul data-testid="staging-list" className="admin-staging-list">
+                {items.map((item) => (
+                  <li
+                    key={item.id}
+                    data-testid={`staging-row-${item.id}`}
+                    className="admin-staging-row"
+                  >
+                    <div className="admin-staging-row__main">
+                      <strong className="admin-staging-row__name">{item.name}</strong>
+                      <div className="admin-staging-row__meta">
+                        <span className="admin-badge">{item.category_slug}</span>
+                        <span className={`admin-badge admin-badge--${item.confidence}`}>
+                          {item.confidence}
+                        </span>
+                        <span>
+                          {item.lat}, {item.lon}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="admin-staging-row__actions">
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        data-testid={`approve-${item.id}`}
+                        disabled={busyId === item.id}
+                        onClick={() => void handleReview(item.id, "approve")}
+                      >
+                        <Icon name="check" size={18} />
+                        {t("admin.approve")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary"
+                        data-testid={`reject-${item.id}`}
+                        disabled={busyId === item.id}
+                        onClick={() => void handleReview(item.id, "reject")}
+                      >
+                        <Icon name="close" size={18} />
+                        {t("admin.reject")}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section
+            className="admin-card"
+            data-testid="move-pin-section"
+            data-testid-admin-move="admin-move-section"
+          >
+            <div className="admin-card__head">
+              <span className="admin-card__icon">
+                <Icon name="locate" size={20} />
+              </span>
+              <h2 className="admin-card__title">{t("admin.movePin")}</h2>
+            </div>
+            <p className="admin-card__hint">{t("admin.moveDesc")}</p>
+            <div className="admin-form">
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.poiId")}</span>
+                <input
+                  className="input"
+                  data-testid="move-poi-id"
+                  value={movePoiId}
+                  onChange={(e) => setMovePoiId(e.target.value)}
+                  inputMode="numeric"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--secondary admin-form__action"
+                data-testid="move-load"
+                disabled={moveLoading}
+                onClick={() => void loadMovePoi()}
+              >
+                <Icon name="search" size={18} />
+                {moveLoading ? t("common.loading") : t("admin.loadPoi")}
+              </button>
+            </div>
+            {movePoi && (
+              <div data-testid="move-current" className="admin-current">
+                {t("admin.current", {
+                  value: `${movePoi.geometry.coordinates[1]}, ${movePoi.geometry.coordinates[0]} - ${movePoi.properties.name} (id ${movePoi.properties.id})`,
+                })}
               </div>
-              <div>
-                <span>{item.category_slug}</span> <span>{item.confidence}</span>{" "}
-                <span>
-                  {item.lat}, {item.lon}
-                </span>
+            )}
+            <div className="admin-form">
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.newLat")}</span>
+                <input
+                  className="input"
+                  data-testid="move-lat"
+                  value={moveLat}
+                  onChange={(e) => setMoveLat(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="50.11"
+                />
+              </label>
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.newLon")}</span>
+                <input
+                  className="input"
+                  data-testid="move-lon"
+                  value={moveLon}
+                  onChange={(e) => setMoveLon(e.target.value)}
+                  inputMode="decimal"
+                  placeholder="14.61"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--primary admin-form__action"
+                data-testid="move-submit"
+                disabled={moveSaving}
+                onClick={() => void handleMove()}
+              >
+                <Icon name="locate" size={18} />
+                {moveSaving ? t("admin.moving") : t("admin.movePinBtn")}
+              </button>
+            </div>
+            {moveSuccess && (
+              <div className="admin-note admin-note--success" data-testid="move-success" role="status">
+                {moveSuccess}
               </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button
-                  type="button"
-                  data-testid={`approve-${item.id}`}
-                  disabled={busyId === item.id}
-                  onClick={() => void handleReview(item.id, "approve")}
-                >
-                  {t("admin.approve")}
-                </button>
-                <button
-                  type="button"
-                  data-testid={`reject-${item.id}`}
-                  disabled={busyId === item.id}
-                  onClick={() => void handleReview(item.id, "reject")}
-                >
-                  {t("admin.reject")}
-                </button>
+            )}
+            {moveError && (
+              <div
+                className="admin-note admin-note--error"
+                data-testid="move-error"
+                data-testid-admin-move-error="admin-move-error"
+                role="alert"
+              >
+                {moveError}
               </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <section
-        data-testid="move-pin-section"
-        data-testid-admin-move="admin-move-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
-      >
-        <h2>{t("admin.movePin")}</h2>
-        <p>{t("admin.moveDesc")}</p>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <label>
-            {t("admin.poiId")}{" "}
-            <input
-              data-testid="move-poi-id"
-              value={movePoiId}
-              onChange={(e) => setMovePoiId(e.target.value)}
-              inputMode="numeric"
-            />
-          </label>
-          <button
-            type="button"
-            data-testid="move-load"
-            disabled={moveLoading}
-            onClick={() => void loadMovePoi()}
+            )}
+          </section>
+
+          <section
+            className="admin-card"
+            data-testid="status-section"
+            data-testid-poi-status="poi-status-section"
+            data-testid-admin-status="admin-status-section"
           >
-            {moveLoading ? t("common.loading") : t("admin.loadPoi")}
-          </button>
+            <div className="admin-card__head">
+              <span className="admin-card__icon">
+                <Icon name="minus" size={20} />
+              </span>
+              <h2 className="admin-card__title">{t("admin.hideRestore")}</h2>
+            </div>
+            <p className="admin-card__hint">{t("admin.hideDesc")}</p>
+            <div className="admin-form">
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.poiId")}</span>
+                <input
+                  className="input"
+                  data-testid="status-poi-id"
+                  value={statusPoiId}
+                  onChange={(e) => setStatusPoiId(e.target.value)}
+                  inputMode="numeric"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--secondary admin-form__action"
+                data-testid="status-load"
+                disabled={statusLoading}
+                onClick={() => void loadStatusPoi()}
+              >
+                <Icon name="search" size={18} />
+                {statusLoading ? t("common.loading") : t("admin.loadPoi")}
+              </button>
+            </div>
+            {statusPoi && (
+              <div data-testid="status-current" className="admin-current">
+                {t("admin.current", {
+                  value: `${statusPoi.properties.status} - ${statusPoi.properties.name} (id ${statusPoi.properties.id})`,
+                })}
+              </div>
+            )}
+            <div className="admin-form">
+              <button
+                type="button"
+                className="btn btn--secondary admin-form__action"
+                data-testid="status-hide"
+                disabled={statusSaving}
+                onClick={() => void handleStatusChange("hidden")}
+              >
+                <Icon name="minus" size={18} />
+                {statusSaving ? t("admin.saving") : t("admin.hide")}
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary admin-form__action"
+                data-testid="status-restore"
+                disabled={statusSaving}
+                onClick={() => void handleStatusChange("published")}
+              >
+                <Icon name="plus" size={18} />
+                {statusSaving ? t("admin.saving") : t("admin.restore")}
+              </button>
+            </div>
+            {statusSuccess && (
+              <div
+                className="admin-note admin-note--success"
+                data-testid="status-success"
+                role="status"
+              >
+                {statusSuccess}
+              </div>
+            )}
+            {statusError && (
+              <div
+                className="admin-note admin-note--error"
+                data-testid="status-error"
+                data-testid-admin-status-error="admin-status-error"
+                role="alert"
+              >
+                {statusError}
+              </div>
+            )}
+          </section>
+
+          <section
+            className="admin-card admin-card--wide"
+            data-testid="ingest-section"
+            data-testid-admin-ingest="admin-ingest-section"
+            data-testid-ingest="ingest-section"
+          >
+            <div className="admin-card__head">
+              <span className="admin-card__icon">
+                <Icon name="refresh" size={20} />
+              </span>
+              <h2 className="admin-card__title">{t("admin.ingestTitle")}</h2>
+            </div>
+            <p className="admin-card__hint">{t("admin.ingestDesc")}</p>
+            <div className="admin-form">
+              <button
+                type="button"
+                className="btn btn--secondary admin-form__action"
+                data-testid="ingest-status-refresh"
+                disabled={ingestStatusLoading}
+                onClick={() => void loadIngestStatus()}
+              >
+                <Icon name="refresh" size={18} />
+                {ingestStatusLoading ? t("common.loading") : t("admin.refreshCounts")}
+              </button>
+            </div>
+            {ingestStatusLoading && !ingestStatus ? (
+              <p className="admin-empty">{t("admin.loadingCounts")}</p>
+            ) : ingestStatus ? (
+              <div data-testid="ingest-status" className="admin-scroll">
+                Pending: {ingestStatus.pending}, Approved: {ingestStatus.approved}, Rejected:{" "}
+                {ingestStatus.rejected}, Total: {ingestStatus.total} - high:{" "}
+                {ingestStatus.by_confidence.high}, medium: {ingestStatus.by_confidence.medium}, low:{" "}
+                {ingestStatus.by_confidence.low}
+                {ingestStatus.last_run
+                  ? ` - last run ${ingestStatus.last_run.mode} inserted ${ingestStatus.last_run.inserted} at ${ingestStatus.last_run.at}`
+                  : " - no runs yet"}
+              </div>
+            ) : (
+              <div data-testid="ingest-status" className="admin-scroll">
+                {t("admin.noCounts")}
+              </div>
+            )}
+            <div className="admin-form">
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.limit")}</span>
+                <input
+                  className="input"
+                  data-testid="ingest-limit"
+                  value={ingestLimit}
+                  onChange={(e) => setIngestLimit(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="20"
+                />
+              </label>
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.source")}</span>
+                <input
+                  className="input"
+                  data-testid="ingest-source"
+                  value={ingestSource}
+                  onChange={(e) => setIngestSource(e.target.value)}
+                  placeholder="all"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--secondary admin-form__action"
+                data-testid="ingest-dry-run"
+                data-testid-ingest-preview="ingest-preview"
+                disabled={ingestRunning}
+                onClick={() => void handleIngestDryRun()}
+              >
+                <Icon name="play" size={18} />
+                {ingestRunning ? t("admin.running") : t("admin.dryRun")}
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary admin-form__action"
+                data-testid="ingest-apply"
+                data-testid-ingest-run="ingest-run"
+                disabled={ingestRunning}
+                onClick={() => void handleIngestApply()}
+              >
+                <Icon name="check" size={18} />
+                {ingestRunning ? t("admin.running") : t("admin.apply")}
+              </button>
+            </div>
+            {ingestResult && (
+              <div data-testid="ingest-result" className="admin-scroll">
+                Mode: {ingestResult.mode}, kept: {ingestResult.stats.kept} (raw{" "}
+                {ingestResult.stats.raw}, filtered {ingestResult.stats.filtered}, deduped{" "}
+                {ingestResult.stats.deduped}), inserted: {ingestResult.inserted}, high:{" "}
+                {ingestResult.confidence.high}, medium: {ingestResult.confidence.medium}, low:{" "}
+                {ingestResult.confidence.low}
+              </div>
+            )}
+            {ingestSuccess && (
+              <div
+                className="admin-note admin-note--success"
+                data-testid="ingest-success"
+                role="status"
+              >
+                {ingestSuccess}
+              </div>
+            )}
+            {ingestError && (
+              <div
+                className="admin-note admin-note--error"
+                data-testid="ingest-error"
+                data-testid-admin-ingest-error="admin-ingest-error"
+                role="alert"
+              >
+                {ingestError}
+              </div>
+            )}
+          </section>
+
+          <section
+            className="admin-card admin-card--wide"
+            data-testid="category-section"
+            data-testid-category="category-section"
+            data-testid-admin-category="admin-category-section"
+            data-testid-config="config-section"
+            data-testid-category-config="category-config-section"
+          >
+            <div className="admin-card__head">
+              <span className="admin-card__icon">
+                <Icon name="gear" size={20} />
+              </span>
+              <h2 className="admin-card__title">{t("admin.categoryTitle")}</h2>
+            </div>
+            <p className="admin-card__hint">{t("admin.categoryDesc")}</p>
+            <div className="admin-form">
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.categorySlug")}</span>
+                <input
+                  className="input"
+                  data-testid="category-slug"
+                  data-testid-category-slug="category-slug"
+                  value={catSlug}
+                  onChange={(e) => setCatSlug(e.target.value)}
+                  placeholder="pramen"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--secondary admin-form__action"
+                data-testid="category-load"
+                disabled={catLoading}
+                onClick={() => void loadCategory()}
+              >
+                <Icon name="search" size={18} />
+                {catLoading ? t("common.loading") : t("admin.loadConfig")}
+              </button>
+            </div>
+            {category && (
+              <div
+                data-testid="category-current"
+                data-testid-category-current="category-current"
+                className="admin-current"
+              >
+                {t("admin.current", {
+                  value: `${category.slug} - default_radius_m ${String((category.config as Record<string, unknown>)?.["default_radius_m"] ?? "")}, max_accuracy_m ${String((category.config as Record<string, unknown>)?.["max_accuracy_m"] ?? "")}`,
+                })}
+              </div>
+            )}
+            {category && (
+              <pre data-testid="category-config" className="admin-code">
+                {JSON.stringify(category.config)}
+              </pre>
+            )}
+            <div className="admin-form">
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.defaultRadius")}</span>
+                <input
+                  className="input"
+                  data-testid="category-radius"
+                  data-testid-category-radius="category-radius"
+                  data-testid-default-radius="category-default-radius"
+                  data-testid-category-default-radius="category-default-radius"
+                  value={catRadius}
+                  onChange={(e) => setCatRadius(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="30"
+                />
+              </label>
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.maxAccuracy")}</span>
+                <input
+                  className="input"
+                  data-testid="category-accuracy"
+                  data-testid-category-accuracy="category-accuracy"
+                  data-testid-max-accuracy="category-max-accuracy"
+                  data-testid-category-max-accuracy="category-max-accuracy"
+                  value={catAccuracy}
+                  onChange={(e) => setCatAccuracy(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="50"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--primary admin-form__action"
+                data-testid="category-save"
+                data-testid-category-save="category-save"
+                data-testid-category-submit="category-submit"
+                data-testid-category-patch="category-patch"
+                disabled={catSaving}
+                onClick={() => void handleCategorySave()}
+              >
+                <Icon name="save" size={18} />
+                {catSaving ? t("admin.saving") : t("admin.saveConfig")}
+              </button>
+            </div>
+            {catResult && (
+              <div
+                data-testid="category-result"
+                data-testid-category-result="category-result"
+                data-testid-config-result="config-result"
+                className="admin-scroll"
+              >
+                Result: {catResult.slug} - {JSON.stringify(catResult.config)}
+              </div>
+            )}
+            {catSuccess && (
+              <div
+                className="admin-note admin-note--success"
+                data-testid="category-success"
+                data-testid-category-success="category-success"
+                data-testid-config-success="config-success"
+                role="status"
+              >
+                {catSuccess}
+              </div>
+            )}
+            {catError && (
+              <div
+                className="admin-note admin-note--error"
+                data-testid="category-error"
+                data-testid-category-error="category-error"
+                data-testid-config-error="config-error"
+                data-testid-admin-category-error="admin-category-error"
+                role="alert"
+              >
+                {catError}
+              </div>
+            )}
+          </section>
         </div>
-        {movePoi && (
-          <div data-testid="move-current" style={{ marginTop: 8 }}>
-            {t("admin.current", {
-              value: `${movePoi.geometry.coordinates[1]}, ${movePoi.geometry.coordinates[0]} - ${movePoi.properties.name} (id ${movePoi.properties.id})`,
-            })}
-          </div>
-        )}
-        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          <label>
-            {t("admin.newLat")}{" "}
-            <input
-              data-testid="move-lat"
-              value={moveLat}
-              onChange={(e) => setMoveLat(e.target.value)}
-              inputMode="decimal"
-              placeholder="50.11"
-            />
-          </label>
-          <label>
-            {t("admin.newLon")}{" "}
-            <input
-              data-testid="move-lon"
-              value={moveLon}
-              onChange={(e) => setMoveLon(e.target.value)}
-              inputMode="decimal"
-              placeholder="14.61"
-            />
-          </label>
-          <button
-            type="button"
-            data-testid="move-submit"
-            disabled={moveSaving}
-            onClick={() => void handleMove()}
-          >
-            {moveSaving ? t("admin.moving") : t("admin.movePinBtn")}
-          </button>
-        </div>
-        {moveSuccess && (
-          <div data-testid="move-success" role="status" style={{ color: "green", marginTop: 8 }}>
-            {moveSuccess}
-          </div>
-        )}
-        {moveError && (
-          <div
-            data-testid="move-error"
-            data-testid-admin-move-error="admin-move-error"
-            role="alert"
-            style={{ color: "red", marginTop: 8 }}
-          >
-            {moveError}
-          </div>
-        )}
-      </section>
-      <section
-        data-testid="status-section"
-        data-testid-poi-status="poi-status-section"
-        data-testid-admin-status="admin-status-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
-      >
-        <h2>{t("admin.hideRestore")}</h2>
-        <p>{t("admin.hideDesc")}</p>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <label>
-            {t("admin.poiId")}{" "}
-            <input
-              data-testid="status-poi-id"
-              value={statusPoiId}
-              onChange={(e) => setStatusPoiId(e.target.value)}
-              inputMode="numeric"
-            />
-          </label>
-          <button
-            type="button"
-            data-testid="status-load"
-            disabled={statusLoading}
-            onClick={() => void loadStatusPoi()}
-          >
-            {statusLoading ? t("common.loading") : t("admin.loadPoi")}
-          </button>
-        </div>
-        {statusPoi && (
-          <div data-testid="status-current" style={{ marginTop: 8 }}>
-            {t("admin.current", {
-              value: `${statusPoi.properties.status} - ${statusPoi.properties.name} (id ${statusPoi.properties.id})`,
-            })}
-          </div>
-        )}
-        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            data-testid="status-hide"
-            disabled={statusSaving}
-            onClick={() => void handleStatusChange("hidden")}
-          >
-            {statusSaving ? t("admin.saving") : t("admin.hide")}
-          </button>
-          <button
-            type="button"
-            data-testid="status-restore"
-            disabled={statusSaving}
-            onClick={() => void handleStatusChange("published")}
-          >
-            {statusSaving ? t("admin.saving") : t("admin.restore")}
-          </button>
-        </div>
-        {statusSuccess && (
-          <div data-testid="status-success" role="status" style={{ color: "green", marginTop: 8 }}>
-            {statusSuccess}
-          </div>
-        )}
-        {statusError && (
-          <div
-            data-testid="status-error"
-            data-testid-admin-status-error="admin-status-error"
-            role="alert"
-            style={{ color: "red", marginTop: 8 }}
-          >
-            {statusError}
-          </div>
-        )}
-      </section>
-      <section
-        data-testid="ingest-section"
-        data-testid-admin-ingest="admin-ingest-section"
-        data-testid-ingest="ingest-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
-      >
-        <h2>{t("admin.ingestTitle")}</h2>
-        <p>{t("admin.ingestDesc")}</p>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            data-testid="ingest-status-refresh"
-            disabled={ingestStatusLoading}
-            onClick={() => void loadIngestStatus()}
-          >
-            {ingestStatusLoading ? t("common.loading") : t("admin.refreshCounts")}
-          </button>
-        </div>
-        {ingestStatusLoading && !ingestStatus ? (
-          <div>{t("admin.loadingCounts")}</div>
-        ) : ingestStatus ? (
-          <div data-testid="ingest-status" style={{ marginTop: 8 }}>
-            Pending: {ingestStatus.pending}, Approved: {ingestStatus.approved}, Rejected:{" "}
-            {ingestStatus.rejected}, Total: {ingestStatus.total} - high:{" "}
-            {ingestStatus.by_confidence.high}, medium: {ingestStatus.by_confidence.medium}, low:{" "}
-            {ingestStatus.by_confidence.low}
-            {ingestStatus.last_run
-              ? ` - last run ${ingestStatus.last_run.mode} inserted ${ingestStatus.last_run.inserted} at ${ingestStatus.last_run.at}`
-              : " - no runs yet"}
-          </div>
-        ) : (
-          <div data-testid="ingest-status" style={{ marginTop: 8 }}>
-            {t("admin.noCounts")}
-          </div>
-        )}
-        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          <label>
-            {t("admin.limit")}{" "}
-            <input
-              data-testid="ingest-limit"
-              value={ingestLimit}
-              onChange={(e) => setIngestLimit(e.target.value)}
-              inputMode="numeric"
-              placeholder="20"
-            />
-          </label>
-          <label>
-            {t("admin.source")}{" "}
-            <input
-              data-testid="ingest-source"
-              value={ingestSource}
-              onChange={(e) => setIngestSource(e.target.value)}
-              placeholder="all"
-            />
-          </label>
-          <button
-            type="button"
-            data-testid="ingest-dry-run"
-            data-testid-ingest-preview="ingest-preview"
-            disabled={ingestRunning}
-            onClick={() => void handleIngestDryRun()}
-          >
-            {ingestRunning ? t("admin.running") : t("admin.dryRun")}
-          </button>
-          <button
-            type="button"
-            data-testid="ingest-apply"
-            data-testid-ingest-run="ingest-run"
-            disabled={ingestRunning}
-            onClick={() => void handleIngestApply()}
-          >
-            {ingestRunning ? t("admin.running") : t("admin.apply")}
-          </button>
-        </div>
-        {ingestResult && (
-          <div data-testid="ingest-result" style={{ marginTop: 8 }}>
-            Mode: {ingestResult.mode}, kept: {ingestResult.stats.kept} (raw{" "}
-            {ingestResult.stats.raw}, filtered {ingestResult.stats.filtered}, deduped{" "}
-            {ingestResult.stats.deduped}), inserted: {ingestResult.inserted}, high:{" "}
-            {ingestResult.confidence.high}, medium: {ingestResult.confidence.medium}, low:{" "}
-            {ingestResult.confidence.low}
-          </div>
-        )}
-        {ingestSuccess && (
-          <div data-testid="ingest-success" role="status" style={{ color: "green", marginTop: 8 }}>
-            {ingestSuccess}
-          </div>
-        )}
-        {ingestError && (
-          <div
-            data-testid="ingest-error"
-            data-testid-admin-ingest-error="admin-ingest-error"
-            role="alert"
-            style={{ color: "red", marginTop: 8 }}
-          >
-            {ingestError}
-          </div>
-        )}
-      </section>
-      <section
-        data-testid="category-section"
-        data-testid-category="category-section"
-        data-testid-admin-category="admin-category-section"
-        data-testid-config="config-section"
-        data-testid-category-config="category-config-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
-      >
-        <h2>{t("admin.categoryTitle")}</h2>
-        <p>{t("admin.categoryDesc")}</p>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <label>
-            {t("admin.categorySlug")}{" "}
-            <input
-              data-testid="category-slug"
-              data-testid-category-slug="category-slug"
-              value={catSlug}
-              onChange={(e) => setCatSlug(e.target.value)}
-              placeholder="pramen"
-            />
-          </label>
-          <button
-            type="button"
-            data-testid="category-load"
-            disabled={catLoading}
-            onClick={() => void loadCategory()}
-          >
-            {catLoading ? t("common.loading") : t("admin.loadConfig")}
-          </button>
-        </div>
-        {category && (
-          <div
-            data-testid="category-current"
-            data-testid-category-current="category-current"
-            style={{ marginTop: 8 }}
-          >
-            {t("admin.current", {
-              value: `${category.slug} - default_radius_m ${String((category.config as Record<string, unknown>)?.["default_radius_m"] ?? "")}, max_accuracy_m ${String((category.config as Record<string, unknown>)?.["max_accuracy_m"] ?? "")}`,
-            })}
-          </div>
-        )}
-        {category && (
-          <div data-testid="category-config" style={{ marginTop: 8 }}>
-            {JSON.stringify(category.config)}
-          </div>
-        )}
-        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          <label>
-            {t("admin.defaultRadius")}{" "}
-            <input
-              data-testid="category-radius"
-              data-testid-category-radius="category-radius"
-              data-testid-default-radius="category-default-radius"
-              data-testid-category-default-radius="category-default-radius"
-              value={catRadius}
-              onChange={(e) => setCatRadius(e.target.value)}
-              inputMode="numeric"
-              placeholder="30"
-            />
-          </label>
-          <label>
-            {t("admin.maxAccuracy")}{" "}
-            <input
-              data-testid="category-accuracy"
-              data-testid-category-accuracy="category-accuracy"
-              data-testid-max-accuracy="category-max-accuracy"
-              data-testid-category-max-accuracy="category-max-accuracy"
-              value={catAccuracy}
-              onChange={(e) => setCatAccuracy(e.target.value)}
-              inputMode="numeric"
-              placeholder="50"
-            />
-          </label>
-          <button
-            type="button"
-            data-testid="category-save"
-            data-testid-category-save="category-save"
-            data-testid-category-submit="category-submit"
-            data-testid-category-patch="category-patch"
-            disabled={catSaving}
-            onClick={() => void handleCategorySave()}
-          >
-            {catSaving ? t("admin.saving") : t("admin.saveConfig")}
-          </button>
-        </div>
-        {catResult && (
-          <div
-            data-testid="category-result"
-            data-testid-category-result="category-result"
-            data-testid-config-result="config-result"
-            style={{ marginTop: 8 }}
-          >
-            Result: {catResult.slug} - {JSON.stringify(catResult.config)}
-          </div>
-        )}
-        {catSuccess && (
-          <div
-            data-testid="category-success"
-            data-testid-category-success="category-success"
-            data-testid-config-success="config-success"
-            role="status"
-            style={{ color: "green", marginTop: 8 }}
-          >
-            {catSuccess}
-          </div>
-        )}
-        {catError && (
-          <div
-            data-testid="category-error"
-            data-testid-category-error="category-error"
-            data-testid-config-error="config-error"
-            data-testid-admin-category-error="admin-category-error"
-            role="alert"
-            style={{ color: "red", marginTop: 8 }}
-          >
-            {catError}
-          </div>
-        )}
-      </section>
+      </main>
     </div>
   );
 }
