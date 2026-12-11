@@ -121,8 +121,7 @@ async def test_rate_limit_idempotency_before_rate_limit(client: AsyncClient, db_
     assert r1.status_code == 200, r1.text
     first_id = r1.json()["id"]
 
-    # Same user+poi retry with fresh uuid must stay idempotent 200, not 429.
-    payload["client_uuid"] = str(uuid.uuid4())
+    # Same client_uuid replay with rate limit exceeded must stay idempotent 200.
     with patch(
         "app.modules.visits.router._check_rate_limit",
         new=AsyncMock(return_value=(True, 60)),

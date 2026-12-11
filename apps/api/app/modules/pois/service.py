@@ -6,6 +6,11 @@ from geoalchemy2.shape import to_shape
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.gamification.scoring import (
+    DEFAULT_BASE_POINTS,
+    config_int,
+    first_visit_value,
+)
 from app.modules.pois.models import Category, Poi
 
 
@@ -19,6 +24,11 @@ async def list_categories(session: AsyncSession) -> list[Category]:
 
 async def get_category_by_slug(session: AsyncSession, slug: str) -> Category | None:
     result = await session.execute(select(Category).where(Category.slug == slug))
+    return result.scalar_one_or_none()
+
+
+async def get_category_by_id(session: AsyncSession, category_id: int) -> Category | None:
+    result = await session.execute(select(Category).where(Category.id == category_id))
     return result.scalar_one_or_none()
 
 
@@ -70,12 +80,24 @@ def bbox_wkt(min_lon: float, min_lat: float, max_lon: float, max_lat: float) -> 
 # ---------------------------------------------------------------------------
 # POI helpers - GeoJSON conversion
 # ---------------------------------------------------------------------------
+def _category_base_points(category: Category) -> int:
+    return config_int(category.config, "base_points", DEFAULT_BASE_POINTS)
+
+
+def poi_points_value(poi: Poi, category: Category | None) -> int | None:
+    """Public first-visit value for a POI, or None when its category is unknown."""
+    if category is None:
+        return None
+    return first_visit_value(_category_base_points(category), poi.metadata_)
+
+
 def _poi_to_feature(  # noqa: E501
     poi: Poi,
     category_slug: str,
     lon: float | None = None,
     lat: float | None = None,
     distance_m: float | None = None,
+    base_points: int | None = None,
 ) -> dict[str, Any]:
     """Convert Poi ORM to GeoJSON Feature. Extract lon/lat via to_shape if not provided."""
     if lon is None or lat is None:
@@ -96,6 +118,8 @@ def _poi_to_feature(  # noqa: E501
         "metadata": poi.metadata_,
         "accuracy_m": poi.accuracy_m,
     }
+    if base_points is not None:
+        props["points_value"] = first_visit_value(base_points, poi.metadata_)
     if distance_m is not None:
         props["distance_m"] = distance_m
     return {
@@ -131,13 +155,14 @@ async def list_pois(
 
     # Category filter by slug - resolve to id
     category_id: int | None = None
-    category_slug_by_id: dict[int, str] = {}
+    categories_by_id: dict[int, Category] = {}
     if category_slug:
         cat = await get_category_by_slug(session, category_slug)
         if cat is None:
             # unknown category -> empty result (no POIs match)
             return [], 0
         category_id = cat.id
+        categories_by_id[cat.id] = cat
         filters.append(Poi.category_id == category_id)
 
     # Search ILIKE on name / alt_names (§13.3 server caps search to trigram or ILIKE)
@@ -165,18 +190,9 @@ async def list_pois(
         # ST_Intersects(geom, ST_GeogFromText(:wkt))
         filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))
 
-    # We need category_slug for each POI for properties - join or lookup map
-    # Build category map for all needed
+    # We need category slug and base points for each POI for properties
     if category_id is None:
-        cats = await list_categories(session)
-        category_slug_by_id = {c.id: c.slug for c in cats}
-    else:
-        # we already fetched the one cat if filter set
-        # still need map for that single id
-        result = await session.execute(select(Category).where(Category.id == category_id))
-        c = result.scalar_one_or_none()
-        if c:
-            category_slug_by_id[c.id] = c.slug
+        categories_by_id = {c.id: c for c in await list_categories(session)}
 
     # Total count - same filters, without limit/offset
     count_stmt = select(func.count()).select_from(Poi).where(  # noqa: E501
@@ -192,10 +208,16 @@ async def list_pois(
 
     features = []
     for poi in pois:
-        slug = category_slug_by_id.get(poi.category_id, category_slug or "")
+        category = categories_by_id.get(poi.category_id)
+        slug = category.slug if category is not None else (category_slug or "")
+        base_points = _category_base_points(category) if category is not None else None
         # Extract lon/lat
         shape = to_shape(poi.geom)
-        features.append(_poi_to_feature(poi, slug, lon=shape.x, lat=shape.y))
+        features.append(
+            _poi_to_feature(
+                poi, slug, lon=shape.x, lat=shape.y, base_points=base_points
+            )
+        )
 
     return features, total
 
@@ -266,8 +288,7 @@ async def list_pois_near(
     filters.append(func.ST_DWithin(Poi.geom, point_geog, radius_m))
 
     # Category map
-    cats = await list_categories(session)
-    category_slug_by_id = {c.id: c.slug for c in cats}
+    categories_by_id = {c.id: c for c in await list_categories(session)}
 
     # Total
     count_stmt = select(func.count()).select_from(Poi).where(and_(*filters))
@@ -289,7 +310,9 @@ async def list_pois_near(
 
     features: list[dict[str, Any]] = []
     for poi, dist in rows:
-        slug = category_slug_by_id.get(poi.category_id, "")
+        category = categories_by_id.get(poi.category_id)
+        slug = category.slug if category is not None else ""
+        base_points = _category_base_points(category) if category is not None else None
         shape = to_shape(poi.geom)
         features.append(
             _poi_to_feature(
@@ -298,6 +321,7 @@ async def list_pois_near(
                 lon=shape.x,
                 lat=shape.y,
                 distance_m=float(dist) if dist is not None else None,
+                base_points=base_points,
             )
         )
 

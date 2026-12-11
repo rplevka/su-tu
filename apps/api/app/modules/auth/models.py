@@ -40,11 +40,6 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )
-    avatar_data: Mapped[bytes | None] = mapped_column(sa.LargeBinary, nullable=True)
-    avatar_mime: Mapped[str | None] = mapped_column(Text, nullable=True)
-    avatar_updated_at: Mapped[datetime | None] = mapped_column(
-        sa.DateTime(timezone=True), nullable=True
-    )
 
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.pois.models import Category, Poi
@@ -52,10 +52,11 @@ async def get_user_stats(session: AsyncSession, user_id: int) -> dict[str, Any]:
     # Count visits where poi is published? For completion we only count published visits.
     # Use join to ensure poi status = published
     v_stmt = (
-        select(Poi.category_id, func.count().label("cnt"))
+        select(Poi.category_id, func.count(distinct(Visit.poi_id)).label("cnt"))
         .select_from(Visit)
         .join(Poi, Visit.poi_id == Poi.id)
         .where(Visit.user_id == user_id)
+        .where(Visit.deleted_at.is_(None))
         .where(Poi.status == "published")
         .group_by(Poi.category_id)
     )

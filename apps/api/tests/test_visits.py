@@ -228,9 +228,9 @@ async def test_visit_stale_fix_future(client: AsyncClient, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Idempotent retry - same (user_id, poi_id) returns 200 was_already_collected true
+# Cooldown plus client_uuid idempotency - §13.1, §13.2
 # ---------------------------------------------------------------------------
-async def test_visit_idempotent_same_poi(client: AsyncClient, db_session):
+async def test_visit_same_poi_cooldown_and_uuid_idempotent(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
     headers = {"Authorization": f"Bearer {access}"}
     ids = await _get_poi_ids(client, db_session)
@@ -247,27 +247,30 @@ async def test_visit_idempotent_same_poi(client: AsyncClient, db_session):
     assert r1.status_code == 200, r1.text
     j1 = r1.json()
     assert j1["was_already_collected"] is False
-    # second with different uuid but same poi -> idempotent
-    payload["client_uuid"] = str(uuid.uuid4())
-    r2 = await client.post("/api/v1/visits", json=payload, headers=headers)
-    assert r2.status_code == 200, r2.text
-    j2 = r2.json()
-    assert j2["was_already_collected"] is True
-    assert j2["id"] == j1["id"]
-    assert j2["poi_id"] == soutok_id
-    # third with far location but same poi should still be idempotent (not TOO_FAR)
+    assert j1["visit_rank"] is not None
+    assert j1["visit_rank"] >= 1
+    assert j1["points_awarded"] > 0
+    # second with a different uuid but the same poi is a revisit inside cooldown
+    payload_new_uuid = dict(payload)
+    payload_new_uuid["client_uuid"] = str(uuid.uuid4())
+    r2 = await client.post("/api/v1/visits", json=payload_new_uuid, headers=headers)
+    assert r2.status_code == 409, r2.text
+    assert r2.json()["code"] == "REVISIT_COOLDOWN"
+    assert "next_revisit_at" in r2.json()
+    # replay with the original uuid stays idempotent even with a far location
     payload_far = {
         "poi_id": soutok_id,
         "lat": 51.0,
         "lon": 14.0,
         "accuracy": 5,
         "timestamp": _now_iso(),
-        "client_uuid": str(uuid.uuid4()),
+        "client_uuid": payload["client_uuid"],
     }
     r3 = await client.post("/api/v1/visits", json=payload_far, headers=headers)
     assert r3.status_code == 200, r3.text
     assert r3.json()["was_already_collected"] is True
     assert r3.json()["id"] == j1["id"]
+    assert r3.json()["points_awarded"] == j1["points_awarded"]
 
 
 # ---------------------------------------------------------------------------
@@ -431,7 +434,7 @@ async def test_keep_categories(client):
 # DELETE /visits/{id} - undo own visit within 24h §13.1
 # Local fixtures only, no external calls.
 # ---------------------------------------------------------------------------
-async def test_visit_delete_own_recent_success_removes_row(client: AsyncClient, db_session):
+async def test_visit_delete_own_recent_success_soft_deletes_row(client: AsyncClient, db_session):
     access, _ = await _register_and_login(client)
     headers = {"Authorization": f"Bearer {access}"}
     ids = await _get_poi_ids(client, db_session)
@@ -451,14 +454,15 @@ async def test_visit_delete_own_recent_success_removes_row(client: AsyncClient, 
     r = await client.delete(f"/api/v1/visits/{visit_id}", headers=headers)
     assert r.status_code == 200, r.text
     j = r.json()
-    # returns the deleted id (both keys for compat)
+    # returns the same visit shape
     assert j.get("id") == visit_id
 
-    # row removed from local DB
+    # row is kept and soft-deleted, never hard deleted
     result = await db_session.execute(
-        text("SELECT count(*) FROM visits WHERE id=:i"), {"i": visit_id}
+        text("SELECT deleted_at FROM visits WHERE id=:i"), {"i": visit_id}
     )
-    assert result.scalar() == 0
+    deleted_at = result.scalar()
+    assert deleted_at is not None
 
     # history no longer contains the visit
     r = await client.get("/api/v1/visits/me", headers=headers)
@@ -552,8 +556,8 @@ async def test_visit_delete_expired_returns_expired(client: AsyncClient, db_sess
     assert r.status_code == 410, r.text
     assert r.json()["code"] == "EXPIRED"
 
-    # expired delete must not remove the row
+    # expired delete must not soft-delete the row
     result = await db_session.execute(
-        text("SELECT count(*) FROM visits WHERE id=:i"), {"i": visit_id}
+        text("SELECT deleted_at FROM visits WHERE id=:i"), {"i": visit_id}
     )
-    assert result.scalar() == 1
+    assert result.scalar() is None

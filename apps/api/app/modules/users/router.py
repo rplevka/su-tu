@@ -1,21 +1,16 @@
 """Users router - GET/PATCH /me + stats/export/delete (§13.1, §4, §12)."""
 
-import base64
-import binascii
-from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.core.errors import problem_response
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import RefreshToken, User
 from app.modules.users.schemas import (
-    AvatarUploadRequest,
     ByCategoryStat,
     MeStatsResponse,
     PatchMeRequest,
@@ -55,7 +50,9 @@ async def export_me(
 ) -> JSONResponse:
     # GDPR export per §13.1 - user + visits
     result = await session.execute(
-        select(Visit).where(Visit.user_id == current_user.id).order_by(Visit.visited_at)
+        select(Visit)
+        .where(Visit.user_id == current_user.id, Visit.deleted_at.is_(None))
+        .order_by(Visit.visited_at)
     )
     visits = list(result.scalars().all())
     visits_payload = [
@@ -119,68 +116,3 @@ async def patch_me(
     await session.commit()
     await session.refresh(current_user)
     return current_user
-
-
-MAX_AVATAR_BYTES = 512 * 1024
-
-
-@router.put("/me/avatar")
-async def put_avatar(
-    payload: AvatarUploadRequest,
-    current_user: User = Depends(get_current_user),  # noqa: B008
-    session: AsyncSession = Depends(get_session),  # noqa: B008
-) -> Any:
-    try:
-        data = base64.b64decode(payload.image_base64, validate=True)
-    except (binascii.Error, ValueError):
-        return problem_response(
-            422, "Validation Error", "Avatar is not valid base64", "INVALID_AVATAR"
-        )
-    if len(data) < 32:
-        return problem_response(422, "Validation Error", "Avatar is too small", "INVALID_AVATAR")
-    if len(data) > MAX_AVATAR_BYTES:
-        return problem_response(
-            413,
-            "Payload Too Large",
-            "Avatar exceeds 512 KB",
-            "AVATAR_TOO_LARGE",
-        )
-    current_user.avatar_data = data
-    current_user.avatar_mime = payload.mime
-    current_user.avatar_updated_at = datetime.now(UTC)
-    await session.commit()
-    await session.refresh(current_user)
-    return {
-        "avatar_updated_at": (
-            current_user.avatar_updated_at.isoformat()
-            if current_user.avatar_updated_at
-            else None
-        )
-    }
-
-
-@router.delete("/me/avatar")
-async def delete_avatar(
-    current_user: User = Depends(get_current_user),  # noqa: B008
-    session: AsyncSession = Depends(get_session),  # noqa: B008
-) -> Any:
-    current_user.avatar_data = None
-    current_user.avatar_mime = None
-    current_user.avatar_updated_at = None
-    await session.commit()
-    return JSONResponse(content={"detail": "Avatar deleted"})
-
-
-@router.get("/users/{user_id}/avatar")
-async def get_avatar(
-    user_id: int,
-    session: AsyncSession = Depends(get_session),  # noqa: B008
-) -> Any:
-    user = await session.get(User, user_id)
-    if user is None or not user.avatar_data:
-        return problem_response(404, "Not Found", "Avatar not found", "NOT_FOUND")
-    return Response(
-        content=user.avatar_data,
-        media_type=user.avatar_mime or "image/jpeg",
-        headers={"Cache-Control": "public, max-age=300"},
-    )
