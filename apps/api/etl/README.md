@@ -283,11 +283,22 @@ Rules:
 - 100 m dedup against existing published prameny and 1 km seed protection.
 - Every row uses `source_id=osm:relation:<id>`.
 
-Rollback:
+Snapshot 2026-12-11: 6,417 named river/stream relations, 6,139 source
+candidates inside the Czech boundary polygon, 5,996 published after 100 m
+dedup against existing prameny, 138 skipped nearby, 5 skipped by the seed
+guard.
+
+Rollback removes dependent visits first, then the stream source POIs:
 
 ```sql
-DELETE FROM pois
-WHERE source='osm' AND source_id LIKE 'osm:relation:%';
+CREATE TEMP TABLE stream_pois AS
+SELECT id FROM pois
+WHERE category_id = (SELECT id FROM categories WHERE slug='pramen')
+  AND source='osm' AND source_id LIKE 'osm:relation:%';
+
+DELETE FROM visits WHERE poi_id IN (SELECT id FROM stream_pois);
+DELETE FROM pois WHERE id IN (SELECT id FROM stream_pois);
+DROP TABLE stream_pois;
 ```
 
 ODbL attribution: stream sources are derived from OpenStreetMap contributors.

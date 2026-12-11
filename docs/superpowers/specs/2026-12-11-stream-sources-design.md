@@ -77,8 +77,8 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
   Skip the relation when no such member exists.
 - Require the chosen way member to exist in the PBF.
 - The source is the first node of that member way.
-- Skip if that node has no coordinate or falls outside the Czechia bbox
-  `12.0..19.0, 48.5..51.2`.
+- Skip if that node has no coordinate or falls outside the committed Czech
+  boundary polygon.
 - Store relation id, source node id, way id, member role, and source method
   in metadata.
 
@@ -138,9 +138,10 @@ Run without `--dry-run` to publish.
 This adds about 6,300 prameny, taking prameny from 2,463 to about 8,700 and
 all POIs from 10,122 to about 16,400.
 
-Back up prameny before load. Rollback deletes only rows with
-`source='osm'` and `source_id LIKE 'osm:relation:%'`. No existing seed,
-spring, or confluence row is touched.
+Back up prameny before load. Rollback removes dependent visits first, then
+rows with `source='osm'`, `category=pramen`, and
+`source_id LIKE 'osm:relation:%'`. No existing seed, spring, or confluence
+row is touched.
 
 ## Execution
 
@@ -159,7 +160,7 @@ spring, or confluence row is touched.
 ## Testing
 
 - Relation parser: named river and stream, `name:cs` preference, way member
-  order, missing first member skip, CZ bbox skip.
+  order, missing first member skip, Czech boundary skip.
 - Source selection: Nížkovický potok resolves to
   `16.9086683,49.1006935`, not a mid-stream way endpoint.
 - Mapping: slug, source id, metadata, low confidence, requires review.
