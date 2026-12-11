@@ -70,4 +70,8 @@ class Invitation(Base):
 
     @validates("email")
     def _normalize_email(self, _key: str, value: str | None) -> str | None:
-        return value.lower() if value else value
+        """Strip then lowercase; blank or whitespace-only becomes None."""
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        return normalized or None
