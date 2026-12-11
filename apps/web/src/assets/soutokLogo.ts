@@ -1,5 +1,5 @@
 /** Brand asset: brand/soutok-logo.svg. Circular confluence badge. */
-export const SOUTOK_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 1024 1024">
+export const SOUTOK_LOGO_SVG = `<svg width="512" height="512" viewBox="0 0 1024 1024">
 <defs><clipPath id="c"><circle cx="512" cy="512" r="512"/></clipPath></defs>
   <g clip-path="url(#c)">
     <rect width="1024" height="1024" fill="#bfe3f2"/>
