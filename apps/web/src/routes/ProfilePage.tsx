@@ -16,6 +16,7 @@ import {
   isAuthenticated,
 } from "../lib/api";
 import { useStats } from "../hooks/useStats";
+import { useAuthConfig } from "../hooks/useAuthConfig";
 import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
@@ -162,6 +163,10 @@ export function ProfilePage() {
   // and shows a login hint instead of an empty list.
   const visitsUnauthorized = !authed;
   const qc = useQueryClient();
+  const authConfigQ = useAuthConfig();
+  // Invite-only mode replaces the inline register form with a link to the
+  // /register page, which needs the token from the invitation email.
+  const inviteMode = authConfigQ.data?.registration_mode === "invite";
   const [editName, setEditName] = useState("");
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
@@ -315,7 +320,17 @@ export function ProfilePage() {
           <div className="profile-card">
             <p>{t("auth.notLoggedIn")}</p>
             <LoginForm onSuccess={() => qc.invalidateQueries()} />
-            <RegisterForm onSuccess={() => qc.invalidateQueries()} />
+            {inviteMode ? (
+              <div data-testid="invite-register-link">
+                <h3>{t("auth.registerTitle")}</h3>
+                <p>{t("auth.inviteOnly")}</p>
+                <Link to="/register" className="btn btn--secondary" data-testid="invite-register-btn">
+                  {t("auth.inviteRegisterLink")}
+                </Link>
+              </div>
+            ) : (
+              <RegisterForm onSuccess={() => qc.invalidateQueries()} />
+            )}
           </div>
           <div className="profile-card" data-testid="history-card">
             <div data-testid="history-section">
