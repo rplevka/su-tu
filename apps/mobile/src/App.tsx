@@ -44,6 +44,7 @@ import {
   deleteMe,
   deleteVisit,
   fetchAllPois,
+  fetchAuthConfig,
   fetchCategories,
   fetchExport,
   fetchLeaderboard,
@@ -61,6 +62,7 @@ import {
   type MeResponse,
   type MyVisit,
   type PoiFeature,
+  type RegistrationMode,
   type StatsResponse,
   type VisitSuccess,
 } from "./lib/api";
@@ -118,6 +120,11 @@ export default function App() {
   const [registerEmail, setRegisterEmail] = useState("");
   const [registerPassword, setRegisterPassword] = useState("");
   const [registerDisplayName, setRegisterDisplayName] = useState("");
+  const [registerInviteCode, setRegisterInviteCode] = useState("");
+  const [registrationMode, setRegistrationMode] = useState<RegistrationMode | null>(null);
+  const [registrationModeError, setRegistrationModeError] = useState<string | null>(null);
+  const [registrationModeLoading, setRegistrationModeLoading] = useState(false);
+  const [configRefresh, setConfigRefresh] = useState(0);
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [registerBusy, setRegisterBusy] = useState(false);
   const [profile, setProfile] = useState<MeResponse | null>(null);
@@ -212,6 +219,35 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    // Registration mode comes from GET /auth/config when the profile tab
+    // opens, and again when the config retry control bumps configRefresh.
+    // Unknown or failed mode never guesses "open": that would render a form
+    // that only fails at POST when the API is invite-only. Leaving invite mode
+    // drops any pasted code so a hidden value can never travel as invite_token.
+    if (activeTab !== "profile") return;
+    let cancelled = false;
+    setRegistrationModeLoading(true);
+    fetchAuthConfig()
+      .then((cfg) => {
+        if (cancelled) return;
+        setRegistrationMode(cfg.registration_mode);
+        if (cfg.registration_mode !== "invite") setRegisterInviteCode("");
+        setRegistrationModeError(null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setRegistrationMode(null);
+        setRegistrationModeError(e instanceof Error ? e.message : "Failed to load config");
+      })
+      .finally(() => {
+        if (!cancelled) setRegistrationModeLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, configRefresh]);
 
   useEffect(() => {
     if (activeTab !== "profile") return;
@@ -363,6 +399,7 @@ export default function App() {
       setBoardLoading(false);
       setLoginError(null);
       setRegisterError(null);
+      setRegisterInviteCode("");
       // logout clears the cached profile so the UI returns to logged-out state
       setProfile(null);
       setProfileError(null);
@@ -386,8 +423,15 @@ export default function App() {
       // Posts email plus password plus display name to /auth/register (201
       // with display_name), then auto-logins with the same credentials
       // inside register() which stores the SecureStore access plus refresh
-      // pair and refetches visits plus stats.
-      await register(registerEmail, registerPassword, registerDisplayName);
+      // pair and refetches visits plus stats. Only invite mode sends the
+      // pasted code as invite_token; open mode never forwards residue from a
+      // previously selected invite mode, so the server sees a plain register.
+      await register(
+        registerEmail,
+        registerPassword,
+        registerDisplayName,
+        registrationMode === "invite" ? registerInviteCode.trim() : "",
+      );
       const fetched = await fetchMyVisits();
       setVisits(fetched);
       setVisitedIds(new Set(fetched.map((v) => v.poi_id)));
@@ -411,7 +455,13 @@ export default function App() {
     } finally {
       setRegisterBusy(false);
     }
-  }, [registerEmail, registerPassword, registerDisplayName]);
+  }, [
+    registerEmail,
+    registerPassword,
+    registerDisplayName,
+    registerInviteCode,
+    registrationMode,
+  ]);
 
   const handleSaveDisplayName = useCallback(async () => {
     // PATCH /me with display_name - inline edit-error stays on the form.
@@ -485,6 +535,7 @@ export default function App() {
         setBoardLoading(false);
         setLoginError(null);
         setRegisterError(null);
+        setRegisterInviteCode("");
         setConfirmUndoId(null);
         setUndoBusyId(null);
         setUndoErrors({});
@@ -917,52 +968,86 @@ export default function App() {
                     {loginError}
                   </Text>
                 ) : null}
-                <View style={styles.registerBox} testID="register-form">
-                  <Text style={styles.registerTitle}>{t("auth.registerTitle")}</Text>
-                  <Text style={styles.statsText} testID="register-hint">
-                    {t("auth.registerHint")}
-                  </Text>
-                  <TextInput
-                    style={styles.input}
-                    testID="register-email"
-                    value={registerEmail}
-                    onChangeText={setRegisterEmail}
-                    placeholder={t("auth.email")}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                  />
-                  <TextInput
-                    style={styles.input}
-                    testID="register-password"
-                    value={registerPassword}
-                    onChangeText={setRegisterPassword}
-                    placeholder={t("auth.password")}
-                    secureTextEntry
-                  />
-                  <TextInput
-                    style={styles.input}
-                    testID="register-displayname"
-                    accessibilityLabel="display-name"
-                    value={registerDisplayName}
-                    onChangeText={setRegisterDisplayName}
-                    placeholder={t("auth.displayName")}
-                  />
-                  <TouchableOpacity
-                    style={styles.loginButton}
-                    testID="register-submit"
-                    onPress={handleRegister}
-                    disabled={registerBusy}
-                  >
-                    <Text style={styles.loginButtonText}>
-                      {registerBusy ? t("auth.registering") : t("auth.register")}
+                {registrationMode === "open" || registrationMode === "invite" ? (
+                  <View style={styles.registerBox} testID="register-form">
+                    <Text style={styles.registerTitle}>{t("auth.registerTitle")}</Text>
+                    <Text style={styles.statsText} testID="register-hint">
+                      {t("auth.registerHint")}
                     </Text>
-                  </TouchableOpacity>
-                  {registerError ? (
-                    <Text style={styles.errorText} testID="register-error">
-                      {registerError}
-                    </Text>
-                  ) : null}
-                </View>
+                    <TextInput
+                      style={styles.input}
+                      testID="register-email"
+                      value={registerEmail}
+                      onChangeText={setRegisterEmail}
+                      placeholder={t("auth.email")}
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                    />
+                    <TextInput
+                      style={styles.input}
+                      testID="register-password"
+                      value={registerPassword}
+                      onChangeText={setRegisterPassword}
+                      placeholder={t("auth.password")}
+                      secureTextEntry
+                    />
+                    <TextInput
+                      style={styles.input}
+                      testID="register-displayname"
+                      accessibilityLabel="display-name"
+                      value={registerDisplayName}
+                      onChangeText={setRegisterDisplayName}
+                      placeholder={t("auth.displayName")}
+                    />
+                    {registrationMode === "invite" ? (
+                      <>
+                        <Text style={styles.statsText} testID="register-invite-hint">
+                          {t("auth.inviteCodeHint")}
+                        </Text>
+                        <TextInput
+                          style={styles.input}
+                          testID="register-invite-code"
+                          value={registerInviteCode}
+                          onChangeText={setRegisterInviteCode}
+                          placeholder={t("auth.inviteCode")}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                      </>
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="register-submit"
+                      onPress={handleRegister}
+                      disabled={registerBusy}
+                    >
+                      <Text style={styles.loginButtonText}>
+                        {registerBusy ? t("auth.registering") : t("auth.register")}
+                      </Text>
+                    </TouchableOpacity>
+                    {registerError ? (
+                      <Text style={styles.errorText} testID="register-error">
+                        {registerError}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : registrationModeError ? (
+                  <View style={styles.registerBox} testID="register-config-error">
+                    <Text style={styles.statsText}>{t("register.configFailed")}</Text>
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="register-config-retry"
+                      onPress={() => setConfigRefresh((n) => n + 1)}
+                      disabled={registrationModeLoading}
+                    >
+                      <Text style={styles.loginButtonText}>
+                        {registrationModeLoading
+                          ? t("auth.configRetrying")
+                          : t("auth.configRetry")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
             ) : statsError && !stats ? (
               <View style={styles.statsBox} testID="stats-error">

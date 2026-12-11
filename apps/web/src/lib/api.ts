@@ -610,6 +610,148 @@ export async function deleteVisit(visitId: number): Promise<number> {
   return visitId;
 }
 
+export type RegistrationMode = "open" | "invite";
+
+export type AuthConfig = {
+  registration_mode: RegistrationMode;
+};
+
+/** GET /auth/config - public switch between open and invite-only registration (§12). */
+export async function fetchAuthConfig(): Promise<AuthConfig> {
+  const res = await apiFetch("/auth/config");
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /auth/config failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as AuthConfig;
+}
+
+export type InvitationValidation = {
+  valid: boolean;
+  reason?: string | null;
+  email?: string | null;
+  expires_at?: string | null;
+};
+
+/**
+ * POST /auth/invitations/validate - check a token before the register form.
+ * An unusable token answers 200 with valid false plus a reason, so callers
+ * never treat it as a network failure.
+ */
+export async function validateInvitation(token: string): Promise<InvitationValidation> {
+  const res = await apiFetch("/auth/invitations/validate", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`POST /auth/invitations/validate failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as InvitationValidation;
+}
+
+export type InvitationRole = "user" | "admin";
+
+export type InvitationCreateInput = {
+  role?: InvitationRole;
+  email?: string | null;
+  expires_in_days?: number;
+  note?: string | null;
+};
+
+export type InvitationCreated = {
+  id: number;
+  url: string;
+  role: string;
+  email: string | null;
+  expires_at: string;
+  created_at: string;
+};
+
+/**
+ * POST /admin/invitations - create a single-use invitation (§12, §13.1).
+ * The response url is the only place the raw token ever appears, so the
+ * admin UI must show it once and never refetch it.
+ */
+export async function createInvitation(
+  input: InvitationCreateInput = {},
+): Promise<InvitationCreated> {
+  const body: Record<string, unknown> = {
+    role: input.role ?? "user",
+    expires_in_days: input.expires_in_days ?? 7,
+  };
+  const email = input.email?.trim();
+  if (email) body["email"] = email;
+  const note = input.note?.trim();
+  if (note) body["note"] = note;
+  const res = await apiFetch("/admin/invitations", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`POST /admin/invitations failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as InvitationCreated;
+}
+
+export type InvitationStatus = "pending" | "used" | "revoked" | "expired";
+export type InvitationStatusFilter = InvitationStatus | "all";
+
+export type InvitationItem = {
+  id: number;
+  role: string;
+  email: string | null;
+  note: string | null;
+  status: InvitationStatus;
+  created_by: string | null;
+  used_by: string | null;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+  revoked_at: string | null;
+};
+
+export type InvitationListResponse = {
+  items: InvitationItem[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type ListInvitationsParams = {
+  status?: InvitationStatusFilter;
+  limit?: number;
+  offset?: number;
+};
+
+/** GET /admin/invitations - list invitations by derived status, no tokens. */
+export async function listInvitations(
+  params: ListInvitationsParams = {},
+): Promise<InvitationListResponse> {
+  const q = new URLSearchParams();
+  q.set("status", params.status ?? "all");
+  q.set("limit", String(params.limit ?? 50));
+  q.set("offset", String(params.offset ?? 0));
+  const res = await apiFetch(`/admin/invitations?${q.toString()}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /admin/invitations failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as InvitationListResponse;
+}
+
+/** POST /admin/invitations/{id}/revoke - revoke a pending or expired invite. */
+export async function revokeInvitation(id: number): Promise<InvitationItem> {
+  const res = await apiFetch(`/admin/invitations/${id}/revoke`, { method: "POST" });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`POST /admin/invitations/${id}/revoke failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  const data = (await res.json()) as { invitation: InvitationItem };
+  return data.invitation;
+}
+
 export type RegisterResponse = {
   id: number;
   email: string;
@@ -620,20 +762,32 @@ export type RegisterResponse = {
 
 /**
  * Register a new account per §12 + §13.1.
- * POSTs email plus password plus display name to /auth/register (201 on
- * success), then auto-logins with the same credentials via POST /auth/login
- * so access/refresh tokens are stored. Duplicate-email (409 EMAIL_TAKEN) and
+ * POSTs email plus password plus display name to /auth/register (201), then
+ * auto-logins with the same credentials via POST /auth/login so
+ * access/refresh tokens are stored. Duplicate-email (409 EMAIL_TAKEN) and
  * validation failures (422 VALIDATION_ERROR) throw as inline form errors
  * without navigation - the caller surfaces e.message inline.
+ *
+ * In invite mode the token is sent as invite_token; a missing or unusable
+ * token answers 403 INVITE_REQUIRED or 410 INVITATION_USED and the form
+ * stays on screen. Open mode omits the field entirely.
  */
 export async function register(
   email: string,
   password: string,
   displayName: string,
+  inviteToken?: string,
 ): Promise<RegisterResponse> {
+  const body: Record<string, unknown> = {
+    email,
+    password,
+    display_name: displayName,
+  };
+  const token = inviteToken?.trim();
+  if (token) body["invite_token"] = token;
   const res = await apiFetch("/auth/register", {
     method: "POST",
-    body: JSON.stringify({ email, password, display_name: displayName }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     const t = await res.text().catch(() => "");

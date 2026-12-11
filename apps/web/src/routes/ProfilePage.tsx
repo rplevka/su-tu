@@ -16,6 +16,8 @@ import {
   isAuthenticated,
 } from "../lib/api";
 import { useStats } from "../hooks/useStats";
+import { useAuthConfig } from "../hooks/useAuthConfig";
+import { registrationGate } from "../lib/registrationMode";
 import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
@@ -162,6 +164,11 @@ export function ProfilePage() {
   // and shows a login hint instead of an empty list.
   const visitsUnauthorized = !authed;
   const qc = useQueryClient();
+  const authConfigQ = useAuthConfig();
+  // Invite-only mode replaces the inline register form with a link to the
+  // /register page, which needs the token from the invitation email. While
+  // the mode is unknown no form renders, so invite mode never flashes one.
+  const registrationState = registrationGate(authConfigQ);
   const [editName, setEditName] = useState("");
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
@@ -315,7 +322,33 @@ export function ProfilePage() {
           <div className="profile-card">
             <p>{t("auth.notLoggedIn")}</p>
             <LoginForm onSuccess={() => qc.invalidateQueries()} />
-            <RegisterForm onSuccess={() => qc.invalidateQueries()} />
+            {registrationState === "loading" && (
+              <div data-testid="register-mode-loading">{t("common.loading")}</div>
+            )}
+            {registrationState === "error" && (
+              <div data-testid="register-mode-error" role="alert" className="profile-error">
+                <p>{t("register.configFailed")}</p>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small"
+                  onClick={() => void authConfigQ.refetch()}
+                >
+                  {t("common.retry")}
+                </button>
+              </div>
+            )}
+            {registrationState === "invite" && (
+              <div data-testid="invite-register-link">
+                <h3>{t("auth.registerTitle")}</h3>
+                <p>{t("auth.inviteOnly")}</p>
+                <Link to="/register" className="btn btn--secondary" data-testid="invite-register-btn">
+                  {t("auth.inviteRegisterLink")}
+                </Link>
+              </div>
+            )}
+            {registrationState === "open" && (
+              <RegisterForm onSuccess={() => qc.invalidateQueries()} />
+            )}
           </div>
           <div className="profile-card" data-testid="history-card">
             <div data-testid="history-section">
