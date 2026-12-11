@@ -292,10 +292,11 @@ Create:
 - `apps/web/src/styles/map.css`
 - `apps/web/src/styles/profile.css`
 - `apps/web/src/styles/admin.css`
+- `apps/web/src/main.tsx`
 
 Modify:
 
-- `apps/web/src/index.css` to import the new style files.
+- `apps/web/src/index.css` to remove dead old shell rules at the end.
 - `apps/web/src/routes/MapPage.tsx`
 - `apps/web/src/routes/ProfilePage.tsx`
 - `apps/web/src/routes/AdminPage.tsx`

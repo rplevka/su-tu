@@ -160,13 +160,15 @@ git commit -m "feat(web): add shared icons and design tokens"
 **Files:**
 - Create: `apps/web/src/components/FloatingControl.tsx`
 - Create: `apps/web/src/components/Sheet.tsx`
+- Create: `apps/web/src/components/sheetState.ts`
 - Create: `apps/web/src/styles/shell.css`
 - Create: `apps/web/src/components/Sheet.test.tsx`
 - Modify: `apps/web/src/index.css`
+- Modify: `apps/web/src/main.tsx`
 
 **Interfaces:**
 - Produces: `FloatingControl({ label, icon, onClick, active = false, className, testId })`.
-- Produces: `Sheet({ title, open, onClose, side = "bottom", children, className })`.
+- Produces: `Sheet({ title, open, onClose, side = "bottom", backdrop = true, children, className })`.
 - Produces: `nextSheetDetent(current, delta)` returning `"peek" | "tall"`.
 
 - [ ] **Step 1: Write the failing sheet tests**
@@ -218,6 +220,11 @@ an optional active dot. It uses class `floating-control` and supports
 backdrop click and Escape. The panel uses `role="dialog"` and
 `aria-modal="true"`. `side="bottom"` uses the bottom sheet classes,
 `side="left"` uses the left panel classes. It does not use a portal.
+`backdrop={false}` keeps the overlay transparent and click-through outside
+the panel; the POI sheet uses that mode.
+
+Import `tokens.css`, `base.css`, and `shell.css` in `main.tsx` after
+`index.css` so the new rules win while the old screen CSS is still present.
 
 `sheetState.ts` exports:
 
@@ -245,7 +252,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/web/src/components/FloatingControl.tsx apps/web/src/components/Sheet.tsx apps/web/src/components/sheetState.ts apps/web/src/components/Sheet.test.tsx apps/web/src/styles/shell.css apps/web/src/index.css
+git add apps/web/src/components/FloatingControl.tsx apps/web/src/components/Sheet.tsx apps/web/src/components/sheetState.ts apps/web/src/components/Sheet.test.tsx apps/web/src/styles/shell.css apps/web/src/index.css apps/web/src/main.tsx
 git commit -m "feat(web): add floating controls and sheet primitives"
 ```
 
@@ -271,6 +278,7 @@ git commit -m "feat(web): add floating controls and sheet primitives"
 - Produces: `SettingsSheet({ open, onClose, authed, isAdmin, locale, onLocaleChange })`.
 - Produces: `ListPanel({ pois, visitedIds, userPos, onSelect, onClose })`.
 - Produces: `markerBadge(categorySlug: string, categoryColor: string): { html: string; className: string; background: string }`.
+- Modifies: `MapView` props add `categoryColors: Record<string, string>`.
 
 - [ ] **Step 1: Write the failing map shell and badge tests**
 
@@ -335,7 +343,8 @@ Use the existing `useCategories` hook. Build chips from enabled categories,
 with an "all" chip first. Labels use `name_en` for English and `name`
 otherwise. Unknown category slugs still get a chip and a marker fallback.
 
-`MapPage` removes the header, `FilterBar`, view toggle, and footer. It renders:
+`MapPage` removes the header, `FilterBar`, view toggle, and footer. Import
+`../styles/map.css`. It renders:
 
 - `MapView` full viewport.
 - Top-left `FloatingControl` with `funnel`, test id `open-filters`, active dot
@@ -356,10 +365,11 @@ and sorting behavior. List mode is now controlled by `listOpen`.
 - other: escaped first letter, background category color, class
   `brand-badge brand-badge--generic`
 
-`MapView` uses `markerBadge` for POI markers. Remove the `≋` and bullet
-markers. Keep cluster markers, selected ring, collected styling, and map
-controls. Keep the tile attribution visible as a small overlay with test id
-`tiles-attribution`.
+`MapView` uses `markerBadge` for POI markers. Build `categoryColors` in
+`MapPage` from the categories query and pass it to `MapView`; fall back to
+`#1e40af` for unknown slugs. Remove the `≋` and bullet markers. Keep cluster
+markers, selected ring, collected styling, and map controls. Keep the tile
+attribution visible as a small overlay with test id `tiles-attribution`.
 
 - [ ] **Step 4: Run tests and typecheck**
 
@@ -429,10 +439,10 @@ Expected: FAIL because the new structure is missing.
 
 - [ ] **Step 3: Implement the redesigned POI sheet**
 
-Wrap the POI content in `Sheet` with `side="bottom"`. Add peek and tall
-detents stored in component state. The drag handle toggles or drags between
-them with `nextSheetDetent`. On phone the sheet is full width; on tablet and
-desktop it is max 680 px centered.
+Wrap the POI content in `Sheet` with `side="bottom"` and `backdrop={false}`.
+Add peek and tall detents stored in component state. The drag handle toggles or
+drags between them with `nextSheetDetent`. On phone the sheet is full width; on
+tablet and desktop it is max 680 px centered.
 
 Keep all current behavior:
 
@@ -501,7 +511,7 @@ Expected: FAIL because the new classes and icon usage are missing.
 
 - [ ] **Step 3: Implement the profile and auth redesign**
 
-Rewrite the page into cards:
+Rewrite the page into cards. Import `../styles/profile.css`.
 
 - Back to map control with arrow icon.
 - Identity card with avatar, fallback initial, name, edit, email.
@@ -639,10 +649,11 @@ Expected: FAIL because the new classes are missing.
 
 - [ ] **Step 3: Implement the admin restyle**
 
-Add a sticky top bar with brand, title, back to map, and language toggle. Put
-each existing section in a card: staging, move pin, hide or restore, ingest,
-category config. Use a responsive two-column grid on desktop and one column
-on phone. Stack form rows on phone. Keep all test ids, buttons, and API calls.
+Add a sticky top bar with brand, title, back to map, and language toggle. Import
+`../styles/admin.css`. Put each existing section in a card: staging, move pin,
+hide or restore, ingest, category config. Use a responsive two-column grid on
+desktop and one column on phone. Stack form rows on phone. Keep all test ids,
+buttons, and API calls.
 
 Use `Icon` for approve, reject, move, hide, restore, refresh, run, and save
 where it helps. Keep labels visible for clarity.
