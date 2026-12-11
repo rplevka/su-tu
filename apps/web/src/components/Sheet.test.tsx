@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { nextTrapIndex } from "./focusTrap";
 import { Sheet } from "./Sheet";
 import { nextSheetDetent } from "./sheetState";
+
+const sheetSource = readFileSync(new URL("./Sheet.tsx", import.meta.url), "utf8");
 
 describe("Sheet", () => {
   it("renders an accessible dialog when open", () => {
@@ -37,5 +41,37 @@ describe("Sheet", () => {
       </Sheet>,
     );
     expect(html).toContain("sheet-overlay--clear");
+  });
+});
+
+describe("focus trap", () => {
+  it("wraps Tab from the last element to the first", () => {
+    expect(nextTrapIndex(3, 2, false)).toBe(0);
+    expect(nextTrapIndex(3, 0, false)).toBe(1);
+  });
+
+  it("wraps Shift+Tab from the first element to the last", () => {
+    expect(nextTrapIndex(3, 0, true)).toBe(2);
+    expect(nextTrapIndex(3, 2, true)).toBe(1);
+  });
+
+  it("enters the trap when focus sits on the panel or outside", () => {
+    expect(nextTrapIndex(3, -1, false)).toBe(0);
+    expect(nextTrapIndex(3, -1, true)).toBe(2);
+  });
+
+  it("tolerates an empty panel", () => {
+    expect(nextTrapIndex(0, -1, false)).toBe(-1);
+  });
+
+  it("wires initial focus, Tab cycling, and focus restore in Sheet", () => {
+    expect(sheetSource).toContain("getTabbableElements");
+    expect(sheetSource).toContain("nextTrapIndex");
+    expect(sheetSource).toContain("previouslyFocused");
+    expect(sheetSource).toContain("initialTarget.focus()");
+    expect(sheetSource).toContain('document.addEventListener("keydown"');
+    expect(sheetSource).toContain('event.key !== "Tab"');
+    expect(sheetSource).toContain("previouslyFocused.focus()");
+    expect(sheetSource).toContain("tabIndex={-1}");
   });
 });

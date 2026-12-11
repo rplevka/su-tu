@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "../i18n/LanguageContext";
+import { getTabbableElements, nextTrapIndex } from "./focusTrap";
 import { Icon } from "./Icon";
 
 export type SheetSide = "bottom" | "left";
@@ -20,6 +21,9 @@ export type SheetProps = {
  * Rendered inline, without a portal, so it stays inside the page root.
  * With `backdrop={false}` the overlay is transparent and click-through,
  * which keeps the map usable behind the POI sheet.
+ *
+ * While open the panel traps keyboard focus and `aria-modal` stays honest:
+ * Tab and Shift+Tab cycle inside, and focus returns to the trigger on close.
  */
 export function Sheet({
   title,
@@ -31,16 +35,55 @@ export function Sheet({
   className,
 }: SheetProps) {
   const { t } = useI18n();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
-    if (typeof window === "undefined") return;
+    if (typeof document === "undefined") return;
+    const panel = panelRef.current;
+    if (!panel) return;
+
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const initialTarget = getTabbableElements(panel)[0] ?? panel;
+    initialTarget.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const items = getTabbableElements(panel);
+      if (items.length === 0) {
+        event.preventDefault();
+        panel.focus();
+        return;
+      }
+
+      const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+      const wraps =
+        activeIndex === -1 ||
+        (event.shiftKey && activeIndex === 0) ||
+        (!event.shiftKey && activeIndex === items.length - 1);
+      if (!wraps) return;
+
+      event.preventDefault();
+      const nextIndex = nextTrapIndex(items.length, activeIndex, event.shiftKey);
+      items[nextIndex]?.focus();
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -62,10 +105,12 @@ export function Sheet({
       }}
     >
       <div
+        ref={panelRef}
         className={panelClass}
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
       >
         <header className="sheet__header">
           {side === "bottom" && <div className="sheet__handle" aria-hidden="true" />}
