@@ -12,15 +12,29 @@ export const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
+/** Minimal element surface needed to decide whether a node can take focus. */
+export type TabbableLike = {
+  hasAttribute: (name: string) => boolean;
+  getAttribute: (name: string) => string | null;
+  getClientRects: () => ArrayLike<unknown>;
+};
+
+/**
+ * A focusable candidate is skipped when it is hidden, aria-hidden, or not
+ * rendered. `display: none` elements keep matching the selector but return an
+ * empty rect list, which also skips focusable nodes hidden by phone CSS.
+ */
+export function isRenderedTabbable(element: TabbableLike): boolean {
+  if (element.hasAttribute("hidden")) return false;
+  if (element.getAttribute("aria-hidden") === "true") return false;
+  return element.getClientRects().length > 0;
+}
+
 /** Collect keyboard-focusable elements inside a container, in DOM order. */
 export function getTabbableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-  ).filter(
-    (element) =>
-      !element.hasAttribute("hidden") &&
-      element.getAttribute("aria-hidden") !== "true",
-  );
+  ).filter(isRenderedTabbable);
 }
 
 /**

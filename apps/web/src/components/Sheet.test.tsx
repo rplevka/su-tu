@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { nextTrapIndex } from "./focusTrap";
+import { isRenderedTabbable, nextTrapIndex } from "./focusTrap";
 import { Sheet } from "./Sheet";
 import { nextSheetDetent } from "./sheetState";
 
@@ -62,6 +62,30 @@ describe("focus trap", () => {
 
   it("tolerates an empty panel", () => {
     expect(nextTrapIndex(0, -1, false)).toBe(-1);
+  });
+
+  it("excludes non-rendered focusables such as a display none close button", () => {
+    const focusable = (options: {
+      hidden?: boolean;
+      ariaHidden?: string | null;
+      rects?: number;
+    }) => ({
+      hasAttribute: (name: string) => name === "hidden" && options.hidden === true,
+      getAttribute: (name: string) =>
+        name === "aria-hidden" ? options.ariaHidden ?? null : null,
+      getClientRects: () => ({ length: options.rects ?? 0 }),
+    });
+
+    expect(isRenderedTabbable(focusable({ rects: 1 }))).toBe(true);
+    expect(isRenderedTabbable(focusable({ rects: 0 }))).toBe(false);
+    expect(isRenderedTabbable(focusable({ hidden: true, rects: 1 }))).toBe(false);
+    expect(isRenderedTabbable(focusable({ ariaHidden: "true", rects: 1 }))).toBe(false);
+  });
+
+  it("filters getTabbableElements through the rendered check", () => {
+    const trapSource = readFileSync(new URL("./focusTrap.ts", import.meta.url), "utf8");
+    expect(trapSource).toContain("isRenderedTabbable");
+    expect(trapSource).toContain("getClientRects().length > 0");
   });
 
   it("wires initial focus, Tab cycling, and focus restore in Sheet", () => {
