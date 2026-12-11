@@ -29,10 +29,10 @@ async def test_assign_country_updates_and_is_idempotent(db_session) -> None:
         f"test:country-none-{suffix}",
     ]
     try:
-        for source_id, lon, lat in (
-            (source_ids[0], 14.4, 50.0),
-            (source_ids[1], 17.1, 48.1),
-            (source_ids[2], 13.5, 48.9),
+        for source_id, lon, lat, meta in (
+            (source_ids[0], 14.4, 50.0, "{}"),
+            (source_ids[1], 17.1, 48.1, "{}"),
+            (source_ids[2], 13.5, 48.9, '{"country":"CZ"}'),
         ):
             await db_session.execute(
                 text(
@@ -40,13 +40,14 @@ async def test_assign_country_updates_and_is_idempotent(db_session) -> None:
                     "source_id, source_version, confidence, status, metadata) "
                     "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                     ":slug, :name, ST_GeogFromText(:wkt), 'test', :source_id, "
-                    "'test', 'low', 'published', '{}'::jsonb)"
+                    "'test', 'low', 'published', CAST(:meta AS jsonb))"
                 ),
                 {
                     "slug": source_id.replace(":", "-"),
                     "name": source_id,
                     "wkt": f"SRID=4326;POINT({lon} {lat})",
                     "source_id": source_id,
+                    "meta": meta,
                 },
             )
         await db_session.commit()
