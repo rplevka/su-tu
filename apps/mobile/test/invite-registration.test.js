@@ -265,6 +265,39 @@ describe("mobile profile invite code field", () => {
     assert.ok(t.includes("register-invite-hint"), "missing register-invite-hint copy");
   });
 
+  it("never forwards a leftover invite code in open mode", () => {
+    const t = read(appPath);
+    const regIdx = t.indexOf("const handleRegister");
+    assert.ok(regIdx >= 0, "missing handleRegister");
+    const regSlice = t.slice(regIdx, regIdx + 1400);
+    assert.ok(
+      regSlice.includes('registrationMode === "invite" ? registerInviteCode.trim() : ""'),
+      "register payload must gate the invite code on invite mode",
+    );
+    const hookIdx = t.indexOf("fetchAuthConfig()");
+    const hookSlice = t.slice(Math.max(0, hookIdx - 400), hookIdx + 900);
+    assert.ok(
+      hookSlice.includes('cfg.registration_mode !== "invite"') &&
+        hookSlice.includes("setRegisterInviteCode(\"\")"),
+      "leaving invite mode must clear the hidden code",
+    );
+  });
+
+  it("offers a retry control for a failed config load", () => {
+    const t = read(appPath);
+    assert.ok(t.includes("register-config-retry"), "missing register-config-retry");
+    const errIdx = t.indexOf("register-config-error");
+    const errSlice = t.slice(errIdx, errIdx + 900);
+    assert.ok(errSlice.includes("setConfigRefresh"), "retry must bump configRefresh");
+    assert.ok(errSlice.includes("registrationModeLoading"), "retry must show its loading state");
+    const hookIdx = t.indexOf("fetchAuthConfig()");
+    const hookSlice = t.slice(Math.max(0, hookIdx - 700), hookIdx + 700);
+    assert.ok(
+      hookSlice.includes("activeTab, configRefresh"),
+      "config effect must refetch when retry bumps configRefresh",
+    );
+  });
+
   it("shows the invite code field only in invite mode", () => {
     const t = read(appPath);
     const fieldIdx = t.indexOf("register-invite-code");
@@ -326,5 +359,14 @@ describe("mobile invite i18n keys", () => {
         .map((m) => m[1])
         .filter((k) => k.startsWith("auth.invite") || k === "register.configFailed");
     assert.deepEqual(readKeys(enPath), readKeys(csPath));
+  });
+
+  it("has retry copy in English and Czech to match the retry control", () => {
+    const en = read(enPath);
+    const cs = read(csPath);
+    for (const key of ["auth.configRetry", "auth.configRetrying"]) {
+      assert.ok(en.includes(`"${key}"`), `en missing ${key}`);
+      assert.ok(cs.includes(`"${key}"`), `cs missing ${key}`);
+    }
   });
 });
