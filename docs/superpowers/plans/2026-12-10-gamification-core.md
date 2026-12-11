@@ -880,8 +880,8 @@ git commit -m "feat(gamification): add mobile points and leaderboard"
 
 Set the gamification spec status to `approved` and note the plan path.
 
-Verify the reports plan uses migration `006_poi_reports` with down revision
-`005_gamification_core`.
+Verify the reports plan uses migration `007_poi_reports` with down revision
+`006_merge_avatar_gamification`.
 
 - [ ] **Step 3: Run the full API checks**
 
