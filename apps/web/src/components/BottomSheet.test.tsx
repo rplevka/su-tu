@@ -55,6 +55,7 @@ describe("POI bottom sheet structure", () => {
     expect(html).toContain("sheet--bottom");
     expect(html).toContain('data-testid="bottom-sheet"');
     expect(html).toContain('data-testid="collect-btn"');
+    expect(html).not.toContain("aria-modal");
   });
 
   it("renders a close control with the shared icon", () => {

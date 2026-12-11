@@ -42,6 +42,44 @@ describe("Sheet", () => {
     );
     expect(html).toContain("sheet-overlay--clear");
   });
+  it("is modal by default", () => {
+    const html = renderToStaticMarkup(
+      <Sheet title="Filters" open onClose={() => undefined}>
+        <p>content</p>
+      </Sheet>,
+    );
+    expect(html).toContain('aria-modal="true"');
+  });
+  it("defaults modal to the backdrop prop", () => {
+    const html = renderToStaticMarkup(
+      <Sheet title="POI" open onClose={() => undefined} backdrop={false}>
+        <p>content</p>
+      </Sheet>,
+    );
+    expect(html).not.toContain("aria-modal");
+  });
+  it("keeps role dialog and omits aria-modal when modal is false", () => {
+    const html = renderToStaticMarkup(
+      <Sheet title="List" open onClose={() => undefined} modal={false} backdrop={false}>
+        <p>content</p>
+      </Sheet>,
+    );
+    expect(html).toContain('role="dialog"');
+    expect(html).not.toContain("aria-modal");
+  });
+  it("allows an explicit modal choice independent of the backdrop", () => {
+    const html = renderToStaticMarkup(
+      <Sheet title="List" open onClose={() => undefined} modal={false}>
+        <p>content</p>
+      </Sheet>,
+    );
+    expect(html).not.toContain("aria-modal");
+    expect(html).toContain("sheet-overlay");
+  });
+  it("gates the focus trap on modal", () => {
+    expect(sheetSource).toContain("modal");
+    expect(sheetSource).toMatch(/if \(modal\)/);
+  });
 });
 
 describe("focus trap", () => {

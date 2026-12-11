@@ -12,6 +12,7 @@ export type SheetProps = {
   onClose: () => void;
   side?: SheetSide;
   backdrop?: boolean;
+  modal?: boolean;
   children: ReactNode;
   className?: string;
 };
@@ -22,8 +23,11 @@ export type SheetProps = {
  * With `backdrop={false}` the overlay is transparent and click-through,
  * which keeps the map usable behind the POI sheet.
  *
- * While open the panel traps keyboard focus and `aria-modal` stays honest:
- * Tab and Shift+Tab cycle inside, and focus returns to the trigger on close.
+ * `modal` defaults to `backdrop`. While modal and open the panel traps
+ * keyboard focus and `aria-modal` stays honest: Tab and Shift+Tab cycle
+ * inside, and focus returns to the trigger on close. With `modal={false}`
+ * the sheet stays a non-modal dialog, so the map and the rest of the page
+ * remain keyboard reachable. Escape and backdrop clicks still close it.
  */
 export function Sheet({
   title,
@@ -31,6 +35,7 @@ export function Sheet({
   onClose,
   side = "bottom",
   backdrop = true,
+  modal = backdrop,
   children,
   className,
 }: SheetProps) {
@@ -45,18 +50,22 @@ export function Sheet({
     const panel = panelRef.current;
     if (!panel) return;
 
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const initialTarget = getTabbableElements(panel)[0] ?? panel;
-    initialTarget.focus();
+    let previouslyFocused: HTMLElement | null = null;
+    if (modal) {
+      previouslyFocused =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      const initialTarget = getTabbableElements(panel)[0] ?? panel;
+      initialTarget.focus();
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onCloseRef.current();
         return;
       }
+      if (!modal) return;
       if (event.key !== "Tab") return;
 
       const items = getTabbableElements(panel);
@@ -83,7 +92,7 @@ export function Sheet({
       document.removeEventListener("keydown", handleKeyDown);
       if (previouslyFocused?.isConnected) previouslyFocused.focus();
     };
-  }, [open]);
+  }, [open, modal]);
 
   if (!open) return null;
 
@@ -108,7 +117,7 @@ export function Sheet({
         ref={panelRef}
         className={panelClass}
         role="dialog"
-        aria-modal="true"
+        aria-modal={modal ? "true" : undefined}
         aria-label={title}
         tabIndex={-1}
       >
