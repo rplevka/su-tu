@@ -60,6 +60,16 @@ def config_int(config: dict[str, Any] | None, key: str, default: int) -> int:
         return default
 
 
+def clamped_base_points(base_points: int) -> int:
+    """Clamp a configured base value so awards never go negative."""
+    return max(0, int(base_points))
+
+
+def clamped_revisit_pct(revisit_pct: int) -> int:
+    """Clamp a configured revisit percent to the 0 to 100 range."""
+    return max(0, min(100, int(revisit_pct)))
+
+
 def _optional_float(value: Any) -> float | None:
     """Coerce a metadata value to a finite float; malformed values are unknown."""
     if value is None:
@@ -97,7 +107,10 @@ def poi_effort(metadata: dict[str, Any] | None) -> tuple[float | None, int | Non
 def first_visit_value(base_points: int, metadata: dict[str, Any] | None) -> int:
     """First-visit value for a POI: base points scaled by its effort."""
     elevation_m, strahler_order = poi_effort(metadata)
-    return round(base_points * difficulty_multiplier(elevation_m, strahler_order))
+    return round(
+        clamped_base_points(base_points)
+        * difficulty_multiplier(elevation_m, strahler_order)
+    )
 
 
 def rank_bonus_pct(rank: int | None) -> int:
@@ -114,6 +127,7 @@ def score_first_visit(
     rank: int,
 ) -> PointsBreakdown:
     """Score a first visit: full base value plus a discovery bonus by rank."""
+    base_points = clamped_base_points(base_points)
     difficulty = difficulty_multiplier(elevation_m, strahler_order)
     base_value = round(base_points * difficulty)
     discovery_bonus = round(base_value * rank_bonus_pct(rank) / 100)
@@ -139,6 +153,8 @@ def score_revisit(
     capped: bool = False,
 ) -> PointsBreakdown:
     """Score a revisit: a percent of base value, zero once the yearly cap is hit."""
+    base_points = clamped_base_points(base_points)
+    revisit_pct = clamped_revisit_pct(revisit_pct)
     difficulty = difficulty_multiplier(elevation_m, strahler_order)
     base_value = round(base_points * difficulty)
     revisit_awarded = 0 if capped else round(base_value * revisit_pct / 100)

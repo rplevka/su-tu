@@ -433,9 +433,14 @@ export function ProfilePage() {
               </div>
             </div>
           )}
-          <Link to="/leaderboard" className="btn btn--ghost btn--small">
-            {t("nav.leaderboard")}
-          </Link>
+          <div className="points-links">
+            <Link to="/leaderboard" className="btn btn--ghost btn--small">
+              {t("nav.leaderboard")}
+            </Link>
+            <Link to="/rules" className="btn btn--ghost btn--small">
+              {t("nav.rules")}
+            </Link>
+          </div>
         </div>
 
         <div className="profile-card" data-testid="stats-card">
