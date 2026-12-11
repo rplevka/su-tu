@@ -18,9 +18,8 @@ missing from the map.
 
 - One pramen point per named OSM waterway relation with `waterway=river` or
   `waterway=stream`.
-- Use the true first point of the relation's first way member as the source.
-- Skip relations whose first way member is missing from the PBF, which drops
-  truncated foreign relations.
+- Use the upstream leaf farthest from the relation mouth leaves as the source.
+- Skip relations with no usable source leaf or missing member ways.
 - Require the source to be inside Czechia.
 - Dedup within 100 m against all existing published prameny and against other
   new stream sources.
@@ -47,8 +46,8 @@ Snapshot:
 - 6,520 waterway relations
 - 6,472 named
 - 6,417 named with `waterway=river` or `waterway=stream`
-- 6,321 with the first way member present and source inside Czechia
-- 6,298 after 100 m dedup among stream sources
+- 6,321 with a usable source leaf and source inside Czechia
+- 6,156 final CZ candidates after the boundary and role filters
 
 The role filter will drop a small number of relations whose first member is
 a side stream. The final fixture count is the authority.
@@ -58,8 +57,8 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
 
 ## Approaches
 
-1. One source per named waterway relation, first main-stream member way's
-   first node. Chosen. Matches the user request, keeps one point per physical
+1. One source per named waterway relation, upstream leaf farthest from the
+   relation mouth leaves. Chosen. Matches the user request, keeps one point per physical
    named watercourse, and avoids duplicate points from segmented ways.
 2. One point per named way. Rejected. A single creek has several ways and
    would produce several points.
@@ -71,12 +70,15 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
 - Parse relations with `type=waterway` or `waterway` present.
 - Keep only `waterway in ('river', 'stream')`.
 - Use `name:cs` first, then `name`. Skip empty names.
-- Collect way members in relation order.
-- Choose the first way member whose role is `main_stream` or empty. Skip
-  members with `side_stream`, `tributary`, `tunnel`, or `spring` roles.
-  Skip the relation when no such member exists.
-- Require the chosen way member to exist in the PBF.
-- The source is the first node of that member way.
+- Collect way members whose role is `main_stream` or empty. Skip
+  `side_stream`, `tributary`, `tunnel`, and `spring` roles.
+- Count endpoint degrees across those ways. A leaf that is the first node of
+  its way is a source candidate. A leaf that is the last node is a mouth
+  candidate.
+- Pick the source candidate farthest from every mouth candidate. This
+  handles side branches and reversed relation order.
+- Fall back to the first main-stream member's first node when there are no
+  reliable source or mouth leaves.
 - Skip if that node has no coordinate or falls outside the committed Czech
   boundary polygon.
 - Store relation id, source node id, way id, member role, and source method
@@ -91,7 +93,7 @@ and `requires_review=true`.
 - `category_slug`: `pramen`
 - `slug`: `pramen-stream-<relation_id>`
 - `name`: relation `name:cs`, else `name`
-- `lon`, `lat`: first node of first member way
+- `lon`, `lat`: upstream leaf farthest from the mouth leaves
 - `source`: `osm`
 - `source_id`: `osm:relation:<relation_id>`
 - `source_version`: `osm-pbf-2026-12-10`
@@ -110,7 +112,7 @@ Metadata:
 - `member_role`: `main_stream` or empty
 - `name`: original relation name
 - optional `name:cs`, `wikidata`, `dibavod:id`, `wikipedia`
-- `source_method`: `relation_first_main_stream_way`
+- `source_method`: `relation_upstream_leaf`
 
 ## Loader
 

@@ -259,8 +259,9 @@ ODbL attribution: springs are derived from OpenStreetMap contributors.
 ## Named stream source prameny - PBF
 
 `etl/pbf_stream_sources.py` reads named OSM waterway relations
-(`waterway=river|stream`) and takes the first node of the first
-`main_stream` or empty-role way member as the inferred source.
+(`waterway=river|stream`) and takes the upstream leaf farthest from the
+relation mouth leaves as the inferred source. It prefers main-stream or
+empty-role members and skips side-stream first members.
 `etl/load_pbf_stream_sources.py` publishes them as low-confidence `pramen`
 POIs with `requires_review=true`.
 
@@ -278,14 +279,14 @@ uv run python -m etl.load_pbf_stream_sources \
 Rules:
 
 - `name:cs` wins over `name`.
-- Skip relations whose first main-stream way is missing from the PBF.
+- Skip relations with no usable source leaf or missing member ways.
 - Skip sources outside Czechia.
 - 100 m dedup against existing published prameny and 1 km seed protection.
 - Every row uses `source_id=osm:relation:<id>`.
 
-Snapshot 2026-12-11: 6,417 named river/stream relations, 6,139 source
-candidates inside the Czech boundary polygon, 5,996 published after 100 m
-dedup against existing prameny, 138 skipped nearby, 5 skipped by the seed
+Snapshot 2026-12-12: 6,417 named river/stream relations, 6,156 source
+candidates inside the Czech boundary polygon, 6,010 published after 100 m
+dedup against existing prameny, 141 skipped nearby, 5 skipped by the seed
 guard.
 
 Rollback removes dependent visits first, then the stream source POIs:
