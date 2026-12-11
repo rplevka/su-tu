@@ -1064,6 +1064,44 @@ export default function App() {
                     </Text>
                   ) : null}
                 </View>
+                <View style={styles.statsBox} testID="stats-card">
+                  <Text style={styles.statsText} testID="stats-total">
+                    {t("profile.collectedTotal", {
+                      collected: stats.collected,
+                      total: stats.total_pois,
+                    })}
+                  </Text>
+                  <Text style={styles.statsText} testID="stats-completion">
+                    {t("profile.completion", { pct: stats.completion_pct })}
+                  </Text>
+                  {stats.by_category.map((c) => (
+                    <Text key={c.slug} style={styles.statsText} testID={`stat-${c.slug}`}>
+                      {(locale === "en" && c.name_en ? c.name_en : c.name)}: {c.collected} /{" "}
+                      {c.total} ({c.completion_pct}%)
+                    </Text>
+                  ))}
+                  <Text style={styles.statsText} testID="stats-local">
+                    {t("profile.onThisMap", {
+                      loaded: filteredPois.length,
+                      collected: collectedCount,
+                    })}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.loginButton}
+                  testID="logout-button"
+                  onPress={handleLogout}
+                >
+                  <Text style={styles.loginButtonText}>{t("nav.logout")}</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <View style={styles.statsBox} testID="stats-loading">
+                <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
+              </View>
+            )}
+            {!visitsUnauthorized ? (
+              <>
                 <View style={styles.statsBox} testID="profile-points-card">
                   <Text style={styles.statsText}>{t("profile.points")}</Text>
                   <Text style={styles.statsText}>{t("profile.pointsHint")}</Text>
@@ -1123,42 +1161,8 @@ export default function App() {
                     })
                   )}
                 </View>
-                <View style={styles.statsBox} testID="stats-card">
-                  <Text style={styles.statsText} testID="stats-total">
-                    {t("profile.collectedTotal", {
-                      collected: stats.collected,
-                      total: stats.total_pois,
-                    })}
-                  </Text>
-                  <Text style={styles.statsText} testID="stats-completion">
-                    {t("profile.completion", { pct: stats.completion_pct })}
-                  </Text>
-                  {stats.by_category.map((c) => (
-                    <Text key={c.slug} style={styles.statsText} testID={`stat-${c.slug}`}>
-                      {(locale === "en" && c.name_en ? c.name_en : c.name)}: {c.collected} /{" "}
-                      {c.total} ({c.completion_pct}%)
-                    </Text>
-                  ))}
-                  <Text style={styles.statsText} testID="stats-local">
-                    {t("profile.onThisMap", {
-                      loaded: filteredPois.length,
-                      collected: collectedCount,
-                    })}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.loginButton}
-                  testID="logout-button"
-                  onPress={handleLogout}
-                >
-                  <Text style={styles.loginButtonText}>{t("nav.logout")}</Text>
-                </TouchableOpacity>
               </>
-            ) : (
-              <View style={styles.statsBox} testID="stats-loading">
-                <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
-              </View>
-            )}
+            ) : null}
             <View style={styles.statsBox} testID="history-section">
               <Text style={styles.statsText}>{t("profile.historySimple")}</Text>
               {visitsUnauthorized ? (

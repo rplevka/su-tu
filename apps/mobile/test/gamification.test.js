@@ -91,6 +91,26 @@ describe("mobile profile points card and leaderboard", () => {
     assert.ok(src.includes('t("profile.points")'), "points label must come from i18n");
   });
 
+  it("renders points and rank outside the stats success and error branch", () => {
+    const src = read("src/App.tsx");
+    const pointsIdx = src.indexOf('testID="profile-points-card"');
+    assert.ok(pointsIdx >= 0, "missing profile-points-card");
+    const leaderboardIdx = src.indexOf('testID="leaderboard-top"');
+    assert.ok(leaderboardIdx >= 0, "missing leaderboard-top");
+    // lastIndexOf lands on the stats fallback branch, the final arm of the
+    // ternary. Anything after it renders even when fetchStats failed.
+    const statsFallbackIdx = src.lastIndexOf('testID="stats-loading"');
+    assert.ok(statsFallbackIdx >= 0, "missing stats fallback branch");
+    assert.ok(
+      pointsIdx > statsFallbackIdx,
+      "points card must render after the stats conditional, not inside it",
+    );
+    assert.ok(
+      leaderboardIdx > statsFallbackIdx,
+      "leaderboard must render after the stats conditional, not inside it",
+    );
+  });
+
   it("keeps the existing stats flow intact", () => {
     const src = read("src/App.tsx");
     assert.ok(src.includes("fetchStats"), "fetchStats flow must stay");
