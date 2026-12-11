@@ -5,49 +5,34 @@
  * Search plus collected-state filters are in-memory only on top of the
  * paged full load - no extra network request per keystroke.
  * Profile management alongside stats plus history: GET /me via fetchMe
- * (fetchProfile alias) showing avatar plus display name plus collected count
- * plus email, PATCH /me with display_name via patchMe (updateProfile alias)
- * behind profile-name-edit plus profile-inline-name plus edit-save and
- * edit-error, GET /me/export via fetchExport (exportProfile alias) with
- * export-btn plus profile-export surfacing export-data plus export-result
- * and export-error, DELETE /me via deleteMe (deleteProfile alias) with
- * delete-account plus profile-delete guarded by delete-confirm-modal plus
- * delete-confirm plus delete-cancel and delete-error, local logout clears
- * cached profile.
+ * (fetchProfile alias) showing display name plus email, PATCH /me with
+ * display_name via patchMe (updateProfile alias) with edit-displayname plus
+ * edit-save plus profile-save and edit-error, GET /me/export via fetchExport
+ * (exportProfile alias) with export-btn plus profile-export surfacing
+ * export-data plus export-result and export-error, DELETE /me via deleteMe
+ * (deleteProfile alias) with delete-account plus profile-delete guarded by
+ * confirmDelete plus delete-confirm plus delete-cancel and delete-error,
+ * each with its own inline error display, local logout clears cached profile.
  * History undo: DELETE /visits/{id} via deleteVisit with per-row Undo plus
  * confirm-undo plus undo-error inline display, reloads visits plus stats on
  * success, keeps the row on 403 plus 404 plus 410 without clearing the list.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
-  Image,
-  Modal,
   SafeAreaView,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
-import * as ImageManipulator from "expo-image-manipulator";
 import { haversineMeters, t as tr, type Locale } from "@su-tu/shared";
-import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
-import { FunnelIcon, GearIcon } from "./components/MapIcons";
+import MapScreen from "./screens/MapScreen";
 import { useLocation } from "./hooks/useLocation";
 import { getInitialLocale, loadStoredLocale, persistLocale } from "./lib/locale";
 import {
-  formatDistance,
-  getInitialUnits,
-  loadStoredUnits,
-  persistUnits,
-  type Units,
-} from "./lib/units";
-import {
-  bboxFromRegion,
   buildVisitHistory,
   filterPoisByCategory,
   filterPoisByCollected,
@@ -55,39 +40,37 @@ import {
   sortPoisForList,
   type CollectedFilter,
 } from "./lib/clustering";
-import { isDetailedViewport } from "./lib/pagedPois";
 import {
   deleteMe,
   deleteVisit,
   fetchAllPois,
+  fetchAuthConfig,
   fetchCategories,
   fetchExport,
+  fetchLeaderboard,
   fetchMe,
+  fetchMyLeaderboard,
   fetchMyVisits,
-  fetchPoiById,
   fetchStats,
-  avatarUrl,
-  deleteAvatar,
+  isBboxUsable,
   login,
   logout,
   patchMe,
   register,
-  uploadAvatar,
   type Category,
+  type LeaderboardItem,
   type MeResponse,
   type MyVisit,
   type PoiFeature,
+  type RegistrationMode,
   type StatsResponse,
   type VisitSuccess,
 } from "./lib/api";
 
 type Tab = "map" | "list" | "profile";
 
-const INITIAL_BBOX = bboxFromRegion(CZ_INITIAL_REGION);
-
 export default function App() {
   const [locale, setLocaleState] = useState<Locale>(() => getInitialLocale());
-  const [units, setUnitsState] = useState<Units>(() => getInitialUnits());
   const t = useCallback(
     (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
       tr(locale, key, params),
@@ -97,36 +80,24 @@ export default function App() {
     setLocaleState(l);
     void persistLocale(l);
   }, []);
-  const setUnits = useCallback((u: Units) => {
-    setUnitsState(u);
-    void persistUnits(u);
-  }, []);
   useEffect(() => {
     let cancelled = false;
     loadStoredLocale().then((stored) => {
       if (!cancelled && stored) setLocaleState(stored);
-    });
-    loadStoredUnits().then((stored) => {
-      if (!cancelled && stored) setUnitsState(stored);
     });
     return () => {
       cancelled = true;
     };
   }, []);
   const [activeTab, setActiveTab] = useState<Tab>("map");
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [collectedFilter, setCollectedFilter] = useState<CollectedFilter>("all");
   const [visitsUnauthorized, setVisitsUnauthorized] = useState(true);
-  const [bbox, setBbox] = useState<string>(INITIAL_BBOX);
+  const [bbox, setBbox] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pois, setPois] = useState<PoiFeature[]>([]);
-  const [truncated, setTruncated] = useState(false);
-  const requestSeq = useRef(0);
   const [visits, setVisits] = useState<MyVisit[]>([]);
-  const [visitPoiNames, setVisitPoiNames] = useState<Record<number, string>>({});
   const [visitedIds, setVisitedIds] = useState<Set<number>>(new Set());
   const [selected, setSelected] = useState<PoiFeature | null>(null);
   const [loading, setLoading] = useState(false);
@@ -135,6 +106,13 @@ export default function App() {
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [statsUnauthorized, setStatsUnauthorized] = useState(false);
+  const [myLeaderboard, setMyLeaderboard] = useState<LeaderboardItem | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
+  const [pointsLoading, setPointsLoading] = useState(false);
+  const [pointsError, setPointsError] = useState<string | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [pointsRefresh, setPointsRefresh] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -142,6 +120,11 @@ export default function App() {
   const [registerEmail, setRegisterEmail] = useState("");
   const [registerPassword, setRegisterPassword] = useState("");
   const [registerDisplayName, setRegisterDisplayName] = useState("");
+  const [registerInviteCode, setRegisterInviteCode] = useState("");
+  const [registrationMode, setRegistrationMode] = useState<RegistrationMode | null>(null);
+  const [registrationModeError, setRegistrationModeError] = useState<string | null>(null);
+  const [registrationModeLoading, setRegistrationModeLoading] = useState(false);
+  const [configRefresh, setConfigRefresh] = useState(0);
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [registerBusy, setRegisterBusy] = useState(false);
   const [profile, setProfile] = useState<MeResponse | null>(null);
@@ -149,11 +132,8 @@ export default function App() {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editBusy, setEditBusy] = useState(false);
-  const [editNameMode, setEditNameMode] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [exportJson, setExportJson] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -182,49 +162,37 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    const requestId = ++requestSeq.current;
-    const detailed = isDetailedViewport(bbox);
-    setLoading(true);
-    setError(null);
-
-    const timer = setTimeout(() => {
-      async function load() {
-        try {
-          // Always load the visible bbox. Detailed views page through the
-          // whole result; wide country views stop after the first page so
-          // the map can render points immediately.
-          const data = await fetchAllPois({
-            bbox: detailed ? bbox : undefined,
-            category: activeCategory ?? undefined,
-            status: "published",
-            limit: 100,
-            offset: 0,
-            pageSize: 100,
-            maxPages: detailed ? 500 : 1,
-            shouldStop: () => cancelled || requestId !== requestSeq.current,
-          });
-          if (!cancelled && requestId === requestSeq.current) {
-            const features = data.features ?? [];
-            const total = data.total ?? features.length;
-            setPois(features);
-            setTruncated(total > features.length);
-          }
-        } catch (e) {
-          if (!cancelled && requestId === requestSeq.current) {
-            setError(e instanceof Error ? e.message : "Failed to load POIs");
-            setPois([]);
-            setTruncated(false);
-          }
-        } finally {
-          if (!cancelled && requestId === requestSeq.current) setLoading(false);
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        // Keep the viewport bbox request when usable (<=2deg per 13.3) and
+        // fall back to global loading otherwise, then page through
+        // limit/offset/total until the full published dataset is in memory.
+        const effectiveBbox = bbox && isBboxUsable(bbox) ? bbox : undefined;
+        const data = await fetchAllPois({
+          bbox: effectiveBbox,
+          category: activeCategory ?? undefined,
+          status: "published",
+          limit: 100,
+          offset: 0,
+          pageSize: 100,
+        });
+        if (!cancelled) {
+          setPois(data.features ?? []);
         }
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : "Failed to load POIs");
+          setPois([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      void load();
-    }, 250);
-
+    }
+    load();
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
   }, [bbox, activeCategory]);
 
@@ -251,6 +219,35 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    // Registration mode comes from GET /auth/config when the profile tab
+    // opens, and again when the config retry control bumps configRefresh.
+    // Unknown or failed mode never guesses "open": that would render a form
+    // that only fails at POST when the API is invite-only. Leaving invite mode
+    // drops any pasted code so a hidden value can never travel as invite_token.
+    if (activeTab !== "profile") return;
+    let cancelled = false;
+    setRegistrationModeLoading(true);
+    fetchAuthConfig()
+      .then((cfg) => {
+        if (cancelled) return;
+        setRegistrationMode(cfg.registration_mode);
+        if (cfg.registration_mode !== "invite") setRegisterInviteCode("");
+        setRegistrationModeError(null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setRegistrationMode(null);
+        setRegistrationModeError(e instanceof Error ? e.message : "Failed to load config");
+      })
+      .finally(() => {
+        if (!cancelled) setRegistrationModeLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, configRefresh]);
 
   useEffect(() => {
     if (activeTab !== "profile") return;
@@ -305,6 +302,58 @@ export default function App() {
     };
   }, [activeTab]);
 
+  useEffect(() => {
+    // Points card plus top-10 list load only for the active profile tab with
+    // an authenticated session. visitsUnauthorized flips to false after the
+    // first GET /visits/me succeeds, so logged-out users never hit these paths.
+    if (activeTab !== "profile" || visitsUnauthorized) return;
+    let cancelled = false;
+    // Two independent requests: a board failure must not hide the personal
+    // totals that succeeded, and vice versa. Each card owns its error state.
+    async function loadPoints() {
+      setPointsLoading(true);
+      setPointsError(null);
+      try {
+        const mine = await fetchMyLeaderboard({ period: "all" });
+        if (!cancelled) setMyLeaderboard(mine);
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setMyLeaderboard(null);
+          } else {
+            setPointsError(e instanceof Error ? e.message : "Failed to load points");
+          }
+        }
+      } finally {
+        if (!cancelled) setPointsLoading(false);
+      }
+    }
+    async function loadBoard() {
+      setBoardLoading(true);
+      setBoardError(null);
+      try {
+        const top = await fetchLeaderboard({ period: "all", limit: 10 });
+        if (!cancelled) setLeaderboard(top.items ?? []);
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setLeaderboard([]);
+          } else {
+            setLeaderboard([]);
+            setBoardError(e instanceof Error ? e.message : "Failed to load leaderboard");
+          }
+        }
+      } finally {
+        if (!cancelled) setBoardLoading(false);
+      }
+    }
+    loadPoints();
+    loadBoard();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, visitsUnauthorized, pointsRefresh]);
+
   const handleLogin = useCallback(async () => {
     setLoginBusy(true);
     setLoginError(null);
@@ -342,13 +391,19 @@ export default function App() {
       setVisitsUnauthorized(true);
       setStatsUnauthorized(true);
       setStatsError(null);
+      setMyLeaderboard(null);
+      setLeaderboard([]);
+      setPointsError(null);
+      setPointsLoading(false);
+      setBoardError(null);
+      setBoardLoading(false);
       setLoginError(null);
       setRegisterError(null);
+      setRegisterInviteCode("");
       // logout clears the cached profile so the UI returns to logged-out state
       setProfile(null);
       setProfileError(null);
       setEditName("");
-      setEditNameMode(false);
       setEditError(null);
       setEditSuccess(null);
       setExportJson(null);
@@ -368,8 +423,15 @@ export default function App() {
       // Posts email plus password plus display name to /auth/register (201
       // with display_name), then auto-logins with the same credentials
       // inside register() which stores the SecureStore access plus refresh
-      // pair and refetches visits plus stats.
-      await register(registerEmail, registerPassword, registerDisplayName);
+      // pair and refetches visits plus stats. Only invite mode sends the
+      // pasted code as invite_token; open mode never forwards residue from a
+      // previously selected invite mode, so the server sees a plain register.
+      await register(
+        registerEmail,
+        registerPassword,
+        registerDisplayName,
+        registrationMode === "invite" ? registerInviteCode.trim() : "",
+      );
       const fetched = await fetchMyVisits();
       setVisits(fetched);
       setVisitedIds(new Set(fetched.map((v) => v.poi_id)));
@@ -393,10 +455,16 @@ export default function App() {
     } finally {
       setRegisterBusy(false);
     }
-  }, [registerEmail, registerPassword, registerDisplayName]);
+  }, [
+    registerEmail,
+    registerPassword,
+    registerDisplayName,
+    registerInviteCode,
+    registrationMode,
+  ]);
 
   const handleSaveDisplayName = useCallback(async () => {
-    // PATCH /me with display_name - inline edit-error stays under the name row.
+    // PATCH /me with display_name - inline edit-error stays on the form.
     const next = editName.trim();
     if (!next || editBusy) return;
     setEditBusy(true);
@@ -407,7 +475,6 @@ export default function App() {
       setProfile(updated);
       setEditSuccess(t("auth.savedAs", { name: updated.display_name }));
       setEditName("");
-      setEditNameMode(false);
       setProfileError(null);
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Save failed");
@@ -415,48 +482,6 @@ export default function App() {
       setEditBusy(false);
     }
   }, [editName, editBusy, t]);
-
-  const handlePickAvatar = useCallback(async () => {
-    if (avatarBusy) return;
-    setAvatarBusy(true);
-    setAvatarError(null);
-    try {
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-      });
-      const asset = picked.canceled ? null : picked.assets?.[0];
-      if (!asset?.uri) return;
-      // Downscale before upload: the API caps avatars at 512 KB.
-      const resized = await ImageManipulator.manipulateAsync(
-        asset.uri,
-        [{ resize: { width: 512 } }],
-        { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG, base64: true },
-      );
-      if (!resized.base64) return;
-      await uploadAvatar(resized.base64, "image/jpeg");
-      setProfile(await fetchMe());
-    } catch {
-      setAvatarError(t("profile.avatarFailed"));
-    } finally {
-      setAvatarBusy(false);
-    }
-  }, [avatarBusy, t]);
-
-  const handleRemoveAvatar = useCallback(async () => {
-    if (avatarBusy) return;
-    setAvatarBusy(true);
-    setAvatarError(null);
-    try {
-      await deleteAvatar();
-      setProfile(await fetchMe());
-    } catch {
-      setAvatarError(t("profile.avatarFailed"));
-    } finally {
-      setAvatarBusy(false);
-    }
-  }, [avatarBusy, t]);
 
   const handleExportProfile = useCallback(async () => {
     // GET /me/export - surfaces the exported JSON inline via export-data.
@@ -491,7 +516,6 @@ export default function App() {
         setProfile(null);
         setProfileError(null);
         setEditName("");
-        setEditNameMode(false);
         setEditError(null);
         setEditSuccess(null);
         setExportJson(null);
@@ -503,8 +527,15 @@ export default function App() {
         setVisitsUnauthorized(true);
         setStatsUnauthorized(true);
         setStatsError(null);
+        setMyLeaderboard(null);
+        setLeaderboard([]);
+        setPointsError(null);
+        setPointsLoading(false);
+        setBoardError(null);
+        setBoardLoading(false);
         setLoginError(null);
         setRegisterError(null);
+        setRegisterInviteCode("");
         setConfirmUndoId(null);
         setUndoBusyId(null);
         setUndoErrors({});
@@ -555,6 +586,9 @@ export default function App() {
         } catch {
           // keep reloaded visits even when stats reload fails
         }
+        // Undo reverses points server-side - refresh the points card and board
+        // while the profile tab stays active.
+        setPointsRefresh((n) => n + 1);
         setUndoErrors((prev) => {
           if (!(visitId in prev)) return prev;
           const next = { ...prev };
@@ -610,6 +644,9 @@ export default function App() {
       };
       return [...prev, entry];
     });
+    // Points and rank changed server-side - refresh them on the next profile
+    // render instead of waiting for a tab switch.
+    setPointsRefresh((n) => n + 1);
   }, []);
 
   const handleSearchChange = useCallback((value: string) => {
@@ -622,12 +659,6 @@ export default function App() {
     setCollectedFilter(value);
     setSelected(null);
   }, []);
-
-  const handleClearFilters = useCallback(() => {
-    handleSearchChange("");
-    handleCategoryChange(null);
-    handleCollectedFilterChange("all");
-  }, [handleSearchChange, handleCategoryChange, handleCollectedFilterChange]);
 
   const filteredPois = useMemo(() => {
     // In-memory only: search keystrokes and the All versus Collected versus
@@ -658,46 +689,17 @@ export default function App() {
     return n;
   }, [filteredPois, visitedIds]);
 
-  useEffect(() => {
-    if (activeTab !== "profile" || visits.length === 0) return;
-    const known = new Set(pois.map((poi) => poi.properties.id));
-    const missing = Array.from(new Set(visits.map((visit) => visit.poi_id))).filter(
-      (id) => !known.has(id) && !(id in visitPoiNames),
-    );
-    if (missing.length === 0) return;
-    let cancelled = false;
-    Promise.allSettled(missing.slice(0, 50).map((id) => fetchPoiById(id))).then(
-      (results) => {
-        if (cancelled) return;
-        setVisitPoiNames((prev) => {
-          const next = { ...prev };
-          let changed = false;
-          for (const result of results) {
-            if (result.status === "fulfilled") {
-              const id = result.value.properties.id;
-              const name = result.value.properties.name;
-              if (next[id] !== name) {
-                next[id] = name;
-                changed = true;
-              }
-            }
-          }
-          return changed ? next : prev;
-        });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [activeTab, visits, pois, visitPoiNames]);
+  // Current user id for highlighting the leaderboard row - the leaderboard
+  // row is authoritative, the profile id is the fallback before it loads.
+  const myUserId = myLeaderboard?.user_id ?? profile?.id ?? null;
 
   const visitHistory = useMemo(() => {
     // In-memory only - joins already fetched visits with the already loaded
     // POI set, no extra network request to render history. Names resolve
     // from the in-memory POI set first with a POI id fallback, ordered
     // newest-first by visited_at.
-    return buildVisitHistory(visits, pois, visitPoiNames);
-  }, [visits, pois, visitPoiNames]);
+    return buildVisitHistory(visits, pois);
+  }, [visits, pois]);
 
   const renderListItem = useCallback(
     ({ item }: { item: PoiFeature }) => {
@@ -734,7 +736,7 @@ export default function App() {
             <Text style={styles.rowMeta}>
               {lat.toFixed(5)}, {lon.toFixed(5)}
               {distance != null
-                ? ` - ${t("map.away", { distance: formatDistance(distance, units) })}`
+                ? ` - ${t("map.mAway", { count: Math.round(distance) })}`
                 : ""}
             </Text>
           </View>
@@ -744,33 +746,127 @@ export default function App() {
     [position, visitedIds, t],
   );
 
-  const hasActiveFilters =
-    search.trim().length > 0 || activeCategory !== null || collectedFilter !== "all";
-
   return (
     <SafeAreaView style={styles.safe}>
-      {error && (
-        <Text style={styles.loadError} testID="load-error">
-          {error}
-        </Text>
+      {(activeTab === "map" || activeTab === "list") && (
+        <View style={styles.filterBar} testID="filter-bar">
+          <TextInput
+            style={styles.searchInput}
+            testID="search-input"
+            accessibilityLabel="filter-search"
+            value={search}
+            onChangeText={handleSearchChange}
+            placeholder={t("filter.searchPlaceholder")}
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
+          <View style={styles.langRow} testID="lang-toggle">
+            <TouchableOpacity
+              style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
+              onPress={() => setLocale("cs")}
+              accessibilityRole="button"
+              testID="lang-cs"
+            >
+              <Text
+                style={[
+                  styles.filterChipText,
+                  locale === "cs" && styles.filterChipTextActive,
+                ]}
+              >
+                CS
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
+              onPress={() => setLocale("en")}
+              accessibilityRole="button"
+              testID="lang-en"
+            >
+              <Text
+                style={[
+                  styles.filterChipText,
+                  locale === "en" && styles.filterChipTextActive,
+                ]}
+              >
+                EN
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.filterRow}>
+            <View style={styles.filterChips} accessibilityLabel="Collected">
+              <TouchableOpacity
+                style={[styles.filterChip, collectedFilter === "all" && styles.filterChipActive]}
+                onPress={() => handleCollectedFilterChange("all")}
+                accessibilityRole="button"
+                testID="filter-all"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    collectedFilter === "all" && styles.filterChipTextActive,
+                  ]}
+                >
+                  {t("filter.all")}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.filterChip,
+                  collectedFilter === "collected" && styles.filterChipActive,
+                ]}
+                onPress={() => handleCollectedFilterChange("collected")}
+                accessibilityRole="button"
+                accessibilityLabel="Collected"
+                testID="filter-collected"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    collectedFilter === "collected" && styles.filterChipTextActive,
+                  ]}
+                >
+                  {t("filter.collected")}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.filterChip,
+                  collectedFilter === "not_collected" && styles.filterChipActive,
+                ]}
+                onPress={() => handleCollectedFilterChange("not_collected")}
+                accessibilityRole="button"
+                accessibilityLabel="Not collected"
+                testID="filter-not-collected"
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    collectedFilter === "not_collected" && styles.filterChipTextActive,
+                  ]}
+                >
+                  {t("filter.notCollected")}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.filterCount} testID="filter-count">
+              {filteredPois.length} / {pois.length}
+            </Text>
+          </View>
+          {visitsUnauthorized && collectedFilter !== "all" && (
+            <Text style={styles.filterHint} testID="filter-hint">
+              {t("filter.loginHint")}
+            </Text>
+          )}
+        </View>
       )}
       <View style={styles.content}>
-        {truncated && activeTab === "map" && (
-          <View
-            style={styles.zoomHintOverlay}
-            pointerEvents="none"
-            testID="filter-zoom-hint"
-          >
-            <View style={styles.zoomHintBubble}>
-              <Text style={styles.zoomHintText}>
-                {t("filter.zoomForMore")}
-              </Text>
-            </View>
-          </View>
-        )}
         {activeTab === "map" && (
           <MapScreen
             pois={filteredPois}
+            categories={categories}
+            activeCategory={activeCategory}
+            onCategoryChange={handleCategoryChange}
             visitedIds={visitedIds}
             userLocation={position}
             selected={selected}
@@ -781,32 +877,7 @@ export default function App() {
             locationError={locationError}
             onCollected={handleCollected}
             locale={locale}
-            units={units}
           />
-        )}
-
-        {activeTab === "map" && (
-          <>
-            <TouchableOpacity
-              style={[styles.mapControl, styles.mapControlLeft]}
-              onPress={() => setFiltersOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t("filter.title")}
-              testID="open-filters"
-            >
-              <FunnelIcon />
-              {hasActiveFilters && <View style={styles.filterDot} />}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.mapControl, styles.mapControlRight]}
-              onPress={() => setSettingsOpen(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t("settings.title")}
-              testID="open-settings"
-            >
-              <GearIcon />
-            </TouchableOpacity>
-          </>
         )}
 
         {activeTab === "list" && (
@@ -833,152 +904,25 @@ export default function App() {
         )}
 
         {activeTab === "profile" && (
-          <ScrollView
-            style={styles.profileWrap}
-            contentContainerStyle={styles.profileContent}
-            keyboardShouldPersistTaps="handled"
-            testID="profile-screen"
-          >
-            <TouchableOpacity
-              onPress={() => setActiveTab("map")}
-              accessibilityRole="button"
-              testID="profile-back"
-            >
-              <Text style={styles.profileBack}>{"< " + t("nav.map")}</Text>
-            </TouchableOpacity>
-            {profile || profileLoading || profileError ? (
-              <View style={styles.statsBox} testID="profile-card">
-                {profileLoading && !profile ? (
-                  <Text style={styles.statsText} testID="profile-loading">
-                    {t("profile.loading")}
-                  </Text>
-                ) : null}
-                {profileError ? (
-                  <Text style={styles.errorText} testID="profile-error">
-                    {profileError}
-                  </Text>
-                ) : null}
-                {profile ? (
-                  <View style={styles.profileHeader}>
-                    <TouchableOpacity
-                      onPress={handlePickAvatar}
-                      disabled={avatarBusy}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("profile.changePhoto")}
-                      testID="avatar-pick"
-                    >
-                      {avatarUrl(profile) ? (
-                        <Image
-                          source={{ uri: avatarUrl(profile) as string }}
-                          style={styles.avatar}
-                          testID="profile-avatar"
-                        />
-                      ) : (
-                        <View style={styles.avatarFallback} testID="profile-avatar-fallback">
-                          <Text style={styles.avatarInitial}>
-                            {profile.display_name.trim().charAt(0).toUpperCase() || "?"}
-                          </Text>
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                    <View style={styles.profileIdentity}>
-                      {editNameMode ? (
-                        <View style={styles.profileNameRow}>
-                          <TextInput
-                            style={styles.profileNameInput}
-                            testID="profile-inline-name"
-                            accessibilityLabel="display-name"
-                            value={editName}
-                            onChangeText={setEditName}
-                            autoCapitalize="none"
-                            autoFocus
-                          />
-                          <TouchableOpacity
-                            style={styles.profileSaveChip}
-                            testID="edit-save"
-                            accessibilityLabel="profile-save"
-                            onPress={handleSaveDisplayName}
-                            disabled={editBusy || !editName.trim()}
-                          >
-                            <Text style={styles.profileSaveChipText}>
-                              {editBusy ? t("auth.saving") : t("profile.saveName")}
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.profileEditCancel}
-                            testID="edit-cancel"
-                            onPress={() => {
-                              setEditNameMode(false);
-                              setEditError(null);
-                              setEditSuccess(null);
-                            }}
-                            disabled={editBusy}
-                          >
-                            <Text style={styles.profileEditCancelText}>{t("profile.cancel")}</Text>
-                          </TouchableOpacity>
-                        </View>
-                      ) : (
-                        <View style={styles.profileNameRow}>
-                          <Text style={styles.profileName} testID="profile-displayname">
-                            {profile.display_name}
-                          </Text>
-                          {stats ? (
-                            <Text style={styles.profileNameCount} testID="profile-name-count">
-                              ({stats.collected})
-                            </Text>
-                          ) : null}
-                          <TouchableOpacity
-                            style={styles.profileEditButton}
-                            onPress={() => {
-                              setEditName(profile.display_name);
-                              setEditError(null);
-                              setEditSuccess(null);
-                              setEditNameMode(true);
-                            }}
-                            disabled={editBusy}
-                            accessibilityRole="button"
-                            accessibilityLabel={t("profile.editName")}
-                            testID="profile-name-edit"
-                          >
-                            <Text style={styles.profileEditIcon}>✎</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
-                      <Text style={styles.profileEmail} testID="profile-email">
-                        {profile.email}
-                      </Text>
-                      {avatarError ? (
-                        <Text style={styles.errorText} testID="avatar-error">
-                          {avatarError}
-                        </Text>
-                      ) : null}
-                      {editError ? (
-                        <Text style={styles.errorText} testID="edit-error">
-                          {editError}
-                        </Text>
-                      ) : null}
-                      {editSuccess ? (
-                        <Text style={styles.statsText} testID="edit-success">
-                          {editSuccess}
-                        </Text>
-                      ) : null}
-                      {avatarUrl(profile) ? (
-                        <TouchableOpacity
-                          onPress={handleRemoveAvatar}
-                          disabled={avatarBusy}
-                          accessibilityRole="button"
-                          testID="avatar-remove"
-                        >
-                          <Text style={styles.profileRemoveLink}>
-                            {t("profile.removePhotoShort")}
-                          </Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
+          <View style={styles.profileWrap} testID="profile-screen">
+            <Text style={styles.profileTitle}>{t("profile.title")}</Text>
+            <View style={styles.langRow} testID="lang-toggle-profile">
+              <TouchableOpacity
+                style={[styles.filterChip, locale === "cs" && styles.filterChipActive]}
+                onPress={() => setLocale("cs")}
+                testID="lang-cs-profile"
+              >
+                <Text style={styles.filterChipText}>CS</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.filterChip, locale === "en" && styles.filterChipActive]}
+                onPress={() => setLocale("en")}
+                testID="lang-en-profile"
+              >
+                <Text style={styles.filterChipText}>EN</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.profileText}>{t("auth.syncHint")}</Text>
             {statsLoading && !stats ? (
               <View style={styles.statsBox} testID="stats-loading">
                 <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
@@ -1024,52 +968,86 @@ export default function App() {
                     {loginError}
                   </Text>
                 ) : null}
-                <View style={styles.registerBox} testID="register-form">
-                  <Text style={styles.registerTitle}>{t("auth.registerTitle")}</Text>
-                  <Text style={styles.statsText} testID="register-hint">
-                    {t("auth.registerHint")}
-                  </Text>
-                  <TextInput
-                    style={styles.input}
-                    testID="register-email"
-                    value={registerEmail}
-                    onChangeText={setRegisterEmail}
-                    placeholder={t("auth.email")}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                  />
-                  <TextInput
-                    style={styles.input}
-                    testID="register-password"
-                    value={registerPassword}
-                    onChangeText={setRegisterPassword}
-                    placeholder={t("auth.password")}
-                    secureTextEntry
-                  />
-                  <TextInput
-                    style={styles.input}
-                    testID="register-displayname"
-                    accessibilityLabel="display-name"
-                    value={registerDisplayName}
-                    onChangeText={setRegisterDisplayName}
-                    placeholder={t("auth.displayName")}
-                  />
-                  <TouchableOpacity
-                    style={styles.loginButton}
-                    testID="register-submit"
-                    onPress={handleRegister}
-                    disabled={registerBusy}
-                  >
-                    <Text style={styles.loginButtonText}>
-                      {registerBusy ? t("auth.registering") : t("auth.register")}
+                {registrationMode === "open" || registrationMode === "invite" ? (
+                  <View style={styles.registerBox} testID="register-form">
+                    <Text style={styles.registerTitle}>{t("auth.registerTitle")}</Text>
+                    <Text style={styles.statsText} testID="register-hint">
+                      {t("auth.registerHint")}
                     </Text>
-                  </TouchableOpacity>
-                  {registerError ? (
-                    <Text style={styles.errorText} testID="register-error">
-                      {registerError}
-                    </Text>
-                  ) : null}
-                </View>
+                    <TextInput
+                      style={styles.input}
+                      testID="register-email"
+                      value={registerEmail}
+                      onChangeText={setRegisterEmail}
+                      placeholder={t("auth.email")}
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                    />
+                    <TextInput
+                      style={styles.input}
+                      testID="register-password"
+                      value={registerPassword}
+                      onChangeText={setRegisterPassword}
+                      placeholder={t("auth.password")}
+                      secureTextEntry
+                    />
+                    <TextInput
+                      style={styles.input}
+                      testID="register-displayname"
+                      accessibilityLabel="display-name"
+                      value={registerDisplayName}
+                      onChangeText={setRegisterDisplayName}
+                      placeholder={t("auth.displayName")}
+                    />
+                    {registrationMode === "invite" ? (
+                      <>
+                        <Text style={styles.statsText} testID="register-invite-hint">
+                          {t("auth.inviteCodeHint")}
+                        </Text>
+                        <TextInput
+                          style={styles.input}
+                          testID="register-invite-code"
+                          value={registerInviteCode}
+                          onChangeText={setRegisterInviteCode}
+                          placeholder={t("auth.inviteCode")}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                      </>
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="register-submit"
+                      onPress={handleRegister}
+                      disabled={registerBusy}
+                    >
+                      <Text style={styles.loginButtonText}>
+                        {registerBusy ? t("auth.registering") : t("auth.register")}
+                      </Text>
+                    </TouchableOpacity>
+                    {registerError ? (
+                      <Text style={styles.errorText} testID="register-error">
+                        {registerError}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : registrationModeError ? (
+                  <View style={styles.registerBox} testID="register-config-error">
+                    <Text style={styles.statsText}>{t("register.configFailed")}</Text>
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="register-config-retry"
+                      onPress={() => setConfigRefresh((n) => n + 1)}
+                      disabled={registrationModeLoading}
+                    >
+                      <Text style={styles.loginButtonText}>
+                        {registrationModeLoading
+                          ? t("auth.configRetrying")
+                          : t("auth.configRetry")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
             ) : statsError && !stats ? (
               <View style={styles.statsBox} testID="stats-error">
@@ -1085,6 +1063,120 @@ export default function App() {
               </View>
             ) : stats ? (
               <>
+                <View style={styles.statsBox} testID="profile-card">
+                  <Text style={styles.statsText}>Profile info</Text>
+                  {profileLoading && !profile ? (
+                    <Text style={styles.statsText} testID="profile-loading">
+                      {t("profile.loading")}
+                    </Text>
+                  ) : null}
+                  {profileError ? (
+                    <Text style={styles.errorText} testID="profile-error">
+                      {profileError}
+                    </Text>
+                  ) : null}
+                  {profile ? (
+                    <>
+                      <Text style={styles.statsText} testID="profile-displayname">
+                        {profile.display_name}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-email">
+                        {profile.email}
+                      </Text>
+                    </>
+                  ) : null}
+                  <TextInput
+                    style={styles.input}
+                    testID="edit-displayname"
+                    accessibilityLabel="display-name"
+                    value={editName}
+                    onChangeText={setEditName}
+                    placeholder={t("auth.newDisplayName")}
+                    autoCapitalize="none"
+                  />
+                  <TouchableOpacity
+                    style={styles.loginButton}
+                    testID="edit-save"
+                    accessibilityLabel="profile-save"
+                    onPress={handleSaveDisplayName}
+                    disabled={editBusy}
+                  >
+                    <Text style={styles.loginButtonText}>
+                      {editBusy ? t("auth.saving") : t("auth.saveName")}
+                    </Text>
+                  </TouchableOpacity>
+                  {editError ? (
+                    <Text style={styles.errorText} testID="edit-error">
+                      {editError}
+                    </Text>
+                  ) : null}
+                  {editSuccess ? (
+                    <Text style={styles.statsText} testID="edit-success">
+                      {editSuccess}
+                    </Text>
+                  ) : null}
+                  <TouchableOpacity
+                    style={styles.loginButton}
+                    testID="export-btn"
+                    accessibilityLabel="profile-export"
+                    onPress={handleExportProfile}
+                    disabled={exportBusy}
+                  >
+                    <Text style={styles.loginButtonText}>
+                      {exportBusy ? t("profile.exporting") : t("profile.exportJson")}
+                    </Text>
+                  </TouchableOpacity>
+                  {exportError ? (
+                    <Text style={styles.errorText} testID="export-error">
+                      {exportError}
+                    </Text>
+                  ) : null}
+                  {exportJson ? (
+                    <Text style={styles.statsText} testID="export-data" accessibilityLabel="export-result">
+                      {exportJson}
+                    </Text>
+                  ) : null}
+                  {!confirmDelete ? (
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="delete-account"
+                      accessibilityLabel="profile-delete"
+                      onPress={handleDeleteAccount}
+                      disabled={deleteBusy}
+                    >
+                      <Text style={styles.loginButtonText}>{t("profile.deleteAccount")}</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View testID="delete-confirm-step">
+                      <Text style={styles.statsText} testID="delete-confirm-text">
+                        {t("profile.deleteConfirmText")}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.loginButton}
+                        testID="delete-confirm"
+                        accessibilityLabel="confirm-delete"
+                        onPress={handleDeleteAccount}
+                        disabled={deleteBusy}
+                      >
+                        <Text style={styles.loginButtonText}>
+                          {deleteBusy ? t("profile.deleting") : t("profile.confirmDelete")}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.loginButton}
+                        testID="delete-cancel"
+                        onPress={handleCancelDelete}
+                      >
+                        <Text style={styles.loginButtonText}>{t("profile.cancel")}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  {deleteError ? (
+                    <Text style={styles.errorText} testID="delete-error">
+                      {deleteError}
+                    </Text>
+                  ) : null}
+                </View>
                 <View style={styles.statsBox} testID="stats-card">
                   <Text style={styles.statsText} testID="stats-total">
                     {t("profile.collectedTotal", {
@@ -1108,33 +1200,6 @@ export default function App() {
                     })}
                   </Text>
                 </View>
-                <View style={styles.statsBox} testID="account-card">
-                  <TouchableOpacity
-                    style={styles.loginButton}
-                    testID="export-btn"
-                    accessibilityLabel="profile-export"
-                    onPress={handleExportProfile}
-                    disabled={exportBusy}
-                  >
-                    <Text style={styles.loginButtonText}>
-                      {exportBusy ? t("profile.exporting") : t("profile.exportJson")}
-                    </Text>
-                  </TouchableOpacity>
-                  {exportError ? (
-                    <Text style={styles.errorText} testID="export-error">
-                      {exportError}
-                    </Text>
-                  ) : null}
-                  {exportJson ? (
-                    <Text
-                      style={styles.statsText}
-                      testID="export-data"
-                      accessibilityLabel="export-result"
-                    >
-                      {exportJson}
-                    </Text>
-                  ) : null}
-                </View>
                 <TouchableOpacity
                   style={styles.loginButton}
                   testID="logout-button"
@@ -1148,6 +1213,77 @@ export default function App() {
                 <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
               </View>
             )}
+            {!visitsUnauthorized ? (
+              <>
+                <View style={styles.statsBox} testID="profile-points-card">
+                  <Text style={styles.statsText}>{t("profile.points")}</Text>
+                  <Text style={styles.statsText}>{t("profile.pointsHint")}</Text>
+                  {pointsLoading && !myLeaderboard ? (
+                    <Text style={styles.statsText} testID="points-loading">
+                      {t("profile.loadingStats")}
+                    </Text>
+                  ) : null}
+                  {pointsError ? (
+                    <Text style={styles.errorText} testID="points-error">
+                      {t("profile.pointsFailed", { message: pointsError })}
+                    </Text>
+                  ) : null}
+                  {myLeaderboard ? (
+                    <>
+                      <Text style={styles.statsText} testID="profile-points">
+                        {t("profile.points")}: {myLeaderboard.points}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-rank">
+                        {t("profile.rank")}:{" "}
+                        {myLeaderboard.rank ?? t("profile.unranked")}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-poi-count">
+                        {t("profile.poiCount")}: {myLeaderboard.poi_count}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-first-finds">
+                        {t("profile.firstFinds")}: {myLeaderboard.first_finds}
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+                <View style={styles.statsBox} testID="leaderboard-top">
+                  <Text style={styles.statsText}>{t("profile.leaderboardTop")}</Text>
+                  {boardError ? (
+                    <Text style={styles.errorText} testID="leaderboard-error">
+                      {t("leaderboard.loadFailed", { message: boardError })}
+                    </Text>
+                  ) : boardLoading && leaderboard.length === 0 ? (
+                    <Text style={styles.statsText} testID="leaderboard-loading">
+                      {t("common.loading")}
+                    </Text>
+                  ) : leaderboard.length === 0 ? (
+                    <Text style={styles.statsText} testID="leaderboard-empty">
+                      {t("leaderboard.empty")}
+                    </Text>
+                  ) : (
+                    leaderboard.map((item) => {
+                      const isMe = myUserId != null && item.user_id === myUserId;
+                      return (
+                        <View
+                          key={item.user_id}
+                          testID={`leaderboard-row-${item.user_id}`}
+                          accessibilityLabel={isMe ? "leaderboard-row--me" : undefined}
+                          style={[styles.leaderboardRow, isMe && styles.leaderboardRowMe]}
+                        >
+                          <Text style={styles.statsText}>
+                            {item.rank ?? "-"}. {item.display_name}
+                            {isMe ? ` (${t("profile.you")})` : ""}
+                          </Text>
+                          <Text style={styles.statsText}>
+                            {t("leaderboard.pointsValue", { points: item.points })}
+                          </Text>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              </>
+            ) : null}
             <View style={styles.statsBox} testID="history-section">
               <Text style={styles.statsText}>{t("profile.historySimple")}</Text>
               {visitsUnauthorized ? (
@@ -1175,7 +1311,7 @@ export default function App() {
                             ? t("profile.visited", { date: entry.visitedAt })
                             : t("profile.visitedUnknown")}
                           {entry.distanceM != null
-                            ? ` - ${t("map.away", { distance: formatDistance(entry.distanceM, units) })}`
+                            ? ` - ${t("map.mAway", { count: Math.round(entry.distanceM) })}`
                             : ""}
                         </Text>
                         {confirmUndoId !== entry.visit.id ? (
@@ -1234,64 +1370,7 @@ export default function App() {
                 </>
               )}
             </View>
-            {profile ? (
-              <>
-                <View style={styles.dangerZone} testID="profile-danger-zone">
-                  <TouchableOpacity
-                    style={styles.dangerLink}
-                    testID="delete-account"
-                    accessibilityLabel="profile-delete"
-                    accessibilityRole="button"
-                    onPress={() => setConfirmDelete(true)}
-                  >
-                    <Text style={styles.dangerLinkText}>{t("profile.deleteAccount")}</Text>
-                  </TouchableOpacity>
-                </View>
-                <Modal
-                  visible={confirmDelete}
-                  transparent
-                  animationType="fade"
-                  onRequestClose={() => {
-                    if (!deleteBusy) handleCancelDelete();
-                  }}
-                  testID="delete-confirm-modal"
-                >
-              <View style={styles.modalBackdrop}>
-                <View style={styles.modalCard}>
-                  <Text style={styles.modalTitle}>{t("profile.deleteModalTitle")}</Text>
-                  <Text style={styles.modalBody}>{t("profile.deleteModalBody")}</Text>
-                  {deleteError ? (
-                    <Text style={styles.errorText} testID="delete-error">
-                      {deleteError}
-                    </Text>
-                  ) : null}
-                  <View style={styles.modalActions}>
-                    <TouchableOpacity
-                      style={styles.modalCancel}
-                      testID="delete-cancel"
-                      onPress={handleCancelDelete}
-                      disabled={deleteBusy}
-                    >
-                      <Text style={styles.modalCancelText}>{t("profile.cancel")}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.dangerConfirm}
-                      testID="delete-confirm"
-                      accessibilityLabel="confirm-delete"
-                      onPress={handleDeleteAccount}
-                      disabled={deleteBusy}
-                    >
-                      <Text style={styles.dangerConfirmText}>
-                        {deleteBusy ? t("profile.deleting") : t("profile.deleteAccount")}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
-                </Modal>
-              </>
-            ) : null}
-          </ScrollView>
+          </View>
         )}
       </View>
 
@@ -1316,286 +1395,17 @@ export default function App() {
             {t("nav.list")}
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === "profile" && styles.tabActive]}
+          onPress={() => setActiveTab("profile")}
+          accessibilityRole="button"
+          testID="tab-profile"
+        >
+          <Text style={[styles.tabText, activeTab === "profile" && styles.tabTextActive]}>
+            {t("nav.profile")}
+          </Text>
+        </TouchableOpacity>
       </View>
-
-      <Modal
-        visible={filtersOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setFiltersOpen(false)}
-      >
-        <View style={styles.sheetBackdrop}>
-          <TouchableOpacity
-            style={styles.sheetDismiss}
-            onPress={() => setFiltersOpen(false)}
-            accessibilityRole="button"
-          />
-          <View style={styles.sheet} testID="filter-sheet">
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>{t("filter.title")}</Text>
-              <TouchableOpacity onPress={handleClearFilters} testID="filter-clear">
-                <Text style={styles.sheetAction}>{t("filter.clear")}</Text>
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={styles.searchInput}
-              testID="search-input"
-              accessibilityLabel="filter-search"
-              value={search}
-              onChangeText={handleSearchChange}
-              placeholder={t("filter.searchPlaceholder")}
-              autoCapitalize="none"
-              autoCorrect={false}
-              clearButtonMode="while-editing"
-            />
-            <Text style={styles.sheetLabel}>{t("filter.category")}</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.sheetChips}
-            >
-              <TouchableOpacity
-                style={[styles.filterChip, activeCategory === null && styles.filterChipActive]}
-                onPress={() => handleCategoryChange(null)}
-                accessibilityRole="button"
-                testID="filter-category-all"
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    activeCategory === null && styles.filterChipTextActive,
-                  ]}
-                >
-                  {t("filter.all")}
-                </Text>
-              </TouchableOpacity>
-              {categories.map((category) => {
-                const active = activeCategory === category.slug;
-                return (
-                  <TouchableOpacity
-                    key={category.slug}
-                    style={[styles.filterChip, active && styles.filterChipActive]}
-                    onPress={() =>
-                      handleCategoryChange(active ? null : category.slug)
-                    }
-                    accessibilityRole="button"
-                    testID={`filter-category-${category.slug}`}
-                  >
-                    <Text
-                      style={[
-                        styles.filterChipText,
-                        active && styles.filterChipTextActive,
-                      ]}
-                    >
-                      {locale === "en" && category.name_en
-                        ? category.name_en
-                        : category.name}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-            <Text style={styles.sheetLabel}>{t("filter.collectedGroup")}</Text>
-            <View style={styles.filterRow}>
-              <View style={styles.filterChips} accessibilityLabel="Collected">
-                <TouchableOpacity
-                  style={[
-                    styles.filterChip,
-                    collectedFilter === "all" && styles.filterChipActive,
-                  ]}
-                  onPress={() => handleCollectedFilterChange("all")}
-                  accessibilityRole="button"
-                  testID="filter-all"
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      collectedFilter === "all" && styles.filterChipTextActive,
-                    ]}
-                  >
-                    {t("filter.all")}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.filterChip,
-                    collectedFilter === "collected" && styles.filterChipActive,
-                  ]}
-                  onPress={() => handleCollectedFilterChange("collected")}
-                  accessibilityRole="button"
-                  accessibilityLabel="Collected"
-                  testID="filter-collected"
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      collectedFilter === "collected" && styles.filterChipTextActive,
-                    ]}
-                  >
-                    {t("filter.collected")}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.filterChip,
-                    collectedFilter === "not_collected" && styles.filterChipActive,
-                  ]}
-                  onPress={() => handleCollectedFilterChange("not_collected")}
-                  accessibilityRole="button"
-                  accessibilityLabel="Not collected"
-                  testID="filter-not-collected"
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      collectedFilter === "not_collected" && styles.filterChipTextActive,
-                    ]}
-                  >
-                    {t("filter.notCollected")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.filterCount} testID="filter-count">
-                {filteredPois.length} / {pois.length}
-              </Text>
-            </View>
-            {visitsUnauthorized && collectedFilter !== "all" && (
-              <Text style={styles.filterHint} testID="filter-hint">
-                {t("filter.loginHint")}
-              </Text>
-            )}
-            <TouchableOpacity
-              style={styles.sheetDone}
-              onPress={() => setFiltersOpen(false)}
-              accessibilityRole="button"
-              testID="filter-done"
-            >
-              <Text style={styles.sheetDoneText}>{t("filter.done")}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        visible={settingsOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSettingsOpen(false)}
-      >
-        <View style={styles.sheetBackdrop}>
-          <TouchableOpacity
-            style={styles.sheetDismiss}
-            onPress={() => setSettingsOpen(false)}
-            accessibilityRole="button"
-          />
-          <View style={styles.sheet} testID="settings-sheet">
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>{t("settings.title")}</Text>
-            </View>
-            <Text style={styles.sheetLabel}>{t("settings.language")}</Text>
-            <View style={styles.segmentRow} testID="lang-toggle">
-              <TouchableOpacity
-                style={[
-                  styles.segmentButton,
-                  locale === "cs" && styles.segmentButtonActive,
-                ]}
-                onPress={() => setLocale("cs")}
-                accessibilityRole="button"
-                testID="lang-cs"
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    locale === "cs" && styles.segmentTextActive,
-                  ]}
-                >
-                  CS
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.segmentButton,
-                  locale === "en" && styles.segmentButtonActive,
-                ]}
-                onPress={() => setLocale("en")}
-                accessibilityRole="button"
-                testID="lang-en"
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    locale === "en" && styles.segmentTextActive,
-                  ]}
-                >
-                  EN
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.sheetLabel}>{t("settings.units")}</Text>
-            <View style={styles.segmentRow} testID="units-toggle">
-              <TouchableOpacity
-                style={[
-                  styles.segmentButton,
-                  units === "metric" && styles.segmentButtonActive,
-                ]}
-                onPress={() => setUnits("metric")}
-                accessibilityRole="button"
-                testID="units-metric"
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    units === "metric" && styles.segmentTextActive,
-                  ]}
-                >
-                  {t("settings.metric")}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.segmentButton,
-                  units === "imperial" && styles.segmentButtonActive,
-                ]}
-                onPress={() => setUnits("imperial")}
-                accessibilityRole="button"
-                testID="units-imperial"
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    units === "imperial" && styles.segmentTextActive,
-                  ]}
-                >
-                  {t("settings.imperial")}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity
-              style={styles.sheetRow}
-              onPress={() => {
-                setSettingsOpen(false);
-                setActiveTab("profile");
-              }}
-              accessibilityRole="button"
-              testID="settings-profile"
-            >
-              <Text style={styles.sheetRowText}>{t("settings.profile")}</Text>
-              <Text style={styles.sheetChevron}>{">"}</Text>
-            </TouchableOpacity>
-            <Text style={styles.sheetNote}>{t("settings.attribution")}</Text>
-            <TouchableOpacity
-              style={styles.sheetDone}
-              onPress={() => setSettingsOpen(false)}
-              accessibilityRole="button"
-              testID="settings-done"
-            >
-              <Text style={styles.sheetDoneText}>{t("filter.done")}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -1603,127 +1413,14 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fff" },
   content: { flex: 1 },
-  loadError: {
-    color: "#b91c1c",
-    backgroundColor: "#fef2f2",
+  filterBar: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    fontSize: 12,
-  },
-  zoomHintOverlay: {
-    position: "absolute",
-    top: 8,
-    left: 0,
-    right: 0,
-    alignItems: "center",
-    zIndex: 5,
-  },
-  zoomHintBubble: {
-    backgroundColor: "rgba(255,255,255,0.95)",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  zoomHintText: { color: "#334155", fontSize: 12 },
-  mapControl: {
-    position: "absolute",
-    top: 12,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    paddingTop: 8,
+    paddingBottom: 4,
     backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    elevation: 3,
-    zIndex: 10,
-    shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
   },
-  mapControlLeft: { left: 12 },
-  mapControlRight: { right: 12 },
-  filterDot: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#dc2626",
-  },
-  sheetBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15,23,42,0.35)",
-    justifyContent: "flex-end",
-  },
-  sheetDismiss: { flex: 1 },
-  sheet: {
-    backgroundColor: "#fff",
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 28,
-    maxHeight: "85%",
-  },
-  sheetHandle: {
-    alignSelf: "center",
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: "#cbd5e1",
-    marginBottom: 10,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  sheetTitle: { fontSize: 18, fontWeight: "700", color: "#0f172a" },
-  sheetAction: { color: "#1e40af", fontWeight: "600", fontSize: 13 },
-  sheetLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#64748b",
-    marginTop: 14,
-    marginBottom: 6,
-    textTransform: "uppercase",
-  },
-  sheetChips: { paddingRight: 12 },
-  sheetDone: {
-    marginTop: 18,
-    backgroundColor: "#1e40af",
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  sheetDoneText: { color: "#fff", fontWeight: "700", fontSize: 15 },
-  sheetRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 14,
-    borderTopWidth: 1,
-    borderTopColor: "#e2e8f0",
-    marginTop: 10,
-  },
-  sheetRowText: { fontSize: 15, color: "#0f172a" },
-  sheetChevron: { color: "#94a3b8", fontSize: 18 },
-  sheetNote: { fontSize: 11, color: "#94a3b8", marginTop: 12 },
-  segmentRow: { flexDirection: "row", marginTop: 2 },
-  segmentButton: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 11,
-    borderRadius: 10,
-    backgroundColor: "#f1f5f9",
-    marginRight: 6,
-  },
-  segmentButtonActive: { backgroundColor: "#1e40af" },
-  segmentText: { color: "#334155", fontSize: 14, fontWeight: "600" },
-  segmentTextActive: { color: "#fff" },
   searchInput: {
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -1783,92 +1480,9 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1 },
   rowName: { fontSize: 15, fontWeight: "600" },
   rowMeta: { fontSize: 12, color: "#64748b", marginTop: 2 },
-  profileWrap: { flex: 1 },
-  profileContent: { padding: 16, paddingBottom: 40 },
-  profileBack: { color: "#1e40af", fontWeight: "600", marginBottom: 8 },
-  profileHeader: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
-  profileIdentity: { flex: 1 },
-  profileNameRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
-  profileName: { fontSize: 22, fontWeight: "700", color: "#0f172a" },
-  profileNameCount: { fontSize: 16, color: "#64748b", marginLeft: 5, fontWeight: "600" },
-  profileEditButton: { marginLeft: 8, padding: 4 },
-  profileEditIcon: { fontSize: 18, color: "#1e40af" },
-  profileEmail: { fontSize: 13, color: "#64748b", marginTop: 2 },
-  profileRemoveLink: {
-    fontSize: 12,
-    color: "#64748b",
-    marginTop: 8,
-    textDecorationLine: "underline",
-  },
-  profileNameInput: {
-    flex: 1,
-    minWidth: 120,
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#0f172a",
-    borderBottomWidth: 1,
-    borderBottomColor: "#94a3b8",
-    paddingVertical: 2,
-    paddingHorizontal: 0,
-  },
-  profileSaveChip: {
-    marginLeft: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: "#1e40af",
-  },
-  profileSaveChipText: { color: "#fff", fontSize: 12, fontWeight: "600" },
-  profileEditCancel: { marginLeft: 8, paddingVertical: 4 },
-  profileEditCancelText: { color: "#64748b", fontSize: 12, fontWeight: "600" },
-  dangerZone: {
-    marginTop: 24,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#e2e8f0",
-    alignItems: "flex-start",
-  },
-  dangerLink: { paddingVertical: 4 },
-  dangerLinkText: { color: "#b91c1c", fontSize: 13, fontWeight: "600" },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    padding: 24,
-  },
-  modalCard: { backgroundColor: "#fff", borderRadius: 14, padding: 20 },
-  modalTitle: { fontSize: 18, fontWeight: "700", color: "#0f172a" },
-  modalBody: { fontSize: 14, color: "#334155", marginTop: 8, lineHeight: 20 },
-  modalActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    gap: 8,
-    marginTop: 16,
-  },
-  modalCancel: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 8,
-    backgroundColor: "#f1f5f9",
-  },
-  modalCancelText: { color: "#334155", fontWeight: "600" },
-  dangerConfirm: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 8,
-    backgroundColor: "#b91c1c",
-  },
-  dangerConfirmText: { color: "#fff", fontWeight: "700" },
-  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#e2e8f0" },
-  avatarFallback: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "#e2e8f0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarInitial: { fontSize: 26, fontWeight: "700", color: "#475569" },
+  profileWrap: { flex: 1, padding: 16 },
+  profileTitle: { fontSize: 20, fontWeight: "700" },
+  profileText: { marginTop: 8, color: "#475569" },
   statsBox: {
     marginTop: 12,
     padding: 12,
@@ -1876,6 +1490,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8fafc",
   },
   statsText: { fontSize: 13, color: "#334155", marginTop: 2 },
+  leaderboardRow: {
+    marginTop: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  leaderboardRowMe: { backgroundColor: "#dbeafe" },
   input: {
     marginTop: 8,
     paddingHorizontal: 10,

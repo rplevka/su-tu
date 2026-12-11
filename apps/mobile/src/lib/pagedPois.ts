@@ -38,8 +38,6 @@ export type FetchAllPoisParams = {
   offset?: number;
   pageSize?: number;
   maxPages?: number;
-  onPage?: (features: PagedPoiFeature[], total: number) => void;
-  shouldStop?: () => boolean;
 };
 
 export type IdFeature = {
@@ -75,13 +73,7 @@ export function mergePoiFeaturesDeduped<T extends IdFeature>(...pages: T[][]): T
  */
 export async function loadAllPages<T extends IdFeature>(
   fetchPage: (limit: number, offset: number) => Promise<PageResult<T>>,
-  opts: {
-    pageSize: number;
-    startOffset: number;
-    maxPages: number;
-    onPage?: (features: T[], total: number) => void;
-    shouldStop?: () => boolean;
-  },
+  opts: { pageSize: number; startOffset: number; maxPages: number },
 ): Promise<{ features: T[]; total: number }> {
   const merged = new Map<number, T>();
   let total = Number.POSITIVE_INFINITY;
@@ -89,7 +81,6 @@ export async function loadAllPages<T extends IdFeature>(
   let pagesFetched = 0;
 
   while (merged.size < total && pagesFetched < opts.maxPages) {
-    if (opts.shouldStop?.()) break;
     const page = await fetchPage(opts.pageSize, offset);
     const pageTotal =
       typeof page.total === "number" && Number.isFinite(page.total) ? page.total : merged.size;
@@ -102,13 +93,6 @@ export async function loadAllPages<T extends IdFeature>(
       }
     }
     pagesFetched += 1;
-    if (opts.onPage) {
-      const snapshot = Array.from(merged.values()).sort(
-        (a, b) => a.properties.id - b.properties.id,
-      );
-      opts.onPage(snapshot, Number.isFinite(total) ? Math.max(total, snapshot.length) : snapshot.length);
-    }
-    if (opts.shouldStop?.()) break;
     if (features.length === 0) break;
     if (merged.size >= total) break;
     // Advance server offset by returned count so a short last page does not
@@ -123,26 +107,11 @@ export async function loadAllPages<T extends IdFeature>(
   return { features, total: finalTotal };
 }
 
-/** Server allows at most 2 degrees per bbox side (design 13.3). */
-export const DETAILED_VIEWPORT_MAX_SPAN_DEG = 2;
-
-export function isDetailedViewport(bbox: string | null | undefined): boolean {
-  if (!bbox) return false;
-  const parts = bbox.split(",").map(Number);
-  if (parts.length !== 4 || parts.some((value) => !Number.isFinite(value))) {
-    return false;
-  }
-  const [minLon, minLat, maxLon, maxLat] = parts;
-  if (maxLon <= minLon || maxLat <= minLat) return false;
-  return (
-    maxLon - minLon <= DETAILED_VIEWPORT_MAX_SPAN_DEG &&
-    maxLat - minLat <= DETAILED_VIEWPORT_MAX_SPAN_DEG
-  );
-}
-
 export function getPagedApiBase(): string {
   const envUrl =
-    typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_URL : undefined;
+    typeof process !== "undefined"
+      ? (process.env as Record<string, string | undefined>)["EXPO_PUBLIC_API_URL"]
+      : undefined;
   if (envUrl && envUrl.length > 0) {
     return envUrl.replace(/\/$/, "");
   }
@@ -194,8 +163,6 @@ export async function fetchAllPois(
     pageSize,
     startOffset,
     maxPages,
-    onPage: params.onPage,
-    shouldStop: params.shouldStop,
   });
 
   return {

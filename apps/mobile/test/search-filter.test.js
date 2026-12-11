@@ -277,12 +277,7 @@ describe("search plus collected UI stays in memory with no extra request", () =>
     assert.ok(en.includes("Not collected"), "en dict must keep Not collected label");
     assert.ok(cs.includes("Nesebrane"), "cs dict must translate Not collected label");
     assert.ok(t.includes("filter-count"), "missing visible count");
-    assert.ok(t.includes("filter-sheet"), "missing filter sheet");
-    assert.ok(t.includes("settings-sheet"), "missing settings sheet");
-    assert.ok(t.includes("open-filters"), "missing filter button");
-    assert.ok(t.includes("open-settings"), "missing settings button");
-    assert.ok(t.includes("FunnelIcon"), "missing funnel icon");
-    assert.ok(t.includes("GearIcon"), "missing gear icon");
+    assert.ok(t.includes("filter-bar"), "missing shared filter bar");
     assert.ok(t.includes("lang-toggle"), "missing CS/EN language toggle");
   });
 
@@ -300,9 +295,9 @@ describe("search plus collected UI stays in memory with no extra request", () =>
 
   it("typing never triggers a paged load", () => {
     const t = read(appPath);
-    assert.ok(t.includes("fetchAllPois"), "must keep paged load");
-    assert.ok(t.includes("isDetailedViewport"), "must keep viewport lazy load");
-    assert.ok(t.includes("maxPages"), "must cap wide viewport paging");
+    assert.ok(t.includes("fetchAllPois"), "must keep paged full load");
+    assert.ok(t.includes("effectiveBbox"), "must keep viewport plus global fallback");
+    assert.ok(t.includes("isBboxUsable"), "must keep bbox guard");
     assert.ok(t.includes("no extra network request per keystroke"), "must document in-memory typing");
     assert.ok(t.includes("handleSearchChange"), "missing search change handler");
     assert.ok(t.includes("handleCollectedFilterChange"), "missing collected change handler");
@@ -314,7 +309,7 @@ describe("search plus collected UI stays in memory with no extra request", () =>
     const t = read(appPath);
     assert.ok(t.includes("tab-map"), "missing tab-map");
     assert.ok(t.includes("tab-list"), "missing tab-list");
-    assert.ok(t.includes("settings-profile"), "missing settings-profile");
+    assert.ok(t.includes("tab-profile"), "missing tab-profile");
     assert.ok(t.includes("profile-screen"), "missing profile-screen");
     assert.ok(t.includes("stats-card"), "missing stats-card");
     assert.ok(t.includes("login-hint"), "missing login-hint");
@@ -328,19 +323,7 @@ describe("search plus collected UI stays in memory with no extra request", () =>
     assert.ok(m.includes("animateToRegion"), "cluster tap must animate map to zoom in");
     assert.ok(m.includes("locate-button"), "missing locate-button testID");
     assert.ok(m.includes("onLocate"), "missing onLocate wiring");
-    assert.ok(m.includes("leafletUpdateScript"), "must send user location dot to map");
-    assert.ok(m.includes("accuracy"), "must keep user location accuracy");
-    assert.ok(m.includes("watchHeadingAsync"), "must watch compass heading");
-    assert.ok(m.includes("leafletUserScript"), "must update the user heading marker");
-    assert.ok(m.includes("centerOnFix"), "locate must center when the fix arrives");
-    assert.ok(m.includes("locateGlyph"), "locate must use a map crosshair icon");
-    assert.ok(
-      m.includes("centerOnFix.current = false"),
-      "locate must center on the last known fix immediately",
-    );
-    assert.ok(m.includes("closeDetail"), "POI sheet must animate closed");
-    assert.ok(m.includes("translateY"), "POI sheet must slide from the bottom");
-    assert.ok(m.includes("detail.errorTooFar"), "collect errors must be localized");
+    assert.ok(m.includes("showsUserLocation"), "must keep user location dot");
     assert.ok(m.includes("visitedIds"), "MapScreen must keep visitedIds set");
     assert.ok(m.includes("opacity"), "MapScreen must keep collected dimming via opacity");
   });

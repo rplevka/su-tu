@@ -20,7 +20,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#bfe3f2"
+        "backgroundColor": "#ffffff"
       },
       "permissions": ["android.permission.ACCESS_FINE_LOCATION"],
       "package": "cz.sutu.app"

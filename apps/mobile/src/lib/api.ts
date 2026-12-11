@@ -13,6 +13,9 @@
  * (deleteProfile alias). All use SecureStore bearer via apiFetch and throw
  * inline errors with the first 300 chars of the body. DELETE success lets
  * logout clear the cached profile for local logout.
+ * Gamification: GET /leaderboard via fetchLeaderboard, GET /leaderboard/me via
+ * fetchMyLeaderboard, GET /points/me via fetchMyPoints. Visit success plus
+ * VisitApiError carry the points and revisit cooldown fields.
  */
 
 import * as SecureStore from "expo-secure-store";
@@ -44,6 +47,7 @@ export type PoiProperties = {
   metadata: Record<string, unknown>;
   accuracy_m?: number | null;
   distance_m?: number | null;
+  points_value?: number | null;
 };
 
 export type PoiFeature = {
@@ -106,6 +110,110 @@ export async function fetchStats(): Promise<StatsResponse> {
   return (await res.json()) as StatsResponse;
 }
 
+export type LeaderboardPeriod = "all" | "year" | "month";
+
+export type LeaderboardItem = {
+  rank: number | null;
+  user_id: number;
+  display_name: string;
+  points: number;
+  poi_count: number;
+  first_finds: number;
+};
+
+export type LeaderboardResponse = {
+  items: LeaderboardItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  period: LeaderboardPeriod;
+  category?: string | null;
+};
+
+export type FetchLeaderboardParams = {
+  period?: LeaderboardPeriod;
+  category?: string | null;
+  limit?: number;
+  offset?: number;
+};
+
+function leaderboardQuery(params: FetchLeaderboardParams): string {
+  const q = new URLSearchParams();
+  q.set("period", params.period ?? "all");
+  if (params.category) q.set("category", params.category);
+  if (params.limit != null) q.set("limit", String(params.limit));
+  if (params.offset != null) q.set("offset", String(params.offset));
+  return q.toString();
+}
+
+/** GET /leaderboard - public ranked board per S13.1. */
+export async function fetchLeaderboard(
+  params: FetchLeaderboardParams = {},
+): Promise<LeaderboardResponse> {
+  const res = await apiFetch(`/leaderboard?${leaderboardQuery(params)}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /leaderboard failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as LeaderboardResponse;
+}
+
+/** GET /leaderboard/me - current user's row, rank null when unranked. */
+export async function fetchMyLeaderboard(
+  params: Pick<FetchLeaderboardParams, "period" | "category"> = {},
+): Promise<LeaderboardItem> {
+  const q = new URLSearchParams();
+  q.set("period", params.period ?? "all");
+  if (params.category) q.set("category", params.category);
+  const res = await apiFetch(`/leaderboard/me?${q.toString()}`);
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /leaderboard/me failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as LeaderboardItem;
+}
+
+export type PointEvent = {
+  id: number;
+  kind: string;
+  points: number;
+  poi_id: number | null;
+  poi_name: string | null;
+  visit_id: number | null;
+  reverses_event_id: number | null;
+  created_at: string;
+  metadata: Record<string, unknown>;
+};
+
+export type PointsHistoryResponse = {
+  items: PointEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+/** GET /points/me - the caller's append-only points ledger. */
+export async function fetchMyPoints(
+  limit = 50,
+  offset = 0,
+): Promise<PointsHistoryResponse> {
+  const q = new URLSearchParams();
+  q.set("limit", String(limit));
+  q.set("offset", String(offset));
+  const res = await apiFetch(`/points/me?${q.toString()}`);
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /points/me failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as PointsHistoryResponse;
+}
+
 export type MeResponse = {
   id: number;
   email: string;
@@ -113,7 +221,6 @@ export type MeResponse = {
   role: string;
   created_at: string | null;
   is_active: boolean;
-  avatar_updated_at?: string | null;
 };
 
 export type ProfileResponse = MeResponse;
@@ -179,46 +286,6 @@ export async function updateProfile(display_name: string): Promise<ProfileRespon
   return (await res.json()) as ProfileResponse;
 }
 
-/** PUT /me/avatar - upload a base64 image, max 512 KB server-side. */
-export async function uploadAvatar(
-  image_base64: string,
-  mime: string,
-): Promise<{ avatar_updated_at: string | null }> {
-  const res = await apiFetch("/me/avatar", {
-    method: "PUT",
-    body: JSON.stringify({ image_base64, mime }),
-  });
-  if (res.status === 401) {
-    throw new Error("unauthorized");
-  }
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`PUT /me/avatar failed ${res.status} ${t.slice(0, 300)}`);
-  }
-  return (await res.json()) as { avatar_updated_at: string | null };
-}
-
-/** DELETE /me/avatar - remove the current profile picture. */
-export async function deleteAvatar(): Promise<void> {
-  const res = await apiFetch("/me/avatar", { method: "DELETE" });
-  if (res.status === 401) {
-    throw new Error("unauthorized");
-  }
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`DELETE /me/avatar failed ${res.status} ${t.slice(0, 300)}`);
-  }
-}
-
-/** Public avatar URL with a cache-busting timestamp. */
-export function avatarUrl(
-  profile: Pick<MeResponse, "id" | "avatar_updated_at"> | null | undefined,
-): string | null {
-  if (!profile?.avatar_updated_at) return null;
-  const version = encodeURIComponent(profile.avatar_updated_at);
-  return `${getApiBase()}/users/${profile.id}/avatar?v=${version}`;
-}
-
 /** GET /me/export - GDPR export per S12 S13.1. Uses SecureStore bearer via apiFetch. */
 export async function fetchExport(): Promise<Record<string, unknown>> {
   const res = await apiFetch("/me/export");
@@ -277,7 +344,9 @@ export async function deleteProfile(): Promise<{ detail: string; user_id: number
 
 export function getApiBase(): string {
   const envUrl =
-    typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_URL : undefined;
+    typeof process !== "undefined"
+      ? (process.env as Record<string, string | undefined>)["EXPO_PUBLIC_API_URL"]
+      : undefined;
   if (envUrl && envUrl.length > 0) {
     return envUrl.replace(/\/$/, "");
   }
@@ -409,6 +478,22 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return retryRes;
 }
 
+export type RegistrationMode = "open" | "invite";
+
+export type AuthConfig = {
+  registration_mode: RegistrationMode;
+};
+
+/** GET /auth/config - public switch between open and invite-only registration. */
+export async function fetchAuthConfig(): Promise<AuthConfig> {
+  const res = await apiFetch("/auth/config");
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /auth/config failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as AuthConfig;
+}
+
 export type RegisterResponse = {
   id: number;
   email: string;
@@ -425,15 +510,27 @@ export type RegisterResponse = {
  * (409 EMAIL_TAKEN) and validation failures (422 VALIDATION_ERROR) throw as
  * inline form errors without navigation - the caller surfaces e.message
  * inline in the register form.
+ *
+ * In invite mode the pasted code travels as invite_token; a missing or
+ * unusable token answers 403 INVITE_REQUIRED or 410 INVITATION_USED and the
+ * form stays on screen. Open mode omits the field entirely.
  */
 export async function register(
   email: string,
   password: string,
   displayName: string,
+  inviteToken?: string,
 ): Promise<RegisterResponse> {
+  const body: Record<string, unknown> = {
+    email,
+    password,
+    display_name: displayName,
+  };
+  const token = inviteToken?.trim();
+  if (token) body["invite_token"] = token;
   const res = await apiFetch("/auth/register", {
     method: "POST",
-    body: JSON.stringify({ email, password, display_name: displayName }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     const t = await res.text().catch(() => "");
@@ -567,22 +664,8 @@ export function mergePoiFeaturesDeduped(...pages: PoiFeature[][]): PoiFeature[] 
   return Array.from(byId.values()).sort((a, b) => a.properties.id - b.properties.id);
 }
 
-export async function fetchPoiById(id: number): Promise<PoiFeature> {
-  const res = await apiFetch(`/pois/${id}`);
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`GET /pois/${id} failed ${res.status}: ${text.slice(0, 200)}`);
-  }
-  return (await res.json()) as PoiFeature;
-}
-
 export async function fetchAllPois(
-  params: FetchPoisParams & {
-    pageSize?: number;
-    maxPages?: number;
-    onPage?: (features: PoiFeature[], total: number) => void;
-    shouldStop?: () => boolean;
-  },
+  params: FetchPoisParams & { pageSize?: number; maxPages?: number },
 ): Promise<PoiFeatureCollection> {
   const rawSize = params.pageSize ?? params.limit ?? 100;
   const pageSize = Math.min(Math.max(Math.floor(rawSize), 1), 100);
@@ -602,7 +685,6 @@ export async function fetchAllPois(
   let pagesFetched = 0;
 
   while (merged.size < total && pagesFetched < maxPages) {
-    if (params.shouldStop?.()) break;
     const page = await fetchPois({ ...base, limit: pageSize, offset });
     const pageTotal =
       typeof page.total === "number" && Number.isFinite(page.total) ? page.total : merged.size;
@@ -615,16 +697,6 @@ export async function fetchAllPois(
       }
     }
     pagesFetched += 1;
-    if (params.onPage) {
-      const snapshot = Array.from(merged.values()).sort(
-        (a, b) => a.properties.id - b.properties.id,
-      );
-      params.onPage(
-        snapshot,
-        Number.isFinite(total) ? Math.max(total, snapshot.length) : snapshot.length,
-      );
-    }
-    if (params.shouldStop?.()) break;
     if (features.length === 0) break;
     if (merged.size >= total) break;
     // Advance server offset by returned count so a short last page does not
@@ -712,12 +784,27 @@ export type PostVisitInput = {
   speed_mps?: number | null;
 };
 
+export type PointsBreakdown = {
+  base_points: number;
+  difficulty: number;
+  base_value: number;
+  base_awarded: number;
+  discovery_bonus: number;
+  revisit_awarded: number;
+};
+
 export type VisitSuccess = {
   id: number;
   poi_id: number;
   was_already_collected: boolean;
   distance_m: number | null;
   visited_at: string | null;
+  visit_rank?: number | null;
+  points_awarded?: number;
+  points_breakdown?: PointsBreakdown | null;
+  total_points?: number;
+  next_revisit_at?: string | null;
+  revisit_capped?: boolean;
 };
 
 export type ProblemJson = {
@@ -726,6 +813,7 @@ export type ProblemJson = {
   title: string;
   detail: string;
   request_id?: string | null;
+  next_revisit_at?: string | null;
 };
 
 export class VisitApiError extends Error {
@@ -736,6 +824,7 @@ export class VisitApiError extends Error {
   detail: string;
   request_id: string | null;
   retryAfter: number | null;
+  next_revisit_at: string | null;
 
   constructor(
     status: number,
@@ -751,6 +840,7 @@ export class VisitApiError extends Error {
     this.detail = problem.detail;
     this.request_id = problem.request_id ?? null;
     this.retryAfter = opts?.retryAfter ?? null;
+    this.next_revisit_at = problem.next_revisit_at ?? null;
   }
 }
 
@@ -810,6 +900,8 @@ export async function postVisit(input: PostVisitInput): Promise<VisitSuccess> {
         typeof body.request_id === "string"
           ? body.request_id
           : res.headers.get("X-Request-ID"),
+      next_revisit_at:
+        typeof body.next_revisit_at === "string" ? body.next_revisit_at : null,
     };
   } catch {
     const text = await res.text().catch(() => "");

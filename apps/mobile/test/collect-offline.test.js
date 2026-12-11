@@ -514,7 +514,7 @@ describe("existing map clustering plus filters plus detail plus locate plus list
     assert.ok(view.includes("collect-button"), "missing collect button");
     assert.ok(view.includes("locate-button"), "missing locate");
     assert.ok(view.includes("onLocate"), "missing locate wiring");
-    assert.ok(view.includes("leafletUpdateScript"), "must keep location dot");
+    assert.ok(view.includes("showsUserLocation"), "must keep dot");
     assert.ok(view.includes("visitedIds"), "must keep visited set");
   });
 

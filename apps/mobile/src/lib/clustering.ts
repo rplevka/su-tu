@@ -309,7 +309,6 @@ function historyTimeValue(visitedAt: string | null): number {
 export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends HistoryPoi>(
   visits: TVisit[] | null | undefined,
   pois: TPoi[] | null | undefined,
-  extraNames?: Map<number, string> | Record<number, string>,
 ): Array<HistoryEntry & { visit: TVisit }> {
   if (!visits || !Array.isArray(visits)) return [];
   const names = new Map<number, string>();
@@ -321,16 +320,6 @@ export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends Hist
       const rawName = (poi as TPoi)?.properties?.name;
       if (typeof rawName === "string" && rawName.length > 0) {
         names.set(id, rawName);
-      }
-    }
-  }
-  if (extraNames) {
-    const entries =
-      extraNames instanceof Map ? extraNames.entries() : Object.entries(extraNames);
-    for (const [key, value] of entries) {
-      const id = typeof key === "number" ? key : Number(key);
-      if (Number.isFinite(id) && typeof value === "string" && value.length > 0) {
-        names.set(id, value);
       }
     }
   }

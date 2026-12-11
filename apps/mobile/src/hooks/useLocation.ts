@@ -7,7 +7,6 @@
 import { useCallback, useState } from "react";
 import * as Location from "expo-location";
 import { t as translate } from "@su-tu/shared";
-import { DETECT_MOCK_LOCATION, effectiveIsMock } from "../lib/features";
 import { getInitialLocale } from "../lib/locale";
 
 export type MobilePosition = {
@@ -48,7 +47,7 @@ export function useLocation() {
         lon: fix.coords.longitude,
         accuracy: fix.coords.accuracy ?? null,
         timestamp: fix.timestamp,
-        is_mock: effectiveIsMock(fix.mocked ?? false, DETECT_MOCK_LOCATION),
+        is_mock: fix.mocked ?? false,
         speed_mps: fix.coords.speed ?? null,
       });
     } catch (e) {

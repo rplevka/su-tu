@@ -124,12 +124,11 @@ describe("useLocation hook", () => {
 });
 
 describe("MapScreen", () => {
-  it("uses a Leaflet WebView map with plain markers", () => {
+  it("uses react-native-maps with plain markers", () => {
     const t = read(mapPath);
-    assert.ok(t.includes("react-native-webview"), "missing react-native-webview");
-    assert.ok(t.includes("leafletHtml"), "missing Leaflet map html");
-    assert.ok(t.includes("onLoadEnd"), "must mark the map ready when the page loads");
-    assert.ok(t.includes("leafletUpdateScript"), "missing Leaflet marker updates");
+    assert.ok(t.includes("react-native-maps"), "missing react-native-maps");
+    assert.ok(t.includes("MapView"), "missing MapView");
+    assert.ok(t.includes("Marker"), "missing Marker");
     assert.ok(t.includes("bboxFromRegion"), "missing bboxFromRegion");
     assert.ok(t.includes("onRegionChange"), "missing region to bbox wiring");
   });
@@ -215,15 +214,14 @@ describe("MapScreen", () => {
 });
 
 describe("App tabs scaffold", () => {
-  it("has Map and List bottom tabs with profile in settings", () => {
+  it("has Map List Profile bottom tabs with Map primary", () => {
     const t = read(appPath);
     assert.ok(t.includes("nav.map"), "Map tab must use nav.map i18n key");
     assert.ok(t.includes("nav.list"), "List tab must use nav.list i18n key");
+    assert.ok(t.includes("nav.profile"), "Profile tab must use nav.profile i18n key");
     assert.ok(t.includes("tab-map"), "missing tab-map testID");
     assert.ok(t.includes("tab-list"), "missing tab-list testID");
-    assert.ok(!t.includes("tab-profile"), "Profile must not be a bottom tab");
-    assert.ok(t.includes("settings-profile"), "missing settings-profile testID");
-    assert.ok(t.includes("profile-back"), "missing profile-back testID");
+    assert.ok(t.includes("tab-profile"), "missing tab-profile testID");
   });
 
   it("List shows same filtered POIs", () => {

@@ -2,8 +2,6 @@
   "extends": "@su-tu/tsconfig/mobile.json",
   "compilerOptions": {
     "baseUrl": ".",
-    "allowImportingTsExtensions": true,
-    "noEmit": true,
     "paths": {
       "@/*": ["src/*"]
     }

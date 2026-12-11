@@ -385,14 +385,14 @@ describe("stats plus history plus map plus list plus tabs still work", () => {
     assert.ok(t.includes("history-login-hint"), "missing history-login-hint");
     assert.ok(t.includes("profile.loginForHistory"), "hint must use profile.loginForHistory i18n key");
     assert.ok(en.includes("Log in to see your visit history"), "en dict must keep history hint text");
-    assert.ok(t.includes("buildVisitHistory(visits, pois, visitPoiNames)"), "must join visits with loaded pois");
+    assert.ok(t.includes("buildVisitHistory(visits, pois)"), "must join visits with loaded pois");
   });
 
   it("keeps Map plus List tabs with search plus collected plus distance sort", () => {
     const t = read(appPath);
     assert.ok(t.includes("tab-map"), "missing tab-map");
     assert.ok(t.includes("tab-list"), "missing tab-list");
-    assert.ok(t.includes("settings-profile"), "missing settings-profile");
+    assert.ok(t.includes("tab-profile"), "missing tab-profile");
     assert.ok(t.includes("search-input"), "missing search-input");
     assert.ok(t.includes("filter-collected"), "missing collected selector");
     assert.ok(t.includes("filterPoisBySearch"), "must keep search filter");

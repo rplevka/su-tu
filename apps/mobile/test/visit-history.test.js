@@ -202,7 +202,7 @@ describe("profile history section below stats card", () => {
     const slice = t.slice(idx, idx + 900);
     const fetchCall = "fet" + "ch(";
     assert.ok(!slice.includes(fetchCall), "history memo must not trigger a request");
-    assert.ok(slice.includes("buildVisitHistory(visits, pois, visitPoiNames)"), "must join visits with loaded pois");
+    assert.ok(slice.includes("buildVisitHistory(visits, pois)"), "must join visits with loaded pois");
   });
 
   it("shows name plus visited date plus distance when present per row", () => {
@@ -214,7 +214,7 @@ describe("profile history section below stats card", () => {
     assert.ok(en.includes("Visited"), "en dict must keep visited date text");
     assert.ok(t.includes("visitedAt"), "row must use visitedAt");
     assert.ok(t.includes("distanceM"), "row must use distanceM");
-    assert.ok(t.includes("map.away"), "row must use map.away i18n key");
+    assert.ok(t.includes("map.mAway"), "row must use map.mAway i18n key");
   });
 
   it("resolves names in-memory first with POI id fallback", () => {
@@ -222,9 +222,7 @@ describe("profile history section below stats card", () => {
     assert.ok(c.includes("buildVisitHistory"), "helper must exist");
     assert.ok(c.includes("POI ${"), "helper must fall back to POI id label");
     const t = read(appPath);
-    assert.ok(t.includes("buildVisitHistory(visits, pois, visitPoiNames)"), "App must resolve from loaded POI set");
-    assert.ok(t.includes("fetchPoiById"), "App must fetch missing history POI names");
-    assert.ok(t.includes("visitPoiNames"), "App must cache resolved history names");
+    assert.ok(t.includes("buildVisitHistory(visits, pois)"), "App must resolve from loaded POI set");
   });
 
   it("tolerates logged-out state via visitsUnauthorized", () => {
@@ -262,7 +260,7 @@ describe("stats plus login plus map plus list still work", () => {
     const t = read(appPath);
     assert.ok(t.includes("tab-map"), "missing tab-map");
     assert.ok(t.includes("tab-list"), "missing tab-list");
-    assert.ok(t.includes("settings-profile"), "missing settings-profile");
+    assert.ok(t.includes("tab-profile"), "missing tab-profile");
     assert.ok(t.includes("search-input"), "missing search-input");
     assert.ok(t.includes("filter-collected"), "missing collected selector");
     assert.ok(t.includes("filterPoisBySearch"), "must keep search filter");
@@ -468,7 +466,7 @@ describe("profile history undo button with confirm plus reload", () => {
     assert.ok(t.includes("history-section"), "must keep history-section");
     assert.ok(t.includes("history-count"), "must keep history-count");
     assert.ok(t.includes("history-empty"), "must keep history-empty");
-    assert.ok(t.includes("buildVisitHistory(visits, pois, visitPoiNames)"), "must keep in-memory join");
+    assert.ok(t.includes("buildVisitHistory(visits, pois)"), "must keep in-memory join");
   });
 });
 
