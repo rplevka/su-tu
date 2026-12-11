@@ -1,0 +1,285 @@
+"""Tests for named waterway relation source extraction."""
+
+from __future__ import annotations
+
+import json
+import struct
+import zlib
+from pathlib import Path
+
+import pytest
+
+from etl.pbf_stream_sources import (
+    build_stream_sources,
+    first_main_stream_member,
+    read_waterway_relations,
+)
+
+
+def _varint(value: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        if value:
+            out.append(byte | 0x80)
+        else:
+            out.append(byte)
+            return bytes(out)
+
+
+def _zigzag(value: int) -> int:
+    return (value << 1) ^ (value >> 63)
+
+
+def _key(field: int, wire: int) -> bytes:
+    return _varint((field << 3) | wire)
+
+
+def _field_varint(field: int, value: int) -> bytes:
+    return _key(field, 0) + _varint(value)
+
+
+def _field_bytes(field: int, value: bytes) -> bytes:
+    return _key(field, 2) + _varint(len(value)) + value
+
+
+def _packed(field: int, values: list[int]) -> bytes:
+    return _field_bytes(field, b"".join(_varint(value) for value in values))
+
+
+def _packed_signed(field: int, values: list[int]) -> bytes:
+    return _field_bytes(field, b"".join(_varint(_zigzag(value)) for value in values))
+
+
+def _node(node_id: int, lon: float, lat: float) -> bytes:
+    scale = 10_000_000
+    body = _field_varint(1, _zigzag(node_id))
+    body += _field_varint(8, _zigzag(int(lat * scale)))
+    body += _field_varint(9, _zigzag(int(lon * scale)))
+    return body
+
+
+def _way(way_id: int, refs: list[int]) -> bytes:
+    deltas: list[int] = []
+    previous = 0
+    for ref in refs:
+        deltas.append(ref - previous)
+        previous = ref
+    return _field_varint(1, way_id) + _packed_signed(8, deltas)
+
+
+def _relation(
+    relation_id: int,
+    keys: list[int],
+    vals: list[int],
+    member_way_ids: list[int],
+    roles: list[int],
+) -> bytes:
+    deltas: list[int] = []
+    previous = 0
+    for way_id in member_way_ids:
+        deltas.append(way_id - previous)
+        previous = way_id
+    return (
+        _field_varint(1, relation_id)
+        + _packed(2, keys)
+        + _packed(3, vals)
+        + _packed(8, roles)
+        + _packed_signed(9, deltas)
+        + _packed(10, [1] * len(member_way_ids))
+    )
+
+
+def _stream_pbf(path: Path) -> None:
+    strings = [
+        "",
+        "type",
+        "waterway",
+        "stream",
+        "name",
+        "Test Creek",
+        "side_stream",
+        "main_stream",
+        "river",
+        "name:cs",
+        "Test River",
+        "Missing Creek",
+        "Outside",
+    ]
+    stringtable = b"".join(_field_bytes(1, value.encode()) for value in strings)
+
+    nodes = b"".join(
+        _field_bytes(
+            1,
+            _node(node_id, lon, lat),
+        )
+        for node_id, lon, lat in (
+            (20, 14.41, 50.01),
+            (21, 14.42, 50.02),
+            (22, 14.43, 50.03),
+            (30, 14.51, 50.11),
+            (31, 14.52, 50.12),
+            (40, 20.0, 50.0),
+            (41, 20.1, 50.1),
+        )
+    )
+    ways = b"".join(
+        _field_bytes(3, _way(way_id, refs))
+        for way_id, refs in (
+            (10, [20, 21]),
+            (11, [20, 22]),
+            (12, [30, 31]),
+            (14, [40, 41]),
+        )
+    )
+    relations = (
+        _field_bytes(
+            4,
+            _relation(
+                100,
+                keys=[1, 2, 4],
+                vals=[2, 3, 5],
+                member_way_ids=[10, 11],
+                roles=[6, 7],
+            ),
+        )
+        + _field_bytes(
+            4,
+            _relation(
+                101,
+                keys=[1, 2, 9],
+                vals=[2, 8, 10],
+                member_way_ids=[12],
+                roles=[0],
+            ),
+        )
+        + _field_bytes(
+            4,
+            _relation(
+                102,
+                keys=[1, 2, 4],
+                vals=[2, 3, 11],
+                member_way_ids=[13],
+                roles=[7],
+            ),
+        )
+        + _field_bytes(
+            4,
+            _relation(
+                103,
+                keys=[1, 2],
+                vals=[2, 3],
+                member_way_ids=[11],
+                roles=[7],
+            ),
+        )
+        + _field_bytes(
+            4,
+            _relation(
+                104,
+                keys=[1, 2, 4],
+                vals=[2, 3, 12],
+                member_way_ids=[14],
+                roles=[7],
+            ),
+        )
+    )
+    group = nodes + ways + relations
+    block = (
+        _field_bytes(1, stringtable)
+        + _field_bytes(2, group)
+        + _field_varint(17, 100)
+        + _field_varint(19, 0)
+        + _field_varint(20, 0)
+    )
+
+    def blob(kind: str, payload: bytes) -> bytes:
+        compressed = zlib.compress(payload)
+        blob_body = _field_varint(2, len(payload)) + _field_bytes(3, compressed)
+        header = _field_bytes(1, kind.encode()) + _field_varint(3, len(blob_body))
+        return struct.pack(">I", len(header)) + header + blob_body
+
+    path.write_bytes(blob("OSMHeader", b"") + blob("OSMData", block))
+
+
+def test_read_waterway_relations_keeps_named_river_and_stream(tmp_path: Path) -> None:
+    pbf = tmp_path / "streams.osm.pbf"
+    _stream_pbf(pbf)
+
+    relations = read_waterway_relations(pbf)
+
+    assert [
+        (
+            relation.relation_id,
+            relation.name,
+            relation.waterway,
+            relation.member_way_ids,
+            relation.member_roles,
+        )
+        for relation in relations
+    ] == [
+        (100, "Test Creek", "stream", (10, 11), ("side_stream", "main_stream")),
+        (101, "Test River", "river", (12,), ("",)),
+        (102, "Missing Creek", "stream", (13,), ("main_stream",)),
+        (104, "Outside", "stream", (14,), ("main_stream",)),
+    ]
+
+
+def test_first_main_stream_member(tmp_path: Path) -> None:
+    pbf = tmp_path / "streams.osm.pbf"
+    _stream_pbf(pbf)
+    relations = read_waterway_relations(pbf)
+
+    assert first_main_stream_member(relations[0]) == (11, "main_stream")
+    assert first_main_stream_member(relations[1]) == (12, "")
+    assert first_main_stream_member(relations[2]) == (13, "main_stream")
+
+
+def test_build_stream_sources_uses_first_main_stream_node(tmp_path: Path) -> None:
+    pbf = tmp_path / "streams.osm.pbf"
+    _stream_pbf(pbf)
+
+    sources = build_stream_sources(pbf, read_waterway_relations(pbf))
+
+    assert [
+        (
+            source.relation_id,
+            source.name,
+            source.way_id,
+            source.member_role,
+            source.node_id,
+        )
+        for source in sources
+    ] == [
+        (100, "Test Creek", 11, "main_stream", 20),
+        (101, "Test River", 12, "", 30),
+    ]
+    assert sources[0].lon == pytest.approx(14.41)
+    assert sources[0].lat == pytest.approx(50.01)
+    assert sources[1].lon == pytest.approx(14.51)
+    assert sources[1].lat == pytest.approx(50.11)
+
+
+def test_build_stream_sources_skips_outside_czechia(tmp_path: Path) -> None:
+    pbf = tmp_path / "streams.osm.pbf"
+    _stream_pbf(pbf)
+
+    sources = build_stream_sources(pbf, read_waterway_relations(pbf))
+
+    assert [source.relation_id for source in sources] == [100, 101]
+
+
+def test_cli_writes_stream_sources(tmp_path: Path) -> None:
+    from etl.pbf_stream_sources import main
+
+    pbf = tmp_path / "streams.osm.pbf"
+    out = tmp_path / "streams.json"
+    _stream_pbf(pbf)
+
+    assert main(["--pbf", str(pbf), "--out", str(out)]) == 0
+
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["relations"] == 4
+    assert payload["sources"] == 2
+    assert [candidate["relation_id"] for candidate in payload["candidates"]] == [100, 101]
