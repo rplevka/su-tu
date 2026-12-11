@@ -123,6 +123,8 @@ export const en = {
   "auth.inviteOnly": "Registration is invite only. Open the register page with your invitation link.",
   "auth.inviteRegisterLink": "Open the register page",
   "auth.inviteRequired": "Registration is invite only. Ask an admin for an invitation link.",
+  "auth.inviteCode": "invite code",
+  "auth.inviteCodeHint": "Paste the invite code from your invitation link.",
   "auth.openHint": "Registration is open. Create an account below.",
   "auth.inviteEmailLocked": "This invitation is bound to {email}.",
   "auth.inviteExpires": "Invitation expires {date}.",

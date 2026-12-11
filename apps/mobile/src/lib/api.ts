@@ -478,6 +478,22 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   return retryRes;
 }
 
+export type RegistrationMode = "open" | "invite";
+
+export type AuthConfig = {
+  registration_mode: RegistrationMode;
+};
+
+/** GET /auth/config - public switch between open and invite-only registration. */
+export async function fetchAuthConfig(): Promise<AuthConfig> {
+  const res = await apiFetch("/auth/config");
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /auth/config failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as AuthConfig;
+}
+
 export type RegisterResponse = {
   id: number;
   email: string;
@@ -494,15 +510,27 @@ export type RegisterResponse = {
  * (409 EMAIL_TAKEN) and validation failures (422 VALIDATION_ERROR) throw as
  * inline form errors without navigation - the caller surfaces e.message
  * inline in the register form.
+ *
+ * In invite mode the pasted code travels as invite_token; a missing or
+ * unusable token answers 403 INVITE_REQUIRED or 410 INVITATION_USED and the
+ * form stays on screen. Open mode omits the field entirely.
  */
 export async function register(
   email: string,
   password: string,
   displayName: string,
+  inviteToken?: string,
 ): Promise<RegisterResponse> {
+  const body: Record<string, unknown> = {
+    email,
+    password,
+    display_name: displayName,
+  };
+  const token = inviteToken?.trim();
+  if (token) body["invite_token"] = token;
   const res = await apiFetch("/auth/register", {
     method: "POST",
-    body: JSON.stringify({ email, password, display_name: displayName }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     const t = await res.text().catch(() => "");
