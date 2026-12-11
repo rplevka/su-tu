@@ -972,3 +972,78 @@ html, body, #root {
   color: #475569;
   font-size: 12px;
 }
+
+/* Register page §12 invite-only registration */
+.register-page {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.register-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.register-card h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--su-tu-blue);
+}
+
+.register-card h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.profile-success {
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Manual invite code fallback on /register §12 */
+.invite-code-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Admin invitations §12, §13.1 */
+[data-testid="invitation-list"] {
+  width: 100%;
+  font-size: 12px;
+}
+
+[data-testid="invitation-list"] th,
+[data-testid="invitation-list"] td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+
+[data-testid="invitation-url"] {
+  display: block;
+  word-break: break-all;
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 6px 8px;
+}

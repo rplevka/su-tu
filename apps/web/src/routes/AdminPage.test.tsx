@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { listStaging, reviewStaging } from "../lib/api";
+import { listStaging, reviewStaging, createInvitation, listInvitations, revokeInvitation } from "../lib/api";
 import { AdminPage } from "./AdminPage";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -175,5 +175,107 @@ describe("AdminPage gamification category config", () => {
     expect(pageSrc).toContain("category-accuracy");
     expect(pageSrc).toContain('config["default_radius_m"]');
     expect(pageSrc).toContain('config["max_accuracy_m"]');
+  });
+});
+
+describe("AdminPage invitations", () => {
+  it("has a create form, one-time url plus copy button and revoke rows", () => {
+    for (const id of [
+      "invitations-section",
+      "invitation-role",
+      "invitation-email",
+      "invitation-expiry",
+      "invitation-note",
+      "invitation-create",
+      "invitation-url",
+      "invitation-copy",
+      "invitation-list",
+      "invitation-revoke-",
+      "invitation-success",
+      "invitation-error",
+    ]) {
+      expect(pageSrc).toContain(id);
+    }
+    expect(pageSrc).toContain("createInvitation");
+    expect(pageSrc).toContain("listInvitations");
+    expect(pageSrc).toContain("revokeInvitation");
+  });
+
+  it("creates an invitation then refetches the list", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), init });
+        if ((init?.method ?? "GET") === "POST") {
+          return new Response(
+            JSON.stringify({
+              id: 11,
+              url: "http://localhost:15173/register#invite=tok-11",
+              role: "user",
+              email: null,
+              expires_at: "2026-01-08T10:00:00Z",
+              created_at: "2026-01-01T10:00:00Z",
+            }),
+            { status: 201 },
+          );
+        }
+        return new Response(JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }), {
+          status: 200,
+        });
+      }),
+    );
+    const created = await createInvitation({ role: "user", expires_in_days: 7 });
+    await listInvitations({ status: "all", limit: 50, offset: 0 });
+    expect(created.url).toContain("/register#invite=");
+    expect(calls.length).toBe(2);
+    expect(calls[0].url).toContain("/admin/invitations");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(calls[1].url).toContain("/admin/invitations");
+    expect(calls[1].url).toContain("status=all");
+  });
+
+  it("revokes a pending invite then refetches the list without a reload", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url: String(url), init });
+        if (String(url).includes("/revoke")) {
+          return new Response(
+            JSON.stringify({
+              invitation: {
+                id: 12,
+                role: "user",
+                email: null,
+                note: null,
+                status: "revoked",
+                created_by: "admin@example.com",
+                used_by: null,
+                created_at: "2026-01-01T10:00:00Z",
+                expires_at: "2026-01-08T10:00:00Z",
+                used_at: null,
+                revoked_at: "2026-01-02T10:00:00Z",
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }), {
+          status: 200,
+        });
+      }),
+    );
+    const revoked = await revokeInvitation(12);
+    await listInvitations({ status: "pending" });
+    expect(revoked.status).toBe("revoked");
+    expect(calls.length).toBe(2);
+    expect(calls[0].url).toContain("/admin/invitations/12/revoke");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(calls[1].url).toContain("status=pending");
+    const revokeIdx = pageSrc.indexOf("await revokeInvitation(id)");
+    const refetchIdx = pageSrc.indexOf("await loadInvitations();", revokeIdx);
+    expect(revokeIdx).toBeGreaterThan(-1);
+    expect(refetchIdx).toBeGreaterThan(revokeIdx);
   });
 });
