@@ -1,5 +1,6 @@
 """Invitation schema, admin API and bootstrap CLI - §14 DDL, §12 auth, §13.1."""
 
+import asyncio
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -117,6 +118,27 @@ async def _make_user_token(client: AsyncClient) -> str:
 async def _cleanup_invitations(db_session, ids: list[int]) -> None:
     for invitation_id in ids:
         await db_session.execute(text("DELETE FROM invitations WHERE id=:i"), {"i": invitation_id})
+    await db_session.commit()
+
+
+async def _insert_user(db_session, email: str) -> int:
+    result = await db_session.execute(
+        text(
+            """
+            INSERT INTO users (email, display_name, password_hash)
+            VALUES (:e, 'Invite Fixture', 'x')
+            RETURNING id
+            """
+        ),
+        {"e": email},
+    )
+    user_id = int(result.scalar() or 0)
+    await db_session.commit()
+    return user_id
+
+
+async def _delete_user(db_session, user_id: int) -> None:
+    await db_session.execute(text("DELETE FROM users WHERE id=:i"), {"i": user_id})
     await db_session.commit()
 
 
@@ -249,6 +271,8 @@ async def test_admin_create_blank_email_becomes_null(client: AsyncClient, db_ses
     [
         {"role": "superuser"},
         {"expires_in_days": 0},
+        {"expires_in_days": 91},
+        {"expires_in_days": 100000},
         {"note": "x" * 501},
         {"email": "not-an-email"},
     ],
@@ -495,6 +519,22 @@ async def test_consume_invitation_rejects_expired_and_unknown(db_session):
         await _cleanup_invitations(db_session, [invitation_id])
 
 
+async def test_create_invitation_rejects_excessive_expiry_direct(db_session):
+    from app.modules.auth.models import User
+    from app.modules.invitations import service
+
+    email = _unique_email("expiry")
+    user_id = await _insert_user(db_session, email)
+    try:
+        admin = await db_session.get(User, user_id)
+        assert admin is not None
+        with pytest.raises(ValueError):
+            await service.create_invitation(db_session, admin=admin, expires_in_days=100000)
+    finally:
+        await db_session.rollback()
+        await _delete_user(db_session, user_id)
+
+
 # ---------------------------------------------------------------------------
 # Bootstrap CLI (§ deploy order)
 # ---------------------------------------------------------------------------
@@ -502,18 +542,7 @@ async def test_promote_admin_cli(db_session, capsys):
     from app.core.promote_admin import promote
 
     email = _unique_email("promote")
-    result = await db_session.execute(
-        text(
-            """
-            INSERT INTO users (email, display_name, password_hash)
-            VALUES (:e, 'Promote Me', 'x')
-            RETURNING id
-            """
-        ),
-        {"e": email},
-    )
-    user_id = int(result.scalar() or 0)
-    await db_session.commit()
+    user_id = await _insert_user(db_session, email)
     try:
         assert await promote(f"  {email.upper()} ") is True
         role = (
@@ -525,5 +554,31 @@ async def test_promote_admin_cli(db_session, capsys):
         assert await promote("missing@example.com") is False
         assert "user not found" in capsys.readouterr().out
     finally:
-        await db_session.execute(text("DELETE FROM users WHERE id=:i"), {"i": user_id})
-        await db_session.commit()
+        await _delete_user(db_session, user_id)
+
+
+async def test_promote_admin_main_accepts_email_flag(db_session, capsys):
+    from app.core.promote_admin import main
+
+    email = _unique_email("cli")
+    user_id = await _insert_user(db_session, email)
+    try:
+        # main() calls asyncio.run, so run it outside the test event loop.
+        code = await asyncio.to_thread(main, ["--email", email.upper()])
+        assert code == 0
+        assert f"promoted {email}" in capsys.readouterr().out
+        role = (
+            await db_session.execute(text("SELECT role FROM users WHERE id=:i"), {"i": user_id})
+        ).scalar()
+        assert role == "admin"
+    finally:
+        await _delete_user(db_session, user_id)
+
+
+@pytest.mark.parametrize("argv", [["--email", "not-an-email"], []])
+def test_promote_admin_main_rejects_bad_input(argv):
+    from app.core.promote_admin import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(argv)
+    assert exc.value.code == 2

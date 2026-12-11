@@ -1,11 +1,12 @@
 """Bootstrap CLI - promote an existing user to admin (§12 auth, deploy order).
 
 Usage:
-    uv run python -m app.core.promote_admin anna@example.com
+    uv run python -m app.core.promote_admin --email anna@example.com
 
-Prints `promoted <email>` on success or `user not found`. The email is
-normalized to lowercase before lookup. Use this to create the first admin
-before registration switches to invite mode.
+A positional email is also accepted for convenience. Prints `promoted <email>`
+on success or `user not found`. The email is normalized to lowercase before
+lookup. Use this to create the first admin before registration switches to
+invite mode.
 """
 
 import argparse
@@ -17,6 +18,15 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.modules.auth.models import User
+
+
+def _is_valid_email(value: str) -> bool:
+    """Cheap RFC-ish shape check, matching the auth register validation."""
+    candidate = value.strip().lower()
+    if " " in candidate or "@" not in candidate:
+        return False
+    parts = candidate.split("@")
+    return len(parts) == 2 and bool(parts[0]) and bool(parts[1]) and "." in parts[1]
 
 
 async def promote(email: str) -> bool:
@@ -46,9 +56,15 @@ async def promote(email: str) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Promote a su-tu user to admin")
-    parser.add_argument("email", help="Existing user email")
+    parser.add_argument("positional_email", nargs="?", metavar="email", help="Existing user email")
+    parser.add_argument("--email", dest="email_flag", help="Existing user email")
     args = parser.parse_args(argv)
-    promoted = asyncio.run(promote(args.email))
+    email = args.email_flag or args.positional_email
+    if not email:
+        parser.error("email is required: use --email <email>")
+    if not _is_valid_email(email):
+        parser.error("invalid email format")
+    promoted = asyncio.run(promote(email))
     return 0 if promoted else 1
 
 

@@ -17,7 +17,11 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.core.config import settings
 from app.modules.auth.models import User
 from app.modules.invitations.models import DEFAULT_EXPIRES_IN_DAYS, Invitation
-from app.modules.invitations.schemas import InvitationStatus, InvitationStatusFilter
+from app.modules.invitations.schemas import (
+    MAX_EXPIRES_IN_DAYS,
+    InvitationStatus,
+    InvitationStatusFilter,
+)
 
 _INVITATION_STATUSES: tuple[str, ...] = get_args(InvitationStatus)
 
@@ -122,8 +126,8 @@ async def create_invitation(
     """Create an invitation and return it with the raw token shown once."""
     if role not in ("user", "admin"):
         raise ValueError("role must be one of user, admin")
-    if expires_in_days < 1:
-        raise ValueError("expires_in_days must be >= 1")
+    if expires_in_days < 1 or expires_in_days > MAX_EXPIRES_IN_DAYS:
+        raise ValueError(f"expires_in_days must be in [1, {MAX_EXPIRES_IN_DAYS}]")
 
     now = datetime.now(UTC)
     raw = secrets.token_urlsafe(32)
