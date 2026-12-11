@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5173,
-    allowedHosts: ["su-tu.lan.plevka.cz", "su-tu.lan", "nas.lan", "localhost"],
+    allowedHosts: ["su-tu.plevka.cz", "su-tu.lan.plevka.cz", "su-tu.lan", "nas.lan", "localhost"],
     proxy: {
       "/api": {
         target: process.env.VITE_API_URL?.replace("/api/v1", "") ?? "http://localhost:8000",

@@ -57,6 +57,42 @@ export function bboxFromRegion(region: Region): string {
   ].join(",");
 }
 
+type Translate = (
+  key: Parameters<typeof tr>[1],
+  params?: Record<string, string | number>,
+) => string;
+
+/** Format an ISO cooldown date in the active locale, never as a raw ISO string. */
+export function formatCooldownDate(iso: string, locale: Locale): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return date.toLocaleString(locale === "cs" ? "cs-CZ" : "en-GB", {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    // Hermes without full Intl support - keep a readable local date.
+    return `${date.getDate()}. ${date.getMonth() + 1}. ${date.getFullYear()}`;
+  }
+}
+
+/** Localized revisit cooldown message for a 409 REVISIT_COOLDOWN response. */
+export function cooldownMessage(
+  error: { next_revisit_at?: string | null },
+  translate: Translate,
+  locale: Locale,
+): string {
+  const next = error.next_revisit_at;
+  if (!next) return translate("detail.revisitCooldownNoDate");
+  return translate("detail.revisitCooldown", {
+    date: formatCooldownDate(next, locale),
+  });
+}
+
 export function markerColorFor(categorySlug: string, fallback?: string): string {
   const token = (categoryTokens as Record<string, { color: string }>)[categorySlug];
   if (token?.color) return token.color;
@@ -147,6 +183,7 @@ export default function MapScreen({
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
+  const [visitResult, setVisitResult] = useState<VisitSuccess | null>(null);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
 
   const selectedId = selected?.properties.id ?? null;
@@ -154,6 +191,7 @@ export default function MapScreen({
     setCollecting(false);
     setCollectMsg(null);
     setCollectOk(false);
+    setVisitResult(null);
   }, [selectedId]);
 
   // Replay the pending offline queue on mount with selected set.
@@ -225,11 +263,26 @@ export default function MapScreen({
 
   const collectDisabled = selectedCollected || collecting || userLocation == null;
 
+  // Discovery note for the last successful collect: first finder, top 10, a
+  // paid revisit, or plain base points. The yearly cap wins over all of them.
+  const rankNote = visitResult?.revisit_capped
+    ? null
+    : visitResult && (visitResult.points_breakdown?.revisit_awarded ?? 0) > 0
+      ? t("detail.revisitNote")
+      : visitResult?.visit_rank === 1
+        ? t("detail.firstFinder")
+        : visitResult?.visit_rank != null && visitResult.visit_rank <= 10
+          ? t("detail.topTen")
+          : visitResult
+            ? t("detail.regularFinder")
+            : null;
+
   const handleCollect = async () => {
     if (!selected || !userLocation || collecting || selectedCollected) return;
     setCollecting(true);
     setCollectMsg(null);
     setCollectOk(false);
+    setVisitResult(null);
     const accuracy = userLocation.accuracy ?? 50;
     let timestamp: string;
     try {
@@ -256,6 +309,7 @@ export default function MapScreen({
         // haptics is best-effort on device
       }
       setCollectOk(true);
+      setVisitResult(visit);
       setCollectMsg(
         visit.was_already_collected ? t("detail.alreadyCollected") : t("detail.collectedOk"),
       );
@@ -277,6 +331,9 @@ export default function MapScreen({
               ? t("detail.rateLimitedWait", { seconds: e.retryAfter })
               : t("detail.rateLimited"),
           );
+        } else if (e.status === 409 || e.code === "REVISIT_COOLDOWN") {
+          // Show the formatted cooldown date, never the raw server English.
+          setCollectMsg(cooldownMessage(e, t, locale));
         } else if (
           e.status === 400 &&
           (e.code === "TOO_FAR" ||
@@ -451,6 +508,11 @@ export default function MapScreen({
                 : ""}
             </Text>
           )}
+          {selected.properties.points_value != null && (
+            <Text style={styles.detailPoints} testID="points-value">
+              {t("detail.pointsValue")}: {selected.properties.points_value}
+            </Text>
+          )}
           <TouchableOpacity
             style={[styles.collectButton, collectDisabled && styles.collectButtonDisabled]}
             onPress={handleCollect}
@@ -476,6 +538,33 @@ export default function MapScreen({
             >
               {collectMsg}
             </Text>
+          )}
+          {visitResult && (
+            <View style={styles.visitPoints} testID="visit-points">
+              {visitResult.points_awarded != null && (
+                <Text style={styles.collectOk}>
+                  {t("detail.visitPoints", { points: visitResult.points_awarded })}
+                </Text>
+              )}
+              {visitResult.visit_rank != null && (
+                <Text style={styles.detailMeta} testID="visit-rank">
+                  {t("detail.visitRank", { rank: visitResult.visit_rank })}
+                </Text>
+              )}
+              {rankNote && <Text style={styles.detailMeta}>{rankNote}</Text>}
+              {visitResult.revisit_capped && (
+                <Text style={styles.collectError} testID="revisit-capped">
+                  {t("detail.revisitCapped")}
+                </Text>
+              )}
+              {visitResult.next_revisit_at && (
+                <Text style={styles.detailMeta} testID="next-revisit">
+                  {t("detail.nextRevisit", {
+                    date: formatCooldownDate(visitResult.next_revisit_at, locale),
+                  })}
+                </Text>
+              )}
+            </View>
           )}
           {!userLocation && !selectedCollected && (
             <Text style={styles.collectHint} testID="collect-hint">
@@ -548,6 +637,7 @@ const styles = StyleSheet.create({
   },
   detailName: { fontSize: 16, fontWeight: "600" },
   detailMeta: { fontSize: 13, color: "#475569", marginTop: 2 },
+  detailPoints: { fontSize: 13, color: "#1e40af", marginTop: 2, fontWeight: "600" },
   detailClose: { color: "#1e40af", marginTop: 8, fontWeight: "600" },
   collectButton: {
     marginTop: 10,
@@ -560,6 +650,7 @@ const styles = StyleSheet.create({
   collectText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   collectTextDisabled: { color: "#475569" },
   collectStatus: { fontSize: 13, marginTop: 8 },
+  visitPoints: { marginTop: 8 },
   collectOk: { color: "#15803d" },
   collectError: { color: "#b91c1c" },
   collectHint: { fontSize: 12, color: "#64748b", marginTop: 6 },

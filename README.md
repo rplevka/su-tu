@@ -2,7 +2,7 @@
 
 *su tu* - Moravian Czech dialect for *jsem tu* / *I am here*.
 
-Czech app for collecting river confluences (*soutoky*) and springs (*prameny*) - geocaching for valleys. Extensible to churches, caves, lookouts, etc. Go to the point (30–50 m), log with GPS, collect it.
+Czech sibling to [hory.app](https://hory.app) for collecting river confluences (*soutoky*) and springs (*prameny*) - geocaching for valleys. Extensible to churches, caves, lookouts, etc. Go to the point (30–50 m), log with GPS, collect it.
 
 Hobby project for ~10 users. Two friends, vibe coding.
 

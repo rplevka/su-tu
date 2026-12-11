@@ -1,7 +1,7 @@
 """Auth schemas - validation per §12, §13.1, §8.4."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -10,6 +10,18 @@ class RegisterRequest(BaseModel):
     email: str = Field(..., description="User email")
     password: str = Field(..., min_length=8, max_length=128, description="Password >=8")
     display_name: str = Field(..., min_length=1, max_length=100, description="Display name")
+    invite_token: str | None = Field(
+        None, max_length=1024, description="Invitation token, required in invite mode"
+    )
+
+    @field_validator("invite_token")
+    @classmethod
+    def strip_invite_token(cls, v: str | None) -> str | None:
+        """Trim whitespace; blank becomes None so it counts as absent."""
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
 
     @field_validator("email")
     @classmethod
@@ -85,3 +97,29 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class RegistrationConfigResponse(BaseModel):
+    """Public auth config (§12 public auth config)."""
+
+    registration_mode: Literal["open", "invite"]
+
+
+class InvitationValidateRequest(BaseModel):
+    """Public invitation validation body. The token never appears in the URL."""
+
+    token: str = Field(..., max_length=1024, description="Raw invitation token")
+
+    @field_validator("token")
+    @classmethod
+    def strip_token(cls, v: str) -> str:
+        return v.strip()
+
+
+class InvitationValidateResponse(BaseModel):
+    """Validation result. Role is deliberately absent (§12)."""
+
+    valid: bool
+    reason: str | None = None
+    email: str | None = None
+    expires_at: datetime | None = None

@@ -44,9 +44,12 @@ import {
   deleteMe,
   deleteVisit,
   fetchAllPois,
+  fetchAuthConfig,
   fetchCategories,
   fetchExport,
+  fetchLeaderboard,
   fetchMe,
+  fetchMyLeaderboard,
   fetchMyVisits,
   fetchStats,
   isBboxUsable,
@@ -55,9 +58,11 @@ import {
   patchMe,
   register,
   type Category,
+  type LeaderboardItem,
   type MeResponse,
   type MyVisit,
   type PoiFeature,
+  type RegistrationMode,
   type StatsResponse,
   type VisitSuccess,
 } from "./lib/api";
@@ -101,6 +106,13 @@ export default function App() {
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [statsUnauthorized, setStatsUnauthorized] = useState(false);
+  const [myLeaderboard, setMyLeaderboard] = useState<LeaderboardItem | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
+  const [pointsLoading, setPointsLoading] = useState(false);
+  const [pointsError, setPointsError] = useState<string | null>(null);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [pointsRefresh, setPointsRefresh] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -108,6 +120,11 @@ export default function App() {
   const [registerEmail, setRegisterEmail] = useState("");
   const [registerPassword, setRegisterPassword] = useState("");
   const [registerDisplayName, setRegisterDisplayName] = useState("");
+  const [registerInviteCode, setRegisterInviteCode] = useState("");
+  const [registrationMode, setRegistrationMode] = useState<RegistrationMode | null>(null);
+  const [registrationModeError, setRegistrationModeError] = useState<string | null>(null);
+  const [registrationModeLoading, setRegistrationModeLoading] = useState(false);
+  const [configRefresh, setConfigRefresh] = useState(0);
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [registerBusy, setRegisterBusy] = useState(false);
   const [profile, setProfile] = useState<MeResponse | null>(null);
@@ -204,6 +221,35 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // Registration mode comes from GET /auth/config when the profile tab
+    // opens, and again when the config retry control bumps configRefresh.
+    // Unknown or failed mode never guesses "open": that would render a form
+    // that only fails at POST when the API is invite-only. Leaving invite mode
+    // drops any pasted code so a hidden value can never travel as invite_token.
+    if (activeTab !== "profile") return;
+    let cancelled = false;
+    setRegistrationModeLoading(true);
+    fetchAuthConfig()
+      .then((cfg) => {
+        if (cancelled) return;
+        setRegistrationMode(cfg.registration_mode);
+        if (cfg.registration_mode !== "invite") setRegisterInviteCode("");
+        setRegistrationModeError(null);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setRegistrationMode(null);
+        setRegistrationModeError(e instanceof Error ? e.message : "Failed to load config");
+      })
+      .finally(() => {
+        if (!cancelled) setRegistrationModeLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, configRefresh]);
+
+  useEffect(() => {
     if (activeTab !== "profile") return;
     let cancelled = false;
     async function loadStats() {
@@ -256,6 +302,58 @@ export default function App() {
     };
   }, [activeTab]);
 
+  useEffect(() => {
+    // Points card plus top-10 list load only for the active profile tab with
+    // an authenticated session. visitsUnauthorized flips to false after the
+    // first GET /visits/me succeeds, so logged-out users never hit these paths.
+    if (activeTab !== "profile" || visitsUnauthorized) return;
+    let cancelled = false;
+    // Two independent requests: a board failure must not hide the personal
+    // totals that succeeded, and vice versa. Each card owns its error state.
+    async function loadPoints() {
+      setPointsLoading(true);
+      setPointsError(null);
+      try {
+        const mine = await fetchMyLeaderboard({ period: "all" });
+        if (!cancelled) setMyLeaderboard(mine);
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setMyLeaderboard(null);
+          } else {
+            setPointsError(e instanceof Error ? e.message : "Failed to load points");
+          }
+        }
+      } finally {
+        if (!cancelled) setPointsLoading(false);
+      }
+    }
+    async function loadBoard() {
+      setBoardLoading(true);
+      setBoardError(null);
+      try {
+        const top = await fetchLeaderboard({ period: "all", limit: 10 });
+        if (!cancelled) setLeaderboard(top.items ?? []);
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setLeaderboard([]);
+          } else {
+            setLeaderboard([]);
+            setBoardError(e instanceof Error ? e.message : "Failed to load leaderboard");
+          }
+        }
+      } finally {
+        if (!cancelled) setBoardLoading(false);
+      }
+    }
+    loadPoints();
+    loadBoard();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, visitsUnauthorized, pointsRefresh]);
+
   const handleLogin = useCallback(async () => {
     setLoginBusy(true);
     setLoginError(null);
@@ -293,8 +391,15 @@ export default function App() {
       setVisitsUnauthorized(true);
       setStatsUnauthorized(true);
       setStatsError(null);
+      setMyLeaderboard(null);
+      setLeaderboard([]);
+      setPointsError(null);
+      setPointsLoading(false);
+      setBoardError(null);
+      setBoardLoading(false);
       setLoginError(null);
       setRegisterError(null);
+      setRegisterInviteCode("");
       // logout clears the cached profile so the UI returns to logged-out state
       setProfile(null);
       setProfileError(null);
@@ -318,8 +423,15 @@ export default function App() {
       // Posts email plus password plus display name to /auth/register (201
       // with display_name), then auto-logins with the same credentials
       // inside register() which stores the SecureStore access plus refresh
-      // pair and refetches visits plus stats.
-      await register(registerEmail, registerPassword, registerDisplayName);
+      // pair and refetches visits plus stats. Only invite mode sends the
+      // pasted code as invite_token; open mode never forwards residue from a
+      // previously selected invite mode, so the server sees a plain register.
+      await register(
+        registerEmail,
+        registerPassword,
+        registerDisplayName,
+        registrationMode === "invite" ? registerInviteCode.trim() : "",
+      );
       const fetched = await fetchMyVisits();
       setVisits(fetched);
       setVisitedIds(new Set(fetched.map((v) => v.poi_id)));
@@ -343,7 +455,13 @@ export default function App() {
     } finally {
       setRegisterBusy(false);
     }
-  }, [registerEmail, registerPassword, registerDisplayName]);
+  }, [
+    registerEmail,
+    registerPassword,
+    registerDisplayName,
+    registerInviteCode,
+    registrationMode,
+  ]);
 
   const handleSaveDisplayName = useCallback(async () => {
     // PATCH /me with display_name - inline edit-error stays on the form.
@@ -409,8 +527,15 @@ export default function App() {
         setVisitsUnauthorized(true);
         setStatsUnauthorized(true);
         setStatsError(null);
+        setMyLeaderboard(null);
+        setLeaderboard([]);
+        setPointsError(null);
+        setPointsLoading(false);
+        setBoardError(null);
+        setBoardLoading(false);
         setLoginError(null);
         setRegisterError(null);
+        setRegisterInviteCode("");
         setConfirmUndoId(null);
         setUndoBusyId(null);
         setUndoErrors({});
@@ -461,6 +586,9 @@ export default function App() {
         } catch {
           // keep reloaded visits even when stats reload fails
         }
+        // Undo reverses points server-side - refresh the points card and board
+        // while the profile tab stays active.
+        setPointsRefresh((n) => n + 1);
         setUndoErrors((prev) => {
           if (!(visitId in prev)) return prev;
           const next = { ...prev };
@@ -516,6 +644,9 @@ export default function App() {
       };
       return [...prev, entry];
     });
+    // Points and rank changed server-side - refresh them on the next profile
+    // render instead of waiting for a tab switch.
+    setPointsRefresh((n) => n + 1);
   }, []);
 
   const handleSearchChange = useCallback((value: string) => {
@@ -557,6 +688,10 @@ export default function App() {
     }
     return n;
   }, [filteredPois, visitedIds]);
+
+  // Current user id for highlighting the leaderboard row - the leaderboard
+  // row is authoritative, the profile id is the fallback before it loads.
+  const myUserId = myLeaderboard?.user_id ?? profile?.id ?? null;
 
   const visitHistory = useMemo(() => {
     // In-memory only - joins already fetched visits with the already loaded
@@ -833,52 +968,86 @@ export default function App() {
                     {loginError}
                   </Text>
                 ) : null}
-                <View style={styles.registerBox} testID="register-form">
-                  <Text style={styles.registerTitle}>{t("auth.registerTitle")}</Text>
-                  <Text style={styles.statsText} testID="register-hint">
-                    {t("auth.registerHint")}
-                  </Text>
-                  <TextInput
-                    style={styles.input}
-                    testID="register-email"
-                    value={registerEmail}
-                    onChangeText={setRegisterEmail}
-                    placeholder={t("auth.email")}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                  />
-                  <TextInput
-                    style={styles.input}
-                    testID="register-password"
-                    value={registerPassword}
-                    onChangeText={setRegisterPassword}
-                    placeholder={t("auth.password")}
-                    secureTextEntry
-                  />
-                  <TextInput
-                    style={styles.input}
-                    testID="register-displayname"
-                    accessibilityLabel="display-name"
-                    value={registerDisplayName}
-                    onChangeText={setRegisterDisplayName}
-                    placeholder={t("auth.displayName")}
-                  />
-                  <TouchableOpacity
-                    style={styles.loginButton}
-                    testID="register-submit"
-                    onPress={handleRegister}
-                    disabled={registerBusy}
-                  >
-                    <Text style={styles.loginButtonText}>
-                      {registerBusy ? t("auth.registering") : t("auth.register")}
+                {registrationMode === "open" || registrationMode === "invite" ? (
+                  <View style={styles.registerBox} testID="register-form">
+                    <Text style={styles.registerTitle}>{t("auth.registerTitle")}</Text>
+                    <Text style={styles.statsText} testID="register-hint">
+                      {t("auth.registerHint")}
                     </Text>
-                  </TouchableOpacity>
-                  {registerError ? (
-                    <Text style={styles.errorText} testID="register-error">
-                      {registerError}
-                    </Text>
-                  ) : null}
-                </View>
+                    <TextInput
+                      style={styles.input}
+                      testID="register-email"
+                      value={registerEmail}
+                      onChangeText={setRegisterEmail}
+                      placeholder={t("auth.email")}
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                    />
+                    <TextInput
+                      style={styles.input}
+                      testID="register-password"
+                      value={registerPassword}
+                      onChangeText={setRegisterPassword}
+                      placeholder={t("auth.password")}
+                      secureTextEntry
+                    />
+                    <TextInput
+                      style={styles.input}
+                      testID="register-displayname"
+                      accessibilityLabel="display-name"
+                      value={registerDisplayName}
+                      onChangeText={setRegisterDisplayName}
+                      placeholder={t("auth.displayName")}
+                    />
+                    {registrationMode === "invite" ? (
+                      <>
+                        <Text style={styles.statsText} testID="register-invite-hint">
+                          {t("auth.inviteCodeHint")}
+                        </Text>
+                        <TextInput
+                          style={styles.input}
+                          testID="register-invite-code"
+                          value={registerInviteCode}
+                          onChangeText={setRegisterInviteCode}
+                          placeholder={t("auth.inviteCode")}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                      </>
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="register-submit"
+                      onPress={handleRegister}
+                      disabled={registerBusy}
+                    >
+                      <Text style={styles.loginButtonText}>
+                        {registerBusy ? t("auth.registering") : t("auth.register")}
+                      </Text>
+                    </TouchableOpacity>
+                    {registerError ? (
+                      <Text style={styles.errorText} testID="register-error">
+                        {registerError}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : registrationModeError ? (
+                  <View style={styles.registerBox} testID="register-config-error">
+                    <Text style={styles.statsText}>{t("register.configFailed")}</Text>
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="register-config-retry"
+                      onPress={() => setConfigRefresh((n) => n + 1)}
+                      disabled={registrationModeLoading}
+                    >
+                      <Text style={styles.loginButtonText}>
+                        {registrationModeLoading
+                          ? t("auth.configRetrying")
+                          : t("auth.configRetry")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
             ) : statsError && !stats ? (
               <View style={styles.statsBox} testID="stats-error">
@@ -1044,6 +1213,77 @@ export default function App() {
                 <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
               </View>
             )}
+            {!visitsUnauthorized ? (
+              <>
+                <View style={styles.statsBox} testID="profile-points-card">
+                  <Text style={styles.statsText}>{t("profile.points")}</Text>
+                  <Text style={styles.statsText}>{t("profile.pointsHint")}</Text>
+                  {pointsLoading && !myLeaderboard ? (
+                    <Text style={styles.statsText} testID="points-loading">
+                      {t("profile.loadingStats")}
+                    </Text>
+                  ) : null}
+                  {pointsError ? (
+                    <Text style={styles.errorText} testID="points-error">
+                      {t("profile.pointsFailed", { message: pointsError })}
+                    </Text>
+                  ) : null}
+                  {myLeaderboard ? (
+                    <>
+                      <Text style={styles.statsText} testID="profile-points">
+                        {t("profile.points")}: {myLeaderboard.points}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-rank">
+                        {t("profile.rank")}:{" "}
+                        {myLeaderboard.rank ?? t("profile.unranked")}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-poi-count">
+                        {t("profile.poiCount")}: {myLeaderboard.poi_count}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-first-finds">
+                        {t("profile.firstFinds")}: {myLeaderboard.first_finds}
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+                <View style={styles.statsBox} testID="leaderboard-top">
+                  <Text style={styles.statsText}>{t("profile.leaderboardTop")}</Text>
+                  {boardError ? (
+                    <Text style={styles.errorText} testID="leaderboard-error">
+                      {t("leaderboard.loadFailed", { message: boardError })}
+                    </Text>
+                  ) : boardLoading && leaderboard.length === 0 ? (
+                    <Text style={styles.statsText} testID="leaderboard-loading">
+                      {t("common.loading")}
+                    </Text>
+                  ) : leaderboard.length === 0 ? (
+                    <Text style={styles.statsText} testID="leaderboard-empty">
+                      {t("leaderboard.empty")}
+                    </Text>
+                  ) : (
+                    leaderboard.map((item) => {
+                      const isMe = myUserId != null && item.user_id === myUserId;
+                      return (
+                        <View
+                          key={item.user_id}
+                          testID={`leaderboard-row-${item.user_id}`}
+                          accessibilityLabel={isMe ? "leaderboard-row--me" : undefined}
+                          style={[styles.leaderboardRow, isMe && styles.leaderboardRowMe]}
+                        >
+                          <Text style={styles.statsText}>
+                            {item.rank ?? "-"}. {item.display_name}
+                            {isMe ? ` (${t("profile.you")})` : ""}
+                          </Text>
+                          <Text style={styles.statsText}>
+                            {t("leaderboard.pointsValue", { points: item.points })}
+                          </Text>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              </>
+            ) : null}
             <View style={styles.statsBox} testID="history-section">
               <Text style={styles.statsText}>{t("profile.historySimple")}</Text>
               {visitsUnauthorized ? (
@@ -1250,6 +1490,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8fafc",
   },
   statsText: { fontSize: 13, color: "#334155", marginTop: 2 },
+  leaderboardRow: {
+    marginTop: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  leaderboardRowMe: { backgroundColor: "#dbeafe" },
   input: {
     marginTop: 8,
     paddingHorizontal: 10,

@@ -5,6 +5,7 @@ import {
   fetchMe,
   fetchStats,
   fetchMyVisits,
+  fetchMyLeaderboard,
   fetchExport,
   deleteMe,
   deleteVisit,
@@ -15,6 +16,8 @@ import {
   isAuthenticated,
 } from "../lib/api";
 import { useStats } from "../hooks/useStats";
+import { useAuthConfig } from "../hooks/useAuthConfig";
+import { registrationGate } from "../lib/registrationMode";
 import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
@@ -161,6 +164,11 @@ export function ProfilePage() {
   // and shows a login hint instead of an empty list.
   const visitsUnauthorized = !authed;
   const qc = useQueryClient();
+  const authConfigQ = useAuthConfig();
+  // Invite-only mode replaces the inline register form with a link to the
+  // /register page, which needs the token from the invitation email. While
+  // the mode is unknown no form renders, so invite mode never flashes one.
+  const registrationState = registrationGate(authConfigQ);
   const [editName, setEditName] = useState("");
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
@@ -174,6 +182,16 @@ export function ProfilePage() {
   });
 
   const statsQ = useStats();
+
+  // Leaderboard row powers the points card: total points, rank, places, and
+  // first finds, all from one GET /leaderboard/me request.
+  const pointsQ = useQuery({
+    queryKey: ["leaderboard", "me", "all", null],
+    queryFn: () => fetchMyLeaderboard({ period: "all" }),
+    enabled: authed,
+    staleTime: 30 * 1000,
+    retry: false,
+  });
 
   // Already fetched visits via useVisits (wraps fetchMyVisits) - single
   // GET /visits/me, reused for history with no extra request per visit.
@@ -304,7 +322,33 @@ export function ProfilePage() {
           <div className="profile-card">
             <p>{t("auth.notLoggedIn")}</p>
             <LoginForm onSuccess={() => qc.invalidateQueries()} />
-            <RegisterForm onSuccess={() => qc.invalidateQueries()} />
+            {registrationState === "loading" && (
+              <div data-testid="register-mode-loading">{t("common.loading")}</div>
+            )}
+            {registrationState === "error" && (
+              <div data-testid="register-mode-error" role="alert" className="profile-error">
+                <p>{t("register.configFailed")}</p>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small"
+                  onClick={() => void authConfigQ.refetch()}
+                >
+                  {t("common.retry")}
+                </button>
+              </div>
+            )}
+            {registrationState === "invite" && (
+              <div data-testid="invite-register-link">
+                <h3>{t("auth.registerTitle")}</h3>
+                <p>{t("auth.inviteOnly")}</p>
+                <Link to="/register" className="btn btn--secondary" data-testid="invite-register-btn">
+                  {t("auth.inviteRegisterLink")}
+                </Link>
+              </div>
+            )}
+            {registrationState === "open" && (
+              <RegisterForm onSuccess={() => qc.invalidateQueries()} />
+            )}
           </div>
           <div className="profile-card" data-testid="history-card">
             <div data-testid="history-section">
@@ -384,6 +428,53 @@ export function ProfilePage() {
             </div>
           </div>
         )}
+
+        <div className="profile-card" data-testid="profile-points-card">
+          <h2>{t("profile.points")}</h2>
+          <div className="hint--muted">{t("profile.pointsHint")}</div>
+          {pointsQ.isLoading && <div>{t("common.loading")}</div>}
+          {pointsQ.error && (
+            <div className="profile-error">
+              {t("profile.pointsFailed", { message: (pointsQ.error as Error).message })}
+            </div>
+          )}
+          {pointsQ.data && (
+            <div className="points-grid">
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-points">
+                  {pointsQ.data.points}
+                </div>
+                <div className="points-stat__label">{t("profile.points")}</div>
+              </div>
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-rank">
+                  {pointsQ.data.rank ?? t("profile.unranked")}
+                </div>
+                <div className="points-stat__label">{t("profile.rank")}</div>
+              </div>
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-poi-count">
+                  {pointsQ.data.poi_count}
+                </div>
+                <div className="points-stat__label">{t("profile.poiCount")}</div>
+              </div>
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-first-finds">
+                  {pointsQ.data.first_finds}
+                </div>
+                <div className="points-stat__label">{t("profile.firstFinds")}</div>
+              </div>
+            </div>
+          )}
+          <div className="points-links">
+            <Link to="/leaderboard" className="btn btn--ghost btn--small">
+              {t("nav.leaderboard")}
+            </Link>
+            <Link to="/rules" className="btn btn--ghost btn--small">
+              {t("nav.rules")}
+            </Link>
+          </div>
+        </div>
 
         <div className="profile-card" data-testid="stats-card">
           <h2>{t("profile.stats")}</h2>

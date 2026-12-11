@@ -22,9 +22,11 @@ from app.core.errors import (
 from app.core.logging import request_id_var, resolve_request_id, setup_logging
 from app.modules.auth.dependencies import _Unauthorized, unauthorized_handler
 from app.modules.auth.router import router as auth_router
+from app.modules.gamification.router import router as gamification_router
 from app.modules.health.router import router as health_router
 from app.modules.ingestion.router import router as admin_router
 from app.modules.ingestion.scheduler import start_ingest_scheduler, stop_ingest_scheduler
+from app.modules.invitations.router import router as invitations_router
 from app.modules.pois.router import router as pois_router
 from app.modules.users.router import router as users_router
 from app.modules.visits.router import router as visits_router
@@ -63,7 +65,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="su-tu API",
     version="0.1.0",
-    description="Czech app for collecting soutoky & prameny (§1 Goals).",
+    description="Czech sibling to hory.app - soutoky & prameny (§1 Goals).",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -191,7 +193,9 @@ app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users_router, prefix="/api/v1", tags=["users"])
 app.include_router(pois_router, prefix="/api/v1", tags=["pois", "categories"])
 app.include_router(visits_router, prefix="/api/v1/visits", tags=["visits"])
+app.include_router(gamification_router, prefix="/api/v1", tags=["gamification"])
 app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
+app.include_router(invitations_router, prefix="/api/v1/admin", tags=["admin", "invitations"])
 
 
 @app.get("/", include_in_schema=False)
