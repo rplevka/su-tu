@@ -1,0 +1,192 @@
+/**
+ * Shell primitives: sheet overlay, sheet panels, and floating map controls.
+ * Loaded after base.css so these rules win while old screen CSS is present.
+ */
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --floating-edge: 12px;
+}
+
+@media (min-width: 1025px) {
+  :root {
+    --floating-edge: 16px;
+  }
+}
+
+/* Sheet overlay */
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  background: rgba(15, 23, 42, 0.35);
+}
+
+/* Transparent and click-through outside the panel, used by the POI sheet. */
+.sheet-overlay--clear {
+  background: transparent;
+  pointer-events: none;
+}
+
+.sheet-overlay--clear .sheet {
+  pointer-events: auto;
+}
+
+/* Sheet panel */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--color-surface);
+  color: var(--color-body);
+  box-shadow: var(--shadow-sheet);
+}
+
+.sheet--bottom {
+  align-self: flex-end;
+  width: 100%;
+  max-width: 680px;
+  max-height: calc(100dvh - var(--safe-top) - 12px);
+  margin: 0 auto;
+  padding-bottom: var(--safe-bottom);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  animation: sheet-rise 180ms ease-out;
+}
+
+/* Filter and settings sheets use this class for the narrower width. */
+.sheet--narrow {
+  max-width: 420px;
+}
+
+.sheet--left {
+  align-self: stretch;
+  width: min(360px, 100vw);
+  max-width: 360px;
+  height: 100dvh;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
+  animation: sheet-slide 180ms ease-out;
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheet-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* Sheet header */
+.sheet__header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control-size);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.sheet--bottom .sheet__header {
+  justify-content: center;
+  padding-top: 18px;
+}
+
+.sheet__handle {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-pill);
+  background: #cbd5e1;
+}
+
+.sheet__title {
+  margin: 0;
+  font-size: var(--text-18);
+  font-weight: var(--weight-heavy);
+  color: var(--color-ink);
+}
+
+.sheet__close {
+  margin-left: auto;
+  flex: none;
+}
+
+.sheet__content {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Floating map controls */
+.floating-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-control);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.floating-control:hover:not(:disabled) {
+  background: var(--color-surface-raised);
+}
+
+.floating-control:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.floating-control--active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.floating-control__dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet--bottom,
+  .sheet--left {
+    animation: none;
+  }
+
+  .floating-control {
+    transition: none;
+  }
+}
