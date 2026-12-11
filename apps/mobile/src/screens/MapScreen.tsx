@@ -330,6 +330,7 @@ export default function MapScreen({
         longitude: lon,
         color: markerColorFor(poi.properties.category_slug),
         title: poi.properties.name,
+        categorySlug: poi.properties.category_slug,
         opacity: visitedIds.has(poi.properties.id) ? 0.45 : 1,
       };
     });

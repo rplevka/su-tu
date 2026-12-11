@@ -10,6 +10,7 @@ import {
   zoomForLatitudeDelta,
 } from "../src/lib/leafletMap.ts";
 import { SOUTOK_LOGO_SVG } from "../src/lib/soutokLogo.ts";
+import { SOUTOK_SPRING_SVG } from "../src/lib/soutokSpring.ts";
 
 describe("leaflet map html", () => {
   it("loads Leaflet inline and OpenStreetMap tiles around the initial center", () => {
@@ -42,6 +43,12 @@ describe("leaflet map html", () => {
     assert.ok(SOUTOK_LOGO_SVG.includes("#0b3352"), "missing water color");
   });
 
+  it("uses the spring badge artwork", () => {
+    assert.ok(SOUTOK_SPRING_SVG.includes('viewBox="0 0 1024 1024"'), "wrong spring viewBox");
+    assert.ok(SOUTOK_SPRING_SVG.includes("M512 230"), "missing spring droplet");
+    assert.ok(SOUTOK_SPRING_SVG.includes("#bfe3f2"), "missing spring disc");
+  });
+
   it("derives integer zoom from latitude delta", () => {
     assert.equal(zoomForLatitudeDelta(3.5), 7);
     assert.equal(zoomForLatitudeDelta(0.05), 13);
@@ -60,6 +67,7 @@ describe("leaflet marker updates", () => {
           latitude: 50.1,
           longitude: 14.2,
           color: "#1e40af",
+          categorySlug: "pramen",
           title: "Soutok",
           opacity: 1,
         },
@@ -87,6 +95,7 @@ describe("leaflet marker updates", () => {
       latitude: 50.1,
       longitude: 14.2,
       color: "#1e40af",
+      categorySlug: "pramen",
       title: "Soutok",
       opacity: 1,
     });

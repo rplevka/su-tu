@@ -5,6 +5,7 @@
 
 import { LEAFLET_CSS, LEAFLET_JS } from "./leafletAssets.ts";
 import { SOUTOK_LOGO_SVG } from "./soutokLogo.ts";
+import { SOUTOK_SPRING_SVG } from "./soutokSpring.ts";
 
 export type LeafletRegion = {
   latitude: number;
@@ -21,6 +22,7 @@ export type LeafletMarker = {
   color: string;
   title?: string;
   count?: number;
+  categorySlug?: string;
   opacity: number;
 };
 
@@ -57,6 +59,7 @@ export function zoomForLatitudeDelta(latitudeDelta: number): number {
 export function leafletHtml(center: LeafletRegion): string {
   const zoom = zoomForLatitudeDelta(center.latitudeDelta);
   const logoLiteral = JSON.stringify(SOUTOK_LOGO_SVG);
+  const springLiteral = JSON.stringify(SOUTOK_SPRING_SVG);
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -100,6 +103,7 @@ export function leafletHtml(center: LeafletRegion): string {
   var userLayer = L.layerGroup().addTo(map);
   var targetLayer = L.layerGroup().addTo(map);
   var logoSvg = ${logoLiteral};
+  var springSvg = ${springLiteral};
 
   map.on("moveend", function () {
     var c = map.getCenter();
@@ -169,7 +173,8 @@ export function leafletHtml(center: LeafletRegion): string {
       } else {
         var state = m.opacity < 1 ? " collected" : "";
         if (selected) state += " selected";
-        html = '<div class="badge-wrap' + state + '">' + logoSvg + '</div>';
+        var markerLogo = m.categorySlug === "pramen" ? springSvg : logoSvg;
+        html = '<div class="badge-wrap' + state + '">' + markerLogo + '</div>';
       }
       var icon = L.divIcon({
         html: html,
