@@ -229,3 +229,29 @@ update sets the point geometry, adds `pin_rule`, `original_lon`,
 `original_lat`, and `pin_moved_m` to metadata, and keeps the primary key,
 name, and visits unchanged. Rows already deduplicated or deleted are
 reported as missing and skipped.
+
+## OSM spring import - PBF (section 6.3)
+
+`etl/pbf_springs.py` streams plain and dense PBF nodes and keeps
+`natural=spring` or `man_made=spring`. It writes every spring with its tags
+to a fixture. `etl/load_pbf_springs.py` publishes only springs that are
+named (`name` or `name:cs`), public, and not seasonal or intermittent.
+
+```
+cd apps/api
+uv run python -m etl.pbf_springs \
+  --pbf /workspace/su-tu/tmp/pbf/czech-republic-latest.osm.pbf \
+  --out etl/fixtures/osm_springs_cz.json
+
+uv run python -m etl.load_pbf_springs \
+  --json etl/fixtures/osm_springs_cz.json \
+  --source-version osm-pbf-2026-12-10 --dry-run
+```
+
+Run the second command without `--dry-run` to publish. The loader is
+idempotent on `(source, source_id)`, skips existing published prameny
+within 100 m, and protects the three seed prameny by skipping incoming
+springs within 1 km of them. Metadata keeps drinking-water, elevation,
+spring type, access, water characteristic, Wikidata, and the OSM node id.
+
+ODbL attribution: springs are derived from OpenStreetMap contributors.
