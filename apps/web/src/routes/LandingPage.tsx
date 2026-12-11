@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { useI18n } from "../i18n/LanguageContext";
 import { useAuthConfig } from "../hooks/useAuthConfig";
 import { registrationGate } from "../lib/registrationMode";
 import { LoginForm } from "../components/LoginForm";
@@ -55,7 +55,6 @@ export function LandingPage() {
 
         <footer className="landing-footer">
           <Link to="/about">{t("nav.about")}</Link>
-          <LanguageToggle />
         </footer>
       </div>
     </div>

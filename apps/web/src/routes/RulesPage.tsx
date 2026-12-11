@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useCategories } from "../hooks/useCategories";
 import { buildRuleExamples } from "../lib/gamification";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { useI18n } from "../i18n/LanguageContext";
 
 type ConfigValue = { base: string; cooldown: string; pct: string; cap: string };
 
@@ -64,7 +64,6 @@ export function RulesPage() {
           <Link to="/leaderboard" className="btn btn--ghost btn--small">
             {t("nav.leaderboard")}
           </Link>
-          <LanguageToggle />
         </nav>
       </header>
 

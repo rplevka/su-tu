@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { useI18n } from "../i18n/LanguageContext";
 import { Icon } from "../components/Icon";
 
 const APP_VERSION = "0.1.0";
@@ -35,7 +35,6 @@ export function AboutPage() {
             <Icon name="arrow-left" />
           </Link>
           <h1 className="about-topbar__title">{t("app.aboutTitle")}</h1>
-          <LanguageToggle />
         </header>
 
         <section className="about-card about-identity" data-testid="about-brand">

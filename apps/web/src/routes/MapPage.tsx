@@ -24,7 +24,7 @@ import {
 import { getActiveProvider } from "../lib/mapProviders";
 
 export function MapPage() {
-  const { t, locale, setLocale } = useI18n();
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const category = searchParams.get("category");
   const collectedParam = (searchParams.get("collected") as CollectedFilter | null) ?? "all";
@@ -315,8 +315,6 @@ export function MapPage() {
         onClose={() => setSheets(closeMapSheets())}
         authed={authed}
         isAdmin={isAdmin}
-        locale={locale}
-        onLocaleChange={setLocale}
       />
 
       {sheets.list && (

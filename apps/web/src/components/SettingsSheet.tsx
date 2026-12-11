@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import type { Locale } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
 import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
 import { Sheet } from "./Sheet";
@@ -9,22 +8,13 @@ type SettingsSheetProps = {
   onClose: () => void;
   authed: boolean;
   isAdmin: boolean;
-  locale: Locale;
-  onLocaleChange: (locale: Locale) => void;
 };
 
 /**
- * Settings sheet: language, account and about links, admin link for admins,
- * attribution and the app version. Data and routes stay unchanged.
+ * Settings sheet: account and about links, admin link for admins,
+ * attribution and the app version. Language lives on the profile page.
  */
-export function SettingsSheet({
-  open,
-  onClose,
-  authed,
-  isAdmin,
-  locale,
-  onLocaleChange,
-}: SettingsSheetProps) {
+export function SettingsSheet({ open, onClose, authed, isAdmin }: SettingsSheetProps) {
   const { t } = useI18n();
 
   return (
@@ -41,34 +31,6 @@ export function SettingsSheet({
           aria-hidden="true"
           dangerouslySetInnerHTML={{ __html: SOUTOK_LOGO_SVG }}
         />
-
-        <section className="settings-sheet__section">
-          <h3 className="settings-sheet__label">{t("settings.language")}</h3>
-          <div
-            className="settings-sheet__row"
-            role="group"
-            aria-label={t("settings.language")}
-          >
-            <button
-              type="button"
-              className={`chip chip--small ${locale === "cs" ? "chip--active" : ""}`}
-              aria-pressed={locale === "cs"}
-              onClick={() => onLocaleChange("cs")}
-              data-testid="settings-lang-cs"
-            >
-              CS
-            </button>
-            <button
-              type="button"
-              className={`chip chip--small ${locale === "en" ? "chip--active" : ""}`}
-              aria-pressed={locale === "en"}
-              onClick={() => onLocaleChange("en")}
-              data-testid="settings-lang-en"
-            >
-              EN
-            </button>
-          </div>
-        </section>
 
         <nav className="settings-sheet__links" aria-label={t("settings.title")}>
           <Link
