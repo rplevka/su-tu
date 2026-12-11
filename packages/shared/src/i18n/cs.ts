@@ -146,6 +146,7 @@ export const cs: Record<keyof typeof en, string> = {
   "register.success": "Ucet vytvoren. Jste prihlaseni.",
   "register.goToProfile": "Prejit na profil",
   "register.backHome": "Zpet na mapu",
+  "register.inviteCodeSubmit": "Pouzit kod",
 
   "profile.title": "Profil",
   "profile.loading": "Nacitam profil...",

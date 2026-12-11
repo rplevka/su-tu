@@ -144,6 +144,7 @@ export const en = {
   "register.success": "Account created. You are logged in.",
   "register.goToProfile": "Go to profile",
   "register.backHome": "Back to map",
+  "register.inviteCodeSubmit": "Use code",
 
   "profile.title": "Profile",
   "profile.loading": "Loading profile...",

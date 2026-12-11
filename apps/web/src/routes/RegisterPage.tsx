@@ -34,6 +34,21 @@ export type InviteReadState = {
 export const EMPTY_INVITE_READ: InviteReadState = { token: null, read: false };
 
 /**
+ * Normalize a manually pasted invite code. Accepts a bare code, a code with
+ * surrounding whitespace, or a copied invitation link, and returns null when
+ * nothing usable is left.
+ */
+export function normalizeManualInviteCode(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  if (trimmed.includes("invite=")) {
+    const fromLink = parseInviteToken(trimmed.includes("#") ? trimmed.slice(trimmed.indexOf("#")) : trimmed);
+    return fromLink ?? null;
+  }
+  return trimmed;
+}
+
+/**
  * Read the invite fragment at most once per mount.
  *
  * React StrictMode runs mount effects twice. The first run reads the token and
@@ -67,6 +82,58 @@ const REASON_KEYS: Record<string, I18nKey> = {
   revoked: "register.reasonRevoked",
   expired: "register.reasonExpired",
 };
+
+type InviteCodeFormProps = {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  disabled?: boolean;
+};
+
+/**
+ * Manual invite code entry. The fragment is the normal path, but a copied
+ * code must still work when the fragment is gone: after a transient
+ * validation failure the token stays in memory only.
+ */
+function InviteCodeForm({ value, onChange, onSubmit, disabled }: InviteCodeFormProps) {
+  const { t } = useI18n();
+  const ready = normalizeManualInviteCode(value) !== null;
+  return (
+    <form
+      className="invite-code-form"
+      data-testid="invite-code-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready) return;
+        onSubmit();
+      }}
+    >
+      <label className="hint--muted" htmlFor="invite-code">
+        {t("auth.inviteCodeHint")}
+      </label>
+      <input
+        id="invite-code"
+        name="invite_code"
+        type="text"
+        autoComplete="off"
+        className="profile-input"
+        placeholder={t("auth.inviteCode")}
+        aria-label={t("auth.inviteCode")}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        data-testid="invite-code-input"
+      />
+      <button
+        type="submit"
+        className="btn btn--secondary"
+        disabled={disabled || !ready}
+        data-testid="invite-code-submit"
+      >
+        {t("register.inviteCodeSubmit")}
+      </button>
+    </form>
+  );
+}
 
 type RegisterFormProps = {
   token?: string;
@@ -175,6 +242,10 @@ export function RegisterPage() {
   const [validation, setValidation] = useState<InvitationValidation | null>(null);
   const [validating, setValidating] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  // Bumped by "Try again" so the effect re-runs for an unchanged in-memory
+  // token. Without it the token is unreachable after a transient failure.
+  const [validationRun, setValidationRun] = useState(0);
+  const [manualCode, setManualCode] = useState("");
   const [done, setDone] = useState(false);
   const token = done ? null : invite.token;
   const tokenRead = invite.read;
@@ -210,7 +281,7 @@ export function RegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, validationRun]);
 
   const gate = registrationGate(configQ);
   const invalidReason = validation && !validation.valid ? String(validation.reason ?? "invalid") : "";
@@ -224,6 +295,21 @@ export function RegisterPage() {
     // the form and done hides the invite branches.
     setDone(true);
     setValidation(null);
+  };
+
+  const submitManualCode = () => {
+    const next = normalizeManualInviteCode(manualCode);
+    if (!next) return;
+    setManualCode(next);
+    setValidation(null);
+    setValidationError(null);
+    setInvite({ token: next, read: true });
+    setValidationRun((run) => run + 1);
+  };
+
+  const retryValidation = () => {
+    setValidationError(null);
+    setValidationRun((run) => run + 1);
   };
 
   return (
@@ -259,8 +345,19 @@ export function RegisterPage() {
         )}
 
         {!done && tokenRead && token && !validating && validationError && (
-          <div data-testid="invite-error" role="alert" className="profile-error">
-            {t("register.checkFailed", { message: validationError })}
+          <div data-testid="invite-error">
+            <div role="alert" className="profile-error">
+              {t("register.checkFailed", { message: validationError })}
+            </div>
+            <button
+              type="button"
+              className="btn btn--ghost btn--small"
+              data-testid="invite-retry"
+              onClick={retryValidation}
+            >
+              {t("common.retry")}
+            </button>
+            <InviteCodeForm value={manualCode} onChange={setManualCode} onSubmit={submitManualCode} />
           </div>
         )}
 
@@ -316,6 +413,7 @@ export function RegisterPage() {
               <div data-testid="invite-required" className="profile-error">
                 <h2>{t("register.invalidTitle")}</h2>
                 <p>{t("auth.inviteRequired")}</p>
+                <InviteCodeForm value={manualCode} onChange={setManualCode} onSubmit={submitManualCode} />
               </div>
             )}
             {gate === "open" && (
