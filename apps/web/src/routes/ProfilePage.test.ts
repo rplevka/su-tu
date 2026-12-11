@@ -16,6 +16,8 @@ const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
 const filterSheetPath = path.join(webRoot, "src", "components", "FilterControls.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
+const mainPath = path.join(webRoot, "src", "main.tsx");
+const profileCssPath = path.join(webRoot, "src", "styles", "profile.css");
 const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p: string): string {
@@ -653,5 +655,24 @@ describe("profile and auth redesign", () => {
     expect(pageSrc).toContain("profile-edit-icon");
     expect(pageSrc).toContain("profile-avatar");
     expect(pageSrc).toContain("Icon");
+  });
+
+  it("loads profile css after base primitives and keeps danger plus touch targets", () => {
+    const main = read(mainPath);
+    const baseIdx = main.indexOf('"./styles/base.css"');
+    const shellIdx = main.indexOf('"./styles/shell.css"');
+    const profileIdx = main.indexOf('"./styles/profile.css"');
+    expect(baseIdx).toBeGreaterThan(-1);
+    expect(shellIdx).toBeGreaterThan(baseIdx);
+    expect(profileIdx).toBeGreaterThan(shellIdx);
+    expect(read(profilePath)).not.toContain('"../styles/profile.css"');
+
+    const css = read(profileCssPath);
+    expect(css).toContain(".btn--danger");
+    expect(css).toMatch(/\.history-item__poi\s*\{[^}]*min-height:\s*var\(--control-size\)/);
+    expect(css).toMatch(/\.profile-footer a\s*\{[^}]*min-height:\s*var\(--control-size\)/);
+    expect(css).toMatch(
+      /\.profile-topbar \.lang-toggle \.chip\s*\{[^}]*min-width:\s*var\(--control-size\)/,
+    );
   });
 });

@@ -52,6 +52,7 @@
 }
 
 .profile-topbar .lang-toggle .chip {
+  min-width: var(--control-size);
   min-height: var(--control-size);
   padding: 8px 12px;
 }
@@ -423,6 +424,10 @@
 }
 
 .history-item__poi {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-size);
+  padding: 0 4px;
   color: var(--color-primary);
   font-size: var(--text-15);
   font-weight: var(--weight-bold);
@@ -519,6 +524,10 @@
 }
 
 .profile-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-size);
+  padding: 0 8px;
   color: var(--color-primary);
 }
 

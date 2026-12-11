@@ -20,7 +20,6 @@ import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import { Icon } from "../components/Icon";
-import "../styles/profile.css";
 
 function initialOf(name: string | null | undefined): string {
   const trimmed = (name ?? "").trim();
