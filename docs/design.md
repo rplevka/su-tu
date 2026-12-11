@@ -409,6 +409,7 @@ Forests/valleys give 20-30m accuracy even when at point. Strict `dist < 50` + `a
 ## 12. Auth, Privacy, Legal
 
 - **Methods (v1):** Email + password (Argon2). No anonymous v1 (simplifies visits). OAuth (Google, Apple) deferred to a later phase; schema reserves `provider`/`provider_sub` but v1 flow is local only.
+- **Registration mode:** `REGISTRATION_MODE=open|invite` (env only, no DB flag). `open` registers without a token; `invite` requires a single-use invitation created by an admin. Invitations live in the `invitations` table, may bind one email and grant the `admin` role, expire after 7 days by default, and are stored only as SHA-256 hashes (§13.1, §14).
 - **Tokens:** JWT (access 15m, RS256 or HS256), refresh 30d rotation, `jti` stored for revocation on logout/password change.
 - **PII:** `users` has `email`, `display_name`, `avatar_url`, `created_at`. No precise home address. `visits` stores POI_id not raw coords beyond validation record.
 - **GDPR:** endpoints `GET /me/export` (JSON) and `DELETE /me` (hard delete PII, keep anonymous visit counts if needed). Consent checkbox on register, privacy page.
@@ -428,7 +429,9 @@ Auth (v1: local; OAuth deferred):
   GET  /auth/config              -> {registration_mode: open|invite}
   POST /auth/register            {email,password,display_name,invite_token?}
                                  invite mode: 403 INVITE_REQUIRED without a valid token
-                                 invalid token 403 INVALID_INVITATION, spent token 410
+                                 invalid token 403 INVALID_INVITATION
+                                 email-bound mismatch 403 INVITATION_EMAIL_MISMATCH
+                                 spent token 410 INVITATION_USED|INVITATION_REVOKED|INVITATION_EXPIRED
   POST /auth/invitations/validate {token} -> {valid, email?, expires_at?, reason?}
                                  always 200; reason is invalid|used|revoked|expired
   POST /auth/login               {email,password} -> {access,refresh}
@@ -589,7 +592,7 @@ CREATE TABLE invitations (
   created_by_user_id INT REFERENCES users(id) ON DELETE SET NULL,
   used_by_user_id    INT REFERENCES users(id) ON DELETE SET NULL,
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at         TIMESTAMPTZ NOT NULL,   -- default now() + 7 days
+  expires_at         TIMESTAMPTZ NOT NULL,   -- required; the API applies the 7-day default
   used_at            TIMESTAMPTZ,
   revoked_at         TIMESTAMPTZ,
   CHECK (email IS NULL OR email = lower(email)),

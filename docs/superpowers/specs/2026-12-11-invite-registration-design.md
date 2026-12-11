@@ -2,6 +2,7 @@
 
 Date: 2026-12-11
 Status: approved
+Plan: docs/superpowers/plans/2026-12-11-invite-registration.md
 
 ## Intent
 
