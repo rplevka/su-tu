@@ -1018,6 +1018,14 @@ html, body, #root {
   gap: 8px;
 }
 
+/* Manual invite code fallback on /register §12 */
+.invite-code-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* Admin invitations §12, §13.1 */
 [data-testid="invitation-list"] {
   width: 100%;

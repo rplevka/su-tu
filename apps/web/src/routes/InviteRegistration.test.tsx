@@ -12,7 +12,7 @@ import {
   revokeInvitation,
   register,
 } from "../lib/api";
-import { parseInviteToken, readInviteFragmentOnce, EMPTY_INVITE_READ } from "./RegisterPage";
+import { parseInviteToken, readInviteFragmentOnce, EMPTY_INVITE_READ, normalizeManualInviteCode } from "./RegisterPage";
 import { registrationGate } from "../lib/registrationMode";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -507,6 +507,58 @@ describe("invite fragment survives a StrictMode effect re-run", () => {
   });
 });
 
+describe("manual invite code fallback", () => {
+  it("normalizes a pasted code, whitespace and a copied invite link", () => {
+    expect(normalizeManualInviteCode("  tok-123  ")).toBe("tok-123");
+    expect(normalizeManualInviteCode("tok-123")).toBe("tok-123");
+    expect(normalizeManualInviteCode("http://localhost:15173/register#invite=tok-456")).toBe("tok-456");
+    expect(normalizeManualInviteCode("#invite=tok-789")).toBe("tok-789");
+    expect(normalizeManualInviteCode("#lang=en&invite=tok-abc")).toBe("tok-abc");
+  });
+
+  it("rejects an empty or unusable manual code", () => {
+    expect(normalizeManualInviteCode("")).toBe(null);
+    expect(normalizeManualInviteCode("   ")).toBe(null);
+    expect(normalizeManualInviteCode("#invite=")).toBe(null);
+  });
+
+  it("offers the manual field in invite mode without a token", () => {
+    const src = read(registerPath);
+    const inviteIdx = src.indexOf('gate === "invite"');
+    expect(inviteIdx).toBeGreaterThan(-1);
+    const slice = src.slice(inviteIdx, inviteIdx + 700);
+    expect(slice).toContain("InviteCodeForm");
+    expect(slice).toContain("invite-required");
+  });
+
+  it("submits a manual code into the same validation and register path", () => {
+    const src = read(registerPath);
+    expect(src).toContain("normalizeManualInviteCode");
+    expect(src).toContain("invite-code-form");
+    expect(src).toContain("invite-code-input");
+    expect(src).toContain("invite-code-submit");
+    expect(src).toContain("setInvite({ token: next, read: true })");
+    expect(src).toContain("register.inviteCodeSubmit");
+  });
+
+  it("offers retry plus the manual field after a transient validation failure", () => {
+    const src = read(registerPath);
+    const errorIdx = src.indexOf('data-testid="invite-error"');
+    expect(errorIdx).toBeGreaterThan(-1);
+    const slice = src.slice(errorIdx, errorIdx + 900);
+    expect(slice).toContain("invite-retry");
+    expect(slice).toContain("retryValidation");
+    expect(slice).toContain("InviteCodeForm");
+  });
+
+  it("re-runs validation for an unchanged in-memory token on retry", () => {
+    const src = read(registerPath);
+    expect(src).toContain("validationRun");
+    expect(src).toContain("setValidationRun((run) => run + 1)");
+    expect(src).toContain("}, [token, validationRun]);");
+  });
+});
+
 describe("registration mode gate", () => {
   it("never reports open while the config is loading or failed", () => {
     expect(registrationGate({ isLoading: true, isError: false, data: undefined })).toBe("loading");
@@ -620,6 +672,7 @@ describe("i18n parity for invite registration", () => {
       "register.success",
       "register.goToProfile",
       "register.backHome",
+      "register.inviteCodeSubmit",
       "auth.inviteRequired",
       "auth.openHint",
       "auth.inviteOnly",
