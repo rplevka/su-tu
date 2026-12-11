@@ -497,6 +497,7 @@ export type ProblemJson = {
   title: string;
   detail: string;
   request_id?: string | null;
+  next_revisit_at?: string | null;
 };
 
 export class VisitApiError extends Error {
@@ -507,6 +508,7 @@ export class VisitApiError extends Error {
   detail: string;
   request_id: string | null;
   retryAfter: number | null;
+  next_revisit_at: string | null;
 
   constructor(
     status: number,
@@ -522,6 +524,7 @@ export class VisitApiError extends Error {
     this.detail = problem.detail;
     this.request_id = problem.request_id ?? null;
     this.retryAfter = opts?.retryAfter ?? null;
+    this.next_revisit_at = problem.next_revisit_at ?? null;
   }
 }
 
@@ -569,6 +572,8 @@ export async function postVisit(input: PostVisitInput): Promise<VisitSuccess> {
         typeof body.request_id === "string"
           ? body.request_id
           : res.headers.get("X-Request-ID"),
+      next_revisit_at:
+        typeof body.next_revisit_at === "string" ? body.next_revisit_at : null,
     };
   } catch {
     const text = await res.text().catch(() => "");

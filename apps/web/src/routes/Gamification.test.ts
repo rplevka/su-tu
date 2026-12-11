@@ -6,7 +6,12 @@ import {
   fetchLeaderboard,
   fetchMyLeaderboard,
   fetchMyPoints,
+  postVisit,
+  VisitApiError,
 } from "../lib/api";
+import { buildRuleExamples } from "../lib/gamification";
+import { cooldownMessage } from "../lib/gamification";
+import { t as sharedTranslate } from "@su-tu/shared";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (p: string) => fs.readFileSync(path.join(here, "..", p), "utf8");
@@ -100,10 +105,7 @@ describe("gamification rules page", () => {
     expect(src).toContain("rules-examples");
     expect(src).toContain("points desc");
     expect(src).toContain("user_id asc");
-    expect(src).toContain("234");
-    expect(src).toContain("316");
-    expect(src).toContain("29");
-    expect(src).toContain("40");
+    expect(src).toContain("buildRuleExamples");
     expect(src).toContain("useCategories");
     expect(src).toContain("base_points");
     expect(src).toContain("revisit_cooldown_days");
@@ -304,5 +306,111 @@ describe("gamification i18n", () => {
       expect(enSrc).toContain(`"${key}"`);
       expect(csSrc).toContain(`"${key}"`);
     }
+  });
+});
+
+describe("rules examples follow the live category config", () => {
+  it("keeps the documented default numbers at base 100 and 25 percent", () => {
+    const rows = buildRuleExamples(100, 25);
+    expect(rows.map((r) => r.value)).toEqual([117, 158]);
+    expect(rows.map((r) => r.firstFinder)).toEqual([234, 316]);
+    expect(rows.map((r) => r.rank10)).toEqual([129, 174]);
+    expect(rows.map((r) => r.revisit)).toEqual([29, 40]);
+  });
+
+  it("recomputes values from a non-default base and revisit percent", () => {
+    const rows = buildRuleExamples(200, 50);
+    expect(rows.map((r) => r.value)).toEqual([233, 317]);
+    expect(rows.map((r) => r.firstFinder)).toEqual([466, 634]);
+    expect(rows.map((r) => r.rank10)).toEqual([256, 349]);
+    // Python round is half-even, so 116.5 and 158.5 round down to even.
+    expect(rows.map((r) => r.revisit)).toEqual([116, 158]);
+    expect(rows[0].firstFinder).not.toBe(234);
+    expect(rows[0].revisit).not.toBe(29);
+  });
+
+  it("renders the computed examples instead of hardcoded numbers", () => {
+    const src = read("routes/RulesPage.tsx");
+    expect(src).toContain("buildRuleExamples");
+    expect(src).toContain("example.value");
+    expect(src).toContain("example.firstFinder");
+    expect(src).toContain("example.revisit");
+    expect(src).not.toContain("<td>234</td>");
+    expect(src).not.toContain("117 + 117");
+  });
+});
+
+describe("revisit cooldown error", () => {
+  it("carries next_revisit_at and renders a localized formatted date", async () => {
+    const next = "2027-01-09T20:00:00Z";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              type: "https://su-tu.cz/errors/revisit_cooldown",
+              title: "Revisit cooldown",
+              detail: `This POI can be revisited on ${next}.`,
+              code: "REVISIT_COOLDOWN",
+              next_revisit_at: next,
+            }),
+            { status: 409 },
+          ),
+      ),
+    );
+
+    let caught: VisitApiError | null = null;
+    try {
+      await postVisit({
+        poi_id: 1,
+        lat: 50.1,
+        lon: 14.4,
+        accuracy: 10,
+        timestamp: "2026-12-11T00:00:00Z",
+        client_uuid: "uuid-cooldown-test",
+      });
+    } catch (e) {
+      caught = e as VisitApiError;
+    }
+
+    expect(caught).toBeInstanceOf(VisitApiError);
+    expect(caught?.status).toBe(409);
+    expect(caught?.code).toBe("REVISIT_COOLDOWN");
+    expect(caught?.next_revisit_at).toBe(next);
+
+    const csMsg = cooldownMessage(
+      caught!,
+      (key, params) => sharedTranslate("cs", key, params),
+      "cs",
+    );
+    const enMsg = cooldownMessage(
+      caught!,
+      (key, params) => sharedTranslate("en", key, params),
+      "en",
+    );
+
+    expect(csMsg).toContain("2027");
+    expect(csMsg).not.toContain("T20:00");
+    expect(csMsg).not.toContain("This POI can be revisited");
+    expect(enMsg).toContain("2027");
+    expect(enMsg).not.toBe(csMsg);
+  });
+
+  it("falls back to a localized message when the server omits the date", () => {
+    const error = new VisitApiError(409, {
+      code: "REVISIT_COOLDOWN",
+      type: "https://su-tu.cz/errors/revisit_cooldown",
+      title: "Revisit cooldown",
+      detail: "This POI can be revisited later.",
+      next_revisit_at: null,
+    });
+    const csMsg = cooldownMessage(
+      error,
+      (key, params) => sharedTranslate("cs", key, params),
+      "cs",
+    );
+    expect(csMsg).not.toContain("This POI");
+    expect(csMsg.length).toBeGreaterThan(0);
   });
 });

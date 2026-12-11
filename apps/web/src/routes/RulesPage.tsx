@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useCategories } from "../hooks/useCategories";
+import { buildRuleExamples } from "../lib/gamification";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 
 type ConfigValue = { base: string; cooldown: string; pct: string; cap: string };
@@ -46,6 +47,8 @@ export function RulesPage() {
   const { t } = useI18n();
   const categoriesQ = useCategories();
   const config = readConfig(categoriesQ.data ?? []);
+  const examples = buildRuleExamples(Number(config.base), Number(config.pct));
+  const first = examples[0];
 
   return (
     <div className="page-shell" data-testid="rules-page">
@@ -169,29 +172,23 @@ export function RulesPage() {
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>200 m</td>
-              <td>117</td>
-              <td>234</td>
-              <td>129</td>
-              <td>117</td>
-              <td>29</td>
-            </tr>
-            <tr>
-              <td>1400 m</td>
-              <td>158</td>
-              <td>316</td>
-              <td>174</td>
-              <td>158</td>
-              <td>40</td>
-            </tr>
+            {examples.map((example) => (
+              <tr key={example.elevation}>
+                <td>{example.elevation} m</td>
+                <td>{example.value}</td>
+                <td>{example.firstFinder}</td>
+                <td>{example.rank10}</td>
+                <td>{example.regular}</td>
+                <td>{example.revisit}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
         <p className="hint--muted">
           {t("rules.examplesCalc", {
-            first: "117 + 117",
-            rank10: "117 + 12",
-            revisit: "round(117 * 25 / 100)",
+            first: `${first.value} + ${first.firstFinder - first.value}`,
+            rank10: `${first.value} + ${first.rank10 - first.value}`,
+            revisit: `round(${first.value} * ${config.pct} / 100)`,
           })}
         </p>
       </section>
