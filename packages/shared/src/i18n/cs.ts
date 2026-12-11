@@ -127,6 +127,8 @@ export const cs: Record<keyof typeof en, string> = {
   "auth.inviteRequired": "Registrace je jen na pozvanku. Pozadejte admina o odkaz s pozvankou.",
   "auth.inviteCode": "kod pozvanky",
   "auth.inviteCodeHint": "Vlozte kod z odkazu s pozvankou.",
+  "auth.configRetry": "Zkusit znovu",
+  "auth.configRetrying": "Kontroluji...",
   "auth.openHint": "Registrace je otevrena. Vytvorte si ucet nize.",
   "auth.inviteEmailLocked": "Tato pozvanka je vazana na {email}.",
   "auth.inviteExpires": "Pozvanka vyprsi {date}.",

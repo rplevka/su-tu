@@ -123,6 +123,8 @@ export default function App() {
   const [registerInviteCode, setRegisterInviteCode] = useState("");
   const [registrationMode, setRegistrationMode] = useState<RegistrationMode | null>(null);
   const [registrationModeError, setRegistrationModeError] = useState<string | null>(null);
+  const [registrationModeLoading, setRegistrationModeLoading] = useState(false);
+  const [configRefresh, setConfigRefresh] = useState(0);
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [registerBusy, setRegisterBusy] = useState(false);
   const [profile, setProfile] = useState<MeResponse | null>(null);
@@ -220,25 +222,32 @@ export default function App() {
 
   useEffect(() => {
     // Registration mode comes from GET /auth/config when the profile tab
-    // opens. Unknown or failed mode never guesses "open": that would render a
-    // form that only fails at POST when the API is invite-only.
+    // opens, and again when the config retry control bumps configRefresh.
+    // Unknown or failed mode never guesses "open": that would render a form
+    // that only fails at POST when the API is invite-only. Leaving invite mode
+    // drops any pasted code so a hidden value can never travel as invite_token.
     if (activeTab !== "profile") return;
     let cancelled = false;
+    setRegistrationModeLoading(true);
     fetchAuthConfig()
       .then((cfg) => {
         if (cancelled) return;
         setRegistrationMode(cfg.registration_mode);
+        if (cfg.registration_mode !== "invite") setRegisterInviteCode("");
         setRegistrationModeError(null);
       })
       .catch((e) => {
         if (cancelled) return;
         setRegistrationMode(null);
         setRegistrationModeError(e instanceof Error ? e.message : "Failed to load config");
+      })
+      .finally(() => {
+        if (!cancelled) setRegistrationModeLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [activeTab]);
+  }, [activeTab, configRefresh]);
 
   useEffect(() => {
     if (activeTab !== "profile") return;
@@ -414,13 +423,14 @@ export default function App() {
       // Posts email plus password plus display name to /auth/register (201
       // with display_name), then auto-logins with the same credentials
       // inside register() which stores the SecureStore access plus refresh
-      // pair and refetches visits plus stats. In invite mode the pasted code
-      // travels as invite_token and a 403 plus 410 stays on the form.
+      // pair and refetches visits plus stats. Only invite mode sends the
+      // pasted code as invite_token; open mode never forwards residue from a
+      // previously selected invite mode, so the server sees a plain register.
       await register(
         registerEmail,
         registerPassword,
         registerDisplayName,
-        registerInviteCode.trim(),
+        registrationMode === "invite" ? registerInviteCode.trim() : "",
       );
       const fetched = await fetchMyVisits();
       setVisits(fetched);
@@ -445,7 +455,13 @@ export default function App() {
     } finally {
       setRegisterBusy(false);
     }
-  }, [registerEmail, registerPassword, registerDisplayName, registerInviteCode]);
+  }, [
+    registerEmail,
+    registerPassword,
+    registerDisplayName,
+    registerInviteCode,
+    registrationMode,
+  ]);
 
   const handleSaveDisplayName = useCallback(async () => {
     // PATCH /me with display_name - inline edit-error stays on the form.
@@ -1018,6 +1034,18 @@ export default function App() {
                 ) : registrationModeError ? (
                   <View style={styles.registerBox} testID="register-config-error">
                     <Text style={styles.statsText}>{t("register.configFailed")}</Text>
+                    <TouchableOpacity
+                      style={styles.loginButton}
+                      testID="register-config-retry"
+                      onPress={() => setConfigRefresh((n) => n + 1)}
+                      disabled={registrationModeLoading}
+                    >
+                      <Text style={styles.loginButtonText}>
+                        {registrationModeLoading
+                          ? t("auth.configRetrying")
+                          : t("auth.configRetry")}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 ) : null}
               </View>
