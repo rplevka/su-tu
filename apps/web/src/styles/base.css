@@ -125,7 +125,7 @@ body {
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.chip:hover:not(:disabled) {
+.chip:not(.chip--active):hover:not(:disabled) {
   background: var(--color-surface-raised);
 }
 
