@@ -302,3 +302,64 @@ DROP TABLE stream_pois;
 ```
 
 ODbL attribution: stream sources are derived from OpenStreetMap contributors.
+
+## Slovakia import
+
+Slovakia uses the same local Geofabrik pipeline as Czechia. Download and
+verify `slovakia-latest.osm.pbf` from Geofabrik before running.
+
+```
+cd apps/api
+
+uv run python -m etl.pbf_confluences \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --out etl/fixtures/osm_confluences_sk.json
+
+uv run python -m etl.pbf_springs \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --out etl/fixtures/osm_springs_sk.json
+
+uv run python -m etl.pbf_stream_sources \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --boundary etl/fixtures/slovakia_boundary.geojson \
+  --out etl/fixtures/osm_stream_sources_sk.json
+
+uv run python -m etl.load_pbf_confluences \
+  --json etl/fixtures/osm_confluences_sk.json \
+  --source-version osm-pbf-sk-2026-12-11
+
+uv run python -m etl.load_pbf_springs \
+  --json etl/fixtures/osm_springs_sk.json \
+  --source-version osm-pbf-sk-2026-12-11
+
+uv run python -m etl.load_pbf_stream_sources \
+  --json etl/fixtures/osm_stream_sources_sk.json \
+  --source-version osm-pbf-sk-2026-12-11
+
+uv run python -m etl.assign_country
+```
+
+Snapshot 2026-12-11: 5,053 Slovak confluence candidates, 2,414 importable
+springs, 4,616 stream sources. Loaded 4,851 confluences, 2,284 springs, and
+4,435 stream sources, for 11,570 new POIs. After country assignment:
+15,660 CZ, 11,460 SK, 581 null, 27,701 total.
+
+`metadata.country` is physical location from the CZ and SK boundary
+polygons, not the source extract. Run `etl.assign_country` after an admin
+publish batch to correct new rows.
+
+Rollback hides Slovakia rows and keeps visits:
+
+```sql
+UPDATE pois SET status='hidden', updated_at=now()
+WHERE metadata->>'country'='SK';
+```
+
+Country boundaries are generated from OSM relations 51684 (CZ) and 14296
+(SK):
+
+```
+uv run python -m etl.country_boundaries \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --relation-id 14296 --out etl/fixtures/slovakia_boundary.geojson
+```

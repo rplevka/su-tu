@@ -3,7 +3,7 @@
 **Project:** su-tu (from Moravian Czech dialect *su tu* - *"jsem tu"* / *"I am here"*) - Czech app for collecting river confluences and springs, extensible to churches, caves, etc.
 **Status:** Draft v0.1 - base for all future implementation sessions
 **Date:** 2026-09-01
-**Scope at launch:** Czechia only, hikers/geocachers, web + Android + iOS, OSM + DIBAVOD hybrid, minimal social (just collect)
+**Scope at launch:** Czechia and Slovakia, hikers/geocachers, web + Android + iOS, OSM + DIBAVOD hybrid, minimal social (just collect)
 **Stack decision:** Lean monolith - Postgres + PostGIS + Python/FastAPI, React (Vite) web + React Native (Expo) mobile, OpenStreetMap vector tiles
 **Author:** brainstorm session 2026-09-01
 
@@ -47,7 +47,7 @@
 - Admin can ingest, review, correct, publish, and retire POIs without code deploy.
 - Works on web (desktop planning) + Android + iOS (field logging). Map-centric by design.
 - Extensible taxonomy: adding a new category (e.g. `churches`) is a DB row + ingestion job, not a migration or app release.
-- Czechia-only at launch, but geo stack must not block EU/world later.
+- Czechia and Slovakia at launch, but geo stack must not block EU/world later.
 
 ### Non-Goals (v1 explicitly will NOT have)
 
@@ -718,6 +718,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-09-04 | Melnik tip from a single merged water polygon rejected on map check, verified spike tip kept, builder row hidden not deleted | find_wedge_tip needs two separate river polygons; one merged ring picks a water vertex. Fixture labe-vltava back to crossing rule, tip count 0 until dual-polygon input lands | Yes - re-pin when dual polygons available |
 | 2026-12-11 | Bulk OSM spring import publishes 2,460 named, public, non-seasonal springs directly with requires_review=false; unnamed, seasonal, intermittent, and private springs skipped; staging review deferred | User approved the quality gate for the downloaded Czechia PBF; map needs real prameny now; in-app reports and admin resolution will catch bad pins later | Yes - hide or delete by osm source id, no visits yet |
 | 2026-12-11 | Named OSM river and stream relations publish one inferred source point per relation as a low-confidence pramen with requires_review=true; no new stream category; source must fall inside the Czech boundary polygon | Covers creeks such as Nizkovicky potok that have no spring node; relation member order gives a usable first point, but low confidence and reports handle wrong sources; boundary polygon blocks foreign border spill | Yes - delete dependent visits, then rows with source_id LIKE osm:relation:% |
+| 2026-12-12 | Dataset expands from Czechia to Czechia and Slovakia across confluences, springs, and stream sources; metadata.country is physical location from boundary polygons and may be null outside both; Slovakia rollback hides rows and keeps visits | User requested the neighboring dataset; same PBF pipeline and schemas, no client contract change; physical country supports future country filters without trusting border-spill extracts | Yes - hide rows with country=SK; boundary assignment rerunnable |
 
 Append new rows when future sessions change direction - do not edit history.
 
