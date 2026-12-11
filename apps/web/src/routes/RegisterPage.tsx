@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { I18nKey } from "@su-tu/shared";
 import { register, validateInvitation, type InvitationValidation } from "../lib/api";
+import { registrationGate } from "../lib/registrationMode";
 import { useAuthConfig } from "../hooks/useAuthConfig";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 
@@ -23,6 +24,28 @@ export function parseInviteToken(hash: string | null | undefined): string | null
   }
   const token = params.get("invite")?.trim() ?? "";
   return token === "" ? null : token;
+}
+
+export type InviteReadState = {
+  token: string | null;
+  read: boolean;
+};
+
+export const EMPTY_INVITE_READ: InviteReadState = { token: null, read: false };
+
+/**
+ * Read the invite fragment at most once per mount.
+ *
+ * React StrictMode runs mount effects twice. The first run reads the token and
+ * clears the fragment, so the second run sees an empty hash. Returning the
+ * previous state keeps the token from being dropped to null.
+ */
+export function readInviteFragmentOnce(
+  hash: string | null | undefined,
+  previous: InviteReadState,
+): InviteReadState {
+  if (previous.read) return previous;
+  return { token: parseInviteToken(hash), read: true };
 }
 
 /**
@@ -143,21 +166,31 @@ export function RegisterPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const configQ = useAuthConfig();
-  const [tokenRead, setTokenRead] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
+  // Parse in a lazy initializer so the first render already knows the token.
+  const [invite, setInvite] = useState<InviteReadState>(() =>
+    readInviteFragmentOnce(typeof window !== "undefined" ? window.location.hash : null, EMPTY_INVITE_READ),
+  );
+  // StrictMode mounts effects twice; the ref keeps the fragment clear to one run.
+  const clearedRef = useRef(false);
   const [validation, setValidation] = useState<InvitationValidation | null>(null);
   const [validating, setValidating] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const token = done ? null : invite.token;
+  const tokenRead = invite.read;
 
-  // Read the fragment once on mount, then clear it so the token cannot be
-  // replayed from the address bar or a copied link.
   useEffect(() => {
-    const parsed = parseInviteToken(window.location.hash);
-    setToken(parsed);
-    if (parsed) clearInviteFragment();
-    setTokenRead(true);
+    // Safe on a re-run: readInviteFragmentOnce keeps the first result.
+    setInvite((prev) => readInviteFragmentOnce(window.location.hash, prev));
   }, []);
+
+  // Clear the fragment once, right after the first read, so a copied or
+  // reloaded URL cannot replay the token.
+  useEffect(() => {
+    if (clearedRef.current) return;
+    clearedRef.current = true;
+    if (invite.token) clearInviteFragment();
+  }, [invite.token]);
 
   useEffect(() => {
     if (!token) return;
@@ -179,7 +212,7 @@ export function RegisterPage() {
     };
   }, [token]);
 
-  const inviteMode = configQ.data?.registration_mode === "invite";
+  const gate = registrationGate(configQ);
   const invalidReason = validation && !validation.valid ? String(validation.reason ?? "invalid") : "";
   const reasonKey: I18nKey = useMemo(
     () => REASON_KEYS[invalidReason] ?? "register.reasonInvalid",
@@ -187,9 +220,9 @@ export function RegisterPage() {
   );
 
   const handleDone = () => {
+    // A spent token must not be submitted twice: the success screen replaces
+    // the form and done hides the invite branches.
     setDone(true);
-    // The token is spent: forget it so the same page cannot submit it twice.
-    setToken(null);
     setValidation(null);
   };
 
@@ -264,14 +297,28 @@ export function RegisterPage() {
 
         {!done && tokenRead && !token && (
           <>
-            {configQ.isLoading && <div>{t("common.loading")}</div>}
-            {!configQ.isLoading && inviteMode && (
+            {gate === "loading" && (
+              <div data-testid="config-loading">{t("common.loading")}</div>
+            )}
+            {gate === "error" && (
+              <div data-testid="config-error" role="alert" className="profile-error">
+                <p>{t("register.configFailed")}</p>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small"
+                  onClick={() => void configQ.refetch()}
+                >
+                  {t("common.retry")}
+                </button>
+              </div>
+            )}
+            {gate === "invite" && (
               <div data-testid="invite-required" className="profile-error">
                 <h2>{t("register.invalidTitle")}</h2>
                 <p>{t("auth.inviteRequired")}</p>
               </div>
             )}
-            {!configQ.isLoading && !inviteMode && (
+            {gate === "open" && (
               <>
                 <div className="hint--muted" data-testid="open-registration-hint">
                   {t("auth.openHint")}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import type { I18nKey } from "@su-tu/shared";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import {
   createInvitation,
@@ -20,11 +21,24 @@ import {
   type IngestStatusResponse,
   type InvitationCreated,
   type InvitationItem,
+  type InvitationStatus,
   type InvitationStatusFilter,
   type MeResponse,
   type PoiFeature,
   type StagingItem,
 } from "../lib/api";
+
+const INVITATION_STATUS_KEYS: Record<InvitationStatus, I18nKey> = {
+  pending: "admin.invitationStatusPending",
+  used: "admin.invitationStatusUsed",
+  revoked: "admin.invitationStatusRevoked",
+  expired: "admin.invitationStatusExpired",
+};
+
+/** Localized label for both the status filter options and the table cells. */
+function invitationStatusLabel(t: (key: I18nKey) => string, status: InvitationStatus): string {
+  return t(INVITATION_STATUS_KEYS[status]);
+}
 
 export function AdminPage() {
   const { t } = useI18n();
@@ -1051,7 +1065,7 @@ export function AdminPage() {
           </div>
         )}
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
-          <h3 style={{ margin: 0 }}>{t("admin.invitationListTitle")}</h3>
+          <h3 style={{ margin: 0 }}>{t("admin.invitationListHeading")}</h3>
           <label>
             {t("admin.invitationFilter")}{" "}
             <select
@@ -1060,10 +1074,10 @@ export function AdminPage() {
               onChange={(e) => setInvFilter(e.target.value as InvitationStatusFilter)}
             >
               <option value="all">{t("filter.all")}</option>
-              <option value="pending">pending</option>
-              <option value="used">used</option>
-              <option value="revoked">revoked</option>
-              <option value="expired">expired</option>
+              <option value="pending">{t("admin.invitationStatusPending")}</option>
+              <option value="used">{t("admin.invitationStatusUsed")}</option>
+              <option value="revoked">{t("admin.invitationStatusRevoked")}</option>
+              <option value="expired">{t("admin.invitationStatusExpired")}</option>
             </select>
           </label>
           <button type="button" data-testid="invitation-refresh" disabled={invListLoading} onClick={() => void loadInvitations()}>
@@ -1090,7 +1104,7 @@ export function AdminPage() {
             <tbody>
               {invitations.map((inv) => (
                 <tr key={inv.id} data-testid={`invitation-row-${inv.id}`}>
-                  <td>{inv.status}</td>
+                  <td>{invitationStatusLabel(t, inv.status)}</td>
                   <td>{inv.role}</td>
                   <td>{inv.email ?? "-"}</td>
                   <td>{new Date(inv.created_at).toLocaleString()}</td>

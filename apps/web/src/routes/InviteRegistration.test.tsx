@@ -12,7 +12,8 @@ import {
   revokeInvitation,
   register,
 } from "../lib/api";
-import { parseInviteToken } from "./RegisterPage";
+import { parseInviteToken, readInviteFragmentOnce, EMPTY_INVITE_READ } from "./RegisterPage";
+import { registrationGate } from "../lib/registrationMode";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webSrc = path.resolve(here, "..");
@@ -369,7 +370,7 @@ describe("register route and page", () => {
   it("RegisterPage handles invite mode without a token and open mode with the inline form", () => {
     const src = read(registerPath);
     expect(src).toContain("useAuthConfig");
-    expect(src).toContain("registration_mode");
+    expect(src).toContain("registrationGate");
     expect(src).toContain("auth.inviteRequired");
     expect(src).toContain("auth.openHint");
   });
@@ -410,7 +411,7 @@ describe("profile registration entry point in invite mode", () => {
   it("links to /register when registration_mode is invite", () => {
     const src = read(profilePath);
     expect(src).toContain("useAuthConfig");
-    expect(src).toContain("registration_mode");
+    expect(src).toContain("registrationGate");
     expect(src).toContain('"/register"');
     expect(src).toContain("auth.inviteOnly");
     expect(src).toContain("auth.inviteRegisterLink");
@@ -480,6 +481,123 @@ describe("admin invitations section", () => {
   });
 });
 
+describe("invite fragment survives a StrictMode effect re-run", () => {
+  it("keeps the first token when the mount effect runs again on a cleared fragment", () => {
+    const first = readInviteFragmentOnce("#invite=tok-strict", EMPTY_INVITE_READ);
+    expect(first.token).toBe("tok-strict");
+    // React StrictMode runs mount effects twice. The second run sees the
+    // fragment already cleared, and must keep the token from the first run.
+    const second = readInviteFragmentOnce("", first);
+    expect(second).toBe(first);
+    expect(second.token).toBe("tok-strict");
+  });
+
+  it("keeps a null token stable when there was no fragment at all", () => {
+    const first = readInviteFragmentOnce("", EMPTY_INVITE_READ);
+    expect(first.token).toBe(null);
+    expect(readInviteFragmentOnce("#invite=tok-late", first).token).toBe(null);
+  });
+
+  it("RegisterPage parses in a lazy initializer and guards the clear with a ref", () => {
+    const src = read(registerPath);
+    expect(src).toContain("useState<InviteReadState>");
+    expect(src).toContain("readInviteFragmentOnce");
+    expect(src).toContain("useRef(false)");
+    expect(src).toContain("clearedRef.current");
+  });
+});
+
+describe("registration mode gate", () => {
+  it("never reports open while the config is loading or failed", () => {
+    expect(registrationGate({ isLoading: true, isError: false, data: undefined })).toBe("loading");
+    expect(registrationGate({ isLoading: false, isError: true, data: undefined })).toBe("error");
+    expect(registrationGate({ isLoading: true, isError: true, data: undefined })).toBe("error");
+  });
+
+  it("reports the configured mode once data arrives", () => {
+    expect(registrationGate({ isLoading: false, isError: false, data: { registration_mode: "invite" } })).toBe(
+      "invite",
+    );
+    expect(registrationGate({ isLoading: false, isError: false, data: { registration_mode: "open" } })).toBe("open");
+  });
+
+  it("keeps data authoritative even when a refetch is loading or failing", () => {
+    expect(registrationGate({ isLoading: true, isError: true, data: { registration_mode: "invite" } })).toBe("invite");
+  });
+
+  it("RegisterPage renders no form until the mode is known", () => {
+    const src = read(registerPath);
+    expect(src).toContain("registrationGate");
+    expect(src).toContain("config-loading");
+    expect(src).toContain("config-error");
+    expect(src).toContain("register.configFailed");
+    const formIdx = src.indexOf("<RegisterForm onSuccess={handleDone} />");
+    expect(formIdx).toBeGreaterThan(-1);
+    const gateIdx = src.indexOf('gate === "open"', formIdx - 400);
+    expect(gateIdx).toBeGreaterThan(-1);
+    expect(gateIdx).toBeLessThan(formIdx);
+  });
+
+  it("ProfilePage shows a placeholder instead of the inline form while the mode is unknown", () => {
+    const src = read(profilePath);
+    expect(src).toContain("registrationGate");
+    expect(src).toContain("register-mode-loading");
+    expect(src).toContain("register-mode-error");
+    expect(src).toContain("register.configFailed");
+  });
+});
+
+describe("localized invitation status labels", () => {
+  it("has status label keys in both languages", () => {
+    for (const key of [
+      "admin.invitationStatusPending",
+      "admin.invitationStatusUsed",
+      "admin.invitationStatusRevoked",
+      "admin.invitationStatusExpired",
+    ]) {
+      expect(Object.prototype.hasOwnProperty.call(en, key)).toBe(true);
+      expect(Object.prototype.hasOwnProperty.call(cs, key)).toBe(true);
+    }
+    expect(en["admin.invitationStatusPending"]).toBe("Pending");
+    expect(en["admin.invitationStatusUsed"]).toBe("Used");
+    expect(en["admin.invitationStatusRevoked"]).toBe("Revoked");
+    expect(en["admin.invitationStatusExpired"]).toBe("Expired");
+    expect(cs["admin.invitationStatusPending"]).toBe("Ceka");
+    expect(cs["admin.invitationStatusUsed"]).toBe("Pouzita");
+    expect(cs["admin.invitationStatusRevoked"]).toBe("Zrusena");
+    expect(cs["admin.invitationStatusExpired"]).toBe("Vyprsela");
+  });
+
+  it("uses the label keys in filter options and table cells", () => {
+    const src = read(adminPath);
+    for (const key of [
+      "admin.invitationStatusPending",
+      "admin.invitationStatusUsed",
+      "admin.invitationStatusRevoked",
+      "admin.invitationStatusExpired",
+    ]) {
+      expect(src).toContain(key);
+    }
+    expect(src).toContain("invitationStatusLabel");
+    expect(src).not.toContain(">pending<");
+    expect(src).not.toContain(">used<");
+    expect(src).not.toContain(">revoked<");
+    expect(src).not.toContain(">expired<");
+  });
+});
+
+describe("admin invitation list heading", () => {
+  it("uses a proper list heading instead of the refresh label", () => {
+    const src = read(adminPath);
+    expect(src).toContain("admin.invitationListHeading");
+    expect(src).not.toContain("admin.invitationListTitle");
+    expect(read(sharedEnPath)).toContain('"admin.invitationListHeading": "Issued invitations"');
+    expect(read(sharedCsPath)).toContain('"admin.invitationListHeading": "Vydane pozvanky"');
+    expect(en["admin.invitationListHeading"]).toBe("Issued invitations");
+    expect(cs["admin.invitationListHeading"]).toBe("Vydane pozvanky");
+  });
+});
+
 describe("i18n parity for invite registration", () => {
   it("en and cs expose the same key set", () => {
     const enKeys = Object.keys(en).sort();
@@ -498,6 +616,7 @@ describe("i18n parity for invite registration", () => {
       "register.reasonRevoked",
       "register.reasonExpired",
       "register.checkFailed",
+      "register.configFailed",
       "register.success",
       "register.goToProfile",
       "register.backHome",
@@ -518,9 +637,14 @@ describe("i18n parity for invite registration", () => {
       "admin.invitationUrl",
       "admin.invitationCopy",
       "admin.invitationCopied",
-      "admin.invitationListTitle",
+      "admin.invitationListHeading",
+      "admin.invitationRefresh",
       "admin.invitationEmpty",
       "admin.invitationStatus",
+      "admin.invitationStatusPending",
+      "admin.invitationStatusUsed",
+      "admin.invitationStatusRevoked",
+      "admin.invitationStatusExpired",
       "admin.invitationCreated",
       "admin.invitationExpires",
       "admin.invitationUsedBy",
