@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import app.modules.auth.models  # noqa: F401
 import app.modules.gamification.models  # noqa: F401
+import app.modules.invitations.models  # noqa: F401
 import app.modules.pois.models  # noqa: F401
 import app.modules.visits.models  # noqa: F401
 from alembic import context
