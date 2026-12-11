@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
+from sqlalchemy import text
+
+from etl.launch_volume import LaunchCandidate
 from etl.load_pbf_stream_sources import (
+    load_stream_rows,
     rows_from_payload,
     stream_source_metadata,
     stream_source_name,
@@ -138,3 +143,70 @@ def test_rows_from_payload_skips_unnamed_rows() -> None:
     rows = rows_from_payload(payload, source_version="v1")
 
     assert [row.source_id for row in rows] == ["osm:relation:1"]
+
+
+def row_for(source_id: str, lon: float, lat: float) -> LaunchCandidate:
+    return LaunchCandidate(
+        category_slug="pramen",
+        slug=f"pramen-{source_id.replace(':', '-')}",
+        name=f"Test stream {source_id}",
+        lon=lon,
+        lat=lat,
+        source="osm" if source_id.startswith("osm:") else "test",
+        source_id=source_id,
+        source_version="test",
+        confidence="low",
+        metadata={"point_type": "stream_source", "requires_review": True},
+    )
+
+
+async def _delete_rows(db_session, source_ids: list[str]) -> None:
+    await db_session.execute(
+        text("DELETE FROM pois WHERE source_id = ANY(:source_ids)"),
+        {"source_ids": source_ids},
+    )
+    await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_uses_normal_100m_dedup(db_session) -> None:
+    anchor_id = "test:stream-anchor"
+    source_id = "osm:relation:test-stream-near"
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO pois (category_id, slug, name, geom, source, "
+                "source_id, source_version, confidence, status, metadata) "
+                "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+                "'test-stream-anchor', 'Anchor', "
+                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "'test', :anchor_id, 'test', 'low', 'published', '{}'::jsonb)"
+            ),
+            {"anchor_id": anchor_id},
+        )
+        await db_session.commit()
+
+        stats = await load_stream_rows(
+            db_session,
+            [row_for(source_id, 12.5005, 49.5)],
+        )
+
+        assert stats["inserted"] == 0
+        assert stats["skipped_nearby"] == 1
+        assert stats["updated"] == 0
+    finally:
+        await _delete_rows(db_session, [anchor_id, source_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_inserts_and_is_idempotent(db_session) -> None:
+    source_id = "osm:relation:test-stream-far"
+    rows = [row_for(source_id, 12.6, 49.6)]
+    try:
+        first = await load_stream_rows(db_session, rows)
+        assert first["inserted"] == 1
+        second = await load_stream_rows(db_session, rows)
+        assert second["inserted"] == 0
+        assert second["skipped_exists"] == 1
+    finally:
+        await _delete_rows(db_session, [source_id])

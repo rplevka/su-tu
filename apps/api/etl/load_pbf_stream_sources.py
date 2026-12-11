@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import argparse
+import asyncio
+import json
+import os
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from etl.launch_volume import LaunchCandidate
+from etl.load_pbf_springs import load_rows
 
 
 def stream_source_name(tags: Mapping[str, str], fallback: str) -> str:
@@ -90,3 +98,83 @@ def rows_from_payload(
         if row is not None:
             rows.append(row)
     return rows
+
+
+async def load_stream_rows(
+    session: AsyncSession,
+    rows: list[LaunchCandidate],
+) -> dict[str, int]:
+    """Load stream sources through the shared prameny seed and 100 m guards."""
+    return await load_rows(session, rows)
+
+
+async def load_stream_file(
+    session: AsyncSession,
+    path: Path,
+    *,
+    source_version: str,
+) -> dict[str, int]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    rows = rows_from_payload(payload, source_version=source_version)
+    return await load_stream_rows(session, rows)
+
+
+def _database_url(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    url = os.getenv("DATABASE_URL", "")
+    if url:
+        return url
+    from app.core.config import settings
+
+    return settings.database_url
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Load stream source candidates into published prameny"
+    )
+    parser.add_argument("--json", required=True, help="Path to the stream sources JSON")
+    parser.add_argument(
+        "--source-version",
+        default="osm-pbf",
+        help="Source version recorded on loaded POIs",
+    )
+    parser.add_argument("--database-url", default=None, help="Override DATABASE_URL")
+    parser.add_argument("--dry-run", action="store_true", help="Read and validate only")
+    args = parser.parse_args(argv)
+
+    path = Path(args.json)
+    if not path.is_file():
+        print(f"JSON not found: {path}")
+        return 2
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    rows = rows_from_payload(payload, source_version=args.source_version)
+    if args.dry_run:
+        print(f"[stream-load] dry-run rows={len(rows)}")
+        return 0
+
+    async def _run() -> dict[str, int]:
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        engine = create_async_engine(_database_url(args.database_url), future=True)
+        try:
+            factory = async_sessionmaker(engine, expire_on_commit=False)
+            async with factory() as session:
+                return await load_stream_rows(session, rows)
+        finally:
+            await engine.dispose()
+
+    result = asyncio.run(_run())
+    print(
+        f"[stream-load] inserted={result['inserted']} "
+        f"skipped_exists={result['skipped_exists']} "
+        f"skipped_nearby={result['skipped_nearby']} "
+        f"skipped_seed_nearby={result['skipped_seed_nearby']} "
+        f"updated={result['updated']} total={result['total']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
