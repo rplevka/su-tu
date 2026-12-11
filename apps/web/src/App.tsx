@@ -2,6 +2,8 @@ import { Routes, Route, Link } from "react-router-dom";
 import { MapPage } from "./routes/MapPage";
 import { ProfilePage } from "./routes/ProfilePage";
 import { AdminPage } from "./routes/AdminPage";
+import { LeaderboardPage } from "./routes/LeaderboardPage";
+import { RulesPage } from "./routes/RulesPage";
 import { LanguageToggle, useI18n } from "./i18n/LanguageContext";
 
 function AboutPlaceholder() {
@@ -22,6 +24,11 @@ function AboutPlaceholder() {
         </li>
       </ul>
       <p>
+        <Link to="/leaderboard">{t("nav.leaderboard")}</Link>
+        {" · "}
+        <Link to="/rules">{t("nav.rules")}</Link>
+      </p>
+      <p>
         <Link to="/">← {t("nav.backToMap")}</Link>
       </p>
       <LanguageToggle />
@@ -34,6 +41,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<MapPage />} />
       <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/leaderboard" element={<LeaderboardPage />} />
+      <Route path="/rules" element={<RulesPage />} />
       <Route path="/about" element={<AboutPlaceholder />} />
       <Route path="/admin" element={<AdminPage />} />
     </Routes>
