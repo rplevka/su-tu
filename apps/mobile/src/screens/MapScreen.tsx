@@ -541,9 +541,11 @@ export default function MapScreen({
           )}
           {visitResult && (
             <View style={styles.visitPoints} testID="visit-points">
-              <Text style={styles.collectOk}>
-                {t("detail.visitPoints", { points: visitResult.points_awarded ?? 0 })}
-              </Text>
+              {visitResult.points_awarded != null && (
+                <Text style={styles.collectOk}>
+                  {t("detail.visitPoints", { points: visitResult.points_awarded })}
+                </Text>
+              )}
               {visitResult.visit_rank != null && (
                 <Text style={styles.detailMeta} testID="visit-rank">
                   {t("detail.visitRank", { rank: visitResult.visit_rank })}
