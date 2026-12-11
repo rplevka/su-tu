@@ -212,6 +212,8 @@ describe("client-side clustering over full dataset", () => {
     expect(view.includes("poi-marker--collected")).toBe(true);
     expect(view.includes("poi-marker--not-collected")).toBe(true);
     expect(view.includes("opacity")).toBe(true);
+    expect(view.includes("SOUTOK_SPRING_SVG")).toBe(true);
+    expect(view.includes("grayscale(1)")).toBe(true);
   });
 
   it("click on a cluster zooms in and click on a POI opens its detail", async () => {

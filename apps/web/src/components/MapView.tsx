@@ -11,6 +11,7 @@ import {
 import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
+import { SOUTOK_SPRING_SVG } from "../assets/soutokSpring";
 
 type MapViewProps = {
   pois: PoiFeature[];
@@ -536,8 +537,25 @@ export function MapView({
         } else {
           el.setAttribute("aria-label", `${poi?.properties.name ?? props.name} - not collected`);
         }
-        // icon text: soutok merging arrows, pramen droplet - same shape per §9.4, badge differentiates
-        el.textContent = cat === "soutok" ? "≋" : "💧";
+        // icon text: soutok merging arrows, pramen uses the spring badge artwork.
+        if (cat === "soutok") {
+          el.textContent = "≋";
+        } else if (cat === "pramen") {
+          el.style.width = "30px";
+          el.style.height = "30px";
+          el.style.background = "transparent";
+          el.style.border = "none";
+          el.innerHTML = SOUTOK_SPRING_SVG;
+          const svg = el.querySelector("svg");
+          if (svg) {
+            svg.style.width = "100%";
+            svg.style.height = "100%";
+            svg.style.display = "block";
+            if (isCollected) svg.style.filter = "grayscale(1)";
+          }
+        } else {
+          el.textContent = "•";
+        }
         if (isCollected) {
           const badge = document.createElement("div");
           badge.textContent = "✓";
