@@ -283,3 +283,28 @@ def test_cli_writes_stream_sources(tmp_path: Path) -> None:
     assert payload["relations"] == 4
     assert payload["sources"] == 2
     assert [candidate["relation_id"] for candidate in payload["candidates"]] == [100, 101]
+
+
+def test_committed_stream_fixture_counts_and_nizkovicky_sample() -> None:
+    fixture = Path(__file__).resolve().parents[1] / "etl/fixtures/osm_stream_sources_cz.json"
+    payload = json.loads(fixture.read_text(encoding="utf-8"))
+
+    assert payload["relations"] == 6417
+    assert payload["sources"] == 6309
+    sample = [c for c in payload["candidates"] if c["relation_id"] == 18933463]
+    assert len(sample) == 1
+    source = sample[0]
+    assert source["name"] == "Nížkovický potok"
+    assert source["waterway"] == "stream"
+    assert source["way_id"] == 1049894880
+    assert source["member_role"] == "main_stream"
+    assert source["node_id"] == 954540198
+    assert source["lon"] == pytest.approx(16.9086683)
+    assert source["lat"] == pytest.approx(49.1006935)
+    assert source["tags"] == {
+        "dibavod:id": "415950000100",
+        "name": "Nížkovický potok",
+        "type": "waterway",
+        "waterway": "stream",
+        "wikidata": "Q123041897",
+    }

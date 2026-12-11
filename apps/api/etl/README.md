@@ -255,3 +255,39 @@ springs within 1 km of them. Metadata keeps drinking-water, elevation,
 spring type, access, water characteristic, Wikidata, and the OSM node id.
 
 ODbL attribution: springs are derived from OpenStreetMap contributors.
+
+## Named stream source prameny - PBF
+
+`etl/pbf_stream_sources.py` reads named OSM waterway relations
+(`waterway=river|stream`) and takes the first node of the first
+`main_stream` or empty-role way member as the inferred source.
+`etl/load_pbf_stream_sources.py` publishes them as low-confidence `pramen`
+POIs with `requires_review=true`.
+
+```
+cd apps/api
+uv run python -m etl.pbf_stream_sources \
+  --pbf /workspace/su-tu/tmp/pbf/czech-republic-latest.osm.pbf \
+  --out etl/fixtures/osm_stream_sources_cz.json
+
+uv run python -m etl.load_pbf_stream_sources \
+  --json etl/fixtures/osm_stream_sources_cz.json \
+  --source-version osm-pbf-2026-12-10 --dry-run
+```
+
+Rules:
+
+- `name:cs` wins over `name`.
+- Skip relations whose first main-stream way is missing from the PBF.
+- Skip sources outside Czechia.
+- 100 m dedup against existing published prameny and 1 km seed protection.
+- Every row uses `source_id=osm:relation:<id>`.
+
+Rollback:
+
+```sql
+DELETE FROM pois
+WHERE source='osm' AND source_id LIKE 'osm:relation:%';
+```
+
+ODbL attribution: stream sources are derived from OpenStreetMap contributors.
