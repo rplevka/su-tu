@@ -87,6 +87,8 @@ export const cs: Record<keyof typeof en, string> = {
   "detail.copied": "Zkopirovano!",
   "detail.openInMapy": "Otevrit v mapy.cz",
   "detail.share": "Sdilet",
+  "detail.expandSheet": "Zobrazit vsechny detaily",
+  "detail.collapseSheet": "Zobrazit mene",
   "detail.alreadyCollected": "Jiz sebrano.",
   "detail.collectedOk": "Sebrano.",
   "detail.loginToCollect": "Pro sbirani se prosim prihlaste.",

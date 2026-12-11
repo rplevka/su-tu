@@ -85,6 +85,8 @@ export const en = {
   "detail.copied": "Copied!",
   "detail.openInMapy": "Open in mapy.cz",
   "detail.share": "Share",
+  "detail.expandSheet": "Show all details",
+  "detail.collapseSheet": "Show less",
   "detail.alreadyCollected": "Already collected.",
   "detail.collectedOk": "Collected.",
   "detail.loginToCollect": "Please log in to collect.",

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import type { PoiFeature, PostVisitInput, VisitSuccess } from "../lib/api";
 import { VisitApiError, haversineMeters, mapyCzUrl, postVisit } from "../lib/api";
 import type { GeoPosition } from "../hooks/useGeolocation";
@@ -9,6 +10,13 @@ import {
   loadPendingVisits,
   removePendingVisit,
 } from "../lib/pendingVisits";
+import { Icon } from "./Icon";
+import { Sheet } from "./Sheet";
+import {
+  SHEET_DETENT_THRESHOLD,
+  nextSheetDetent,
+  type SheetDetent,
+} from "./sheetState";
 
 type BottomSheetProps = {
   poi: PoiFeature | null;
@@ -30,12 +38,18 @@ export function BottomSheet({
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
+  const [detent, setDetent] = useState<SheetDetent>("peek");
+  const dragStartY = useRef<number | null>(null);
+  const dragged = useRef(false);
 
   const poiId = poi?.properties.id ?? null;
   useEffect(() => {
     setCollecting(false);
     setCollectMsg(null);
     setCollectOk(false);
+    setDetent("peek");
+    dragStartY.current = null;
+    dragged.current = false;
   }, [poiId]);
 
   // Replay the pending offline queue on mount with poi set.
@@ -115,6 +129,47 @@ export function BottomSheet({
     }
   };
 
+  /**
+   * Toggle between the peek and tall detents. The click toggle reuses the
+   * drag resolver so both gestures share one threshold.
+   */
+  const toggleDetent = () => {
+    setDetent((current) =>
+      nextSheetDetent(
+        current,
+        current === "peek" ? SHEET_DETENT_THRESHOLD : -SHEET_DETENT_THRESHOLD,
+      ),
+    );
+  };
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    dragStartY.current = event.clientY;
+    dragged.current = false;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // pointer capture is best effort
+    }
+  };
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (dragStartY.current == null) return;
+    const deltaY = dragStartY.current - event.clientY;
+    dragStartY.current = null;
+    if (Math.abs(deltaY) < SHEET_DETENT_THRESHOLD) return;
+    dragged.current = true;
+    setDetent((current) => nextSheetDetent(current, deltaY));
+  };
+
+  const handleDetentClick = () => {
+    if (dragged.current) {
+      // The drag already changed the detent. Swallow the follow-up click.
+      dragged.current = false;
+      return;
+    }
+    toggleDetent();
+  };
+
   if (!poi) return null;
   const [lon, lat] = poi.geometry.coordinates;
   const props = poi.properties;
@@ -168,96 +223,82 @@ export function BottomSheet({
   };
 
   const metaEntries = Object.entries(props.metadata ?? {}).filter(([, v]) => v != null && v !== "");
+  const peek = detent === "peek";
 
   return (
-    <div className="bottom-sheet" data-testid="bottom-sheet">
-      <div className="bottom-sheet__header">
-        <div className="bottom-sheet__drag" />
-        <button className="bottom-sheet__close" onClick={onClose} aria-label={t("map.close")}>
-          ×
+    <Sheet
+      title={props.name}
+      open
+      onClose={onClose}
+      side="bottom"
+      backdrop={false}
+      className={`poi-sheet poi-sheet--${detent}`}
+    >
+      <div className="poi-sheet__body" data-testid="bottom-sheet">
+        <button
+          type="button"
+          className="poi-sheet__detent"
+          onClick={handleDetentClick}
+          onPointerDown={handlePointerDown}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={() => {
+            dragStartY.current = null;
+            dragged.current = false;
+          }}
+          aria-expanded={!peek}
+          aria-controls="poi-sheet-details"
+          aria-label={peek ? t("detail.expandSheet") : t("detail.collapseSheet")}
+          data-testid={peek ? "sheet-expand" : "sheet-collapse"}
+        >
+          <Icon
+            name="chevron-right"
+            size={18}
+            className={`poi-sheet__chevron${peek ? " poi-sheet__chevron--up" : ""}`}
+          />
+          <span className="poi-sheet__detent-label">
+            {peek ? t("detail.expandSheet") : t("detail.collapseSheet")}
+          </span>
         </button>
-      </div>
 
-      <div className="bottom-sheet__content">
-        <div className="bottom-sheet__category" style={{ background: token.color as string }}>
-          {props.category_slug === "soutok"
-            ? t("filter.soutok")
-            : props.category_slug === "pramen"
-              ? t("filter.pramen")
-              : (token.label ?? props.category_slug)}
-          <span className="bottom-sheet__confidence"> · {props.confidence}</span>
-        </div>
-
-        <h2 className="bottom-sheet__title">{props.name}</h2>
-
-        {props.description && <p className="bottom-sheet__desc">{props.description}</p>}
-
-        <div className="bottom-sheet__meta">
-          <span className="meta-item">
-            <strong>{t("detail.id")}</strong> {props.id}
-          </span>
-          {props.slug && (
-            <span className="meta-item">
-              <strong>{t("detail.slug")}</strong> {props.slug}
+        <div className="poi-sheet__summary">
+          <div className="poi-sheet__badges">
+            <span
+              className="poi-sheet__category"
+              style={{ background: token.color as string }}
+            >
+              {props.category_slug === "soutok"
+                ? t("filter.soutok")
+                : props.category_slug === "pramen"
+                  ? t("filter.pramen")
+                  : (token.label ?? props.category_slug)}
             </span>
-          )}
-          <span className="meta-item">
-            <strong>{t("detail.source")}</strong> {props.source}
-          </span>
-          <span className="meta-item">
-            <strong>{t("detail.status")}</strong> {props.status}
-          </span>
-          {isCollected && (
-            <span className="meta-item meta-item--collected">✓ {t("detail.collectedBadge")}</span>
-          )}
-          {!isCollected && (
-            <span className="meta-item meta-item--notcollected">
-              ○ {t("detail.notCollectedBadge")}
-            </span>
-          )}
-        </div>
-
-        {metaEntries.length > 0 && (
-          <div className="bottom-sheet__metadata">
-            <h4>{t("detail.details")}</h4>
-            <dl>
-              {metaEntries.map(([k, v]) => (
-                <div key={k} className="metadata-row">
-                  <dt>{k}</dt>
-                  <dd>{String(v)}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        )}
-
-        <div className="bottom-sheet__coords">
-          <div>
-            <strong>{t("detail.coords")}</strong> {lat.toFixed(6)}, {lon.toFixed(6)}
-            {distance != null && (
-              <span className="distance">
-                {" "}
-                ·{" "}
-                {distance < 1000
-                  ? `${distance.toFixed(0)} m`
-                  : t("detail.distanceKm", { km: (distance / 1000).toFixed(2) })}{" "}
-                {t("detail.fromYou")}
+            <span className="poi-sheet__confidence">{props.confidence}</span>
+            {isCollected ? (
+              <span className="poi-sheet__collected poi-sheet__collected--yes">
+                <Icon name="check" size={14} />
+                {t("detail.collectedBadge")}
               </span>
+            ) : (
+              <span className="poi-sheet__collected">{t("detail.notCollectedBadge")}</span>
             )}
           </div>
-          {userPosition && (
-            <div className="accuracy-note">
-              {t("detail.yourAccuracy", {
-                accuracy: userPosition.accuracy.toFixed(0),
-                radius: token.defaultRadiusM,
-              })}
+
+          {distance != null && (
+            <div className="poi-sheet__distance">
+              {distance < 1000
+                ? `${distance.toFixed(0)} m`
+                : t("detail.distanceKm", { km: (distance / 1000).toFixed(2) })}{" "}
+              {t("detail.fromYou")}
             </div>
           )}
+
+          {props.description && <p className="poi-sheet__desc">{props.description}</p>}
         </div>
 
-        <div className="bottom-sheet__actions">
+        <div className="poi-sheet__actions">
           <button
-            className="btn btn--primary"
+            type="button"
+            className="btn btn--primary poi-sheet__collect"
             onClick={handleCollect}
             disabled={!userPosition || isCollected || collecting}
             data-testid="collect-btn"
@@ -269,21 +310,33 @@ export function BottomSheet({
                   : t("detail.collectTitle")
             }
           >
+            <Icon name="check" size={18} />
             {isCollected
               ? t("detail.collectedBtn")
               : collecting
                 ? t("detail.collecting")
                 : t("detail.collect")}
           </button>
-          <button className="btn btn--secondary" onClick={handleCopy}>
-            {copied ? t("detail.copied") : t("detail.copyCoords")}
-          </button>
-          <a className="btn btn--secondary" href={mapyUrl} target="_blank" rel="noopener noreferrer">
-            {t("detail.openInMapy")}
-          </a>
-          <button className="btn btn--ghost" onClick={handleShare}>
-            {t("detail.share")}
-          </button>
+
+          <div className="poi-sheet__secondary">
+            <button type="button" className="btn btn--secondary" onClick={handleCopy}>
+              <Icon name="copy" size={18} />
+              <span>{copied ? t("detail.copied") : t("detail.copyCoords")}</span>
+            </button>
+            <a
+              className="btn btn--secondary"
+              href={mapyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon name="map" size={18} />
+              <span>{t("detail.openInMapy")}</span>
+            </a>
+            <button type="button" className="btn btn--secondary" onClick={handleShare}>
+              <Icon name="share" size={18} />
+              <span>{t("detail.share")}</span>
+            </button>
+          </div>
         </div>
 
         {collectMsg && (
@@ -301,19 +354,70 @@ export function BottomSheet({
           </div>
         )}
 
-        {distance != null && (
-          <div className="bottom-sheet__hint">
-            {distance <= (token.defaultRadiusM as number) ? (
-              <span className="hint--success">{t("detail.withinRadius")}</span>
-            ) : (
-              <span className="hint--muted">
-                {t("detail.moveWithin", { radius: token.defaultRadiusM as number })}
+        <div
+          id="poi-sheet-details"
+          className="poi-sheet__details"
+          hidden={peek}
+        >
+          <div className="poi-sheet__meta">
+            <span className="meta-item">
+              <strong>{t("detail.id")}</strong> {props.id}
+            </span>
+            {props.slug && (
+              <span className="meta-item">
+                <strong>{t("detail.slug")}</strong> {props.slug}
               </span>
             )}
+            <span className="meta-item">
+              <strong>{t("detail.source")}</strong> {props.source}
+            </span>
+            <span className="meta-item">
+              <strong>{t("detail.status")}</strong> {props.status}
+            </span>
           </div>
-        )}
+
+          {metaEntries.length > 0 && (
+            <details className="poi-sheet__metadata">
+              <summary>{t("detail.details")}</summary>
+              <dl>
+                {metaEntries.map(([k, v]) => (
+                  <div key={k} className="metadata-row">
+                    <dt>{k}</dt>
+                    <dd>{String(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+
+          <div className="poi-sheet__coords">
+            <div>
+              <strong>{t("detail.coords")}</strong> {lat.toFixed(6)}, {lon.toFixed(6)}
+            </div>
+            {userPosition && (
+              <div className="accuracy-note">
+                {t("detail.yourAccuracy", {
+                  accuracy: userPosition.accuracy.toFixed(0),
+                  radius: token.defaultRadiusM,
+                })}
+              </div>
+            )}
+          </div>
+
+          {distance != null && (
+            <div className="poi-sheet__hint">
+              {distance <= (token.defaultRadiusM as number) ? (
+                <span className="hint--success">{t("detail.withinRadius")}</span>
+              ) : (
+                <span className="hint--muted">
+                  {t("detail.moveWithin", { radius: token.defaultRadiusM as number })}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </Sheet>
   );
 }
 
