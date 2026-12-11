@@ -19,6 +19,32 @@ import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { Icon } from "../components/Icon";
+import "../styles/profile.css";
+
+function initialOf(name: string | null | undefined): string {
+  const trimmed = (name ?? "").trim();
+  return trimmed ? trimmed.charAt(0).toUpperCase() : "?";
+}
+
+function ProfileTopbar() {
+  const { t } = useI18n();
+  return (
+    <header className="profile-topbar">
+      <Link
+        to="/"
+        className="icon-button profile-back"
+        data-testid="profile-back"
+        aria-label={t("nav.backToMap")}
+        title={t("nav.backToMap")}
+      >
+        <Icon name="arrow-left" />
+      </Link>
+      <h1 className="profile-topbar__title">{t("profile.title")}</h1>
+      <LanguageToggle />
+    </header>
+  );
+}
 
 function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   const { t } = useI18n();
@@ -46,14 +72,17 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   return (
     <form onSubmit={handle} className="profile-login">
       <h3>{t("auth.loginTitle")}</h3>
-      <div data-testid="login-hint">{t("auth.loginHint")}</div>
+      <div className="profile-form__hint" data-testid="login-hint">
+        {t("auth.loginHint")}
+      </div>
       <input
         type="email"
         placeholder={t("auth.email")}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         required
-        className="profile-input"
+        autoComplete="email"
+        className="input profile-input"
         data-testid="login-email"
       />
       <input
@@ -62,7 +91,8 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         required
-        className="profile-input"
+        autoComplete="current-password"
+        className="input profile-input"
         data-testid="login-password"
       />
       <button type="submit" className="btn btn--primary" disabled={loading} data-testid="login-submit">
@@ -104,14 +134,17 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
   return (
     <form onSubmit={handle} className="profile-register" data-testid="register-form">
       <h3>{t("auth.registerTitle")}</h3>
-      <div data-testid="register-hint">{t("auth.registerHint")}</div>
+      <div className="profile-form__hint" data-testid="register-hint">
+        {t("auth.registerHint")}
+      </div>
       <input
         type="email"
         placeholder={t("auth.email")}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         required
-        className="profile-input"
+        autoComplete="email"
+        className="input profile-input"
         data-testid="register-email"
         name="email"
       />
@@ -122,7 +155,8 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
         onChange={(e) => setPassword(e.target.value)}
         required
         minLength={8}
-        className="profile-input"
+        autoComplete="new-password"
+        className="input profile-input"
         data-testid="register-password"
         name="password"
       />
@@ -133,7 +167,8 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
         value={displayName}
         onChange={(e) => setDisplayName(e.target.value)}
         required
-        className="profile-input"
+        autoComplete="nickname"
+        className="input profile-input"
         data-testid="register-displayname"
         name="display_name"
       />
@@ -162,6 +197,7 @@ export function ProfilePage() {
   const visitsUnauthorized = !authed;
   const qc = useQueryClient();
   const [editName, setEditName] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
   const [undoPendingId, setUndoPendingId] = useState<number | null>(null);
@@ -203,6 +239,7 @@ export function ProfilePage() {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["me"] });
       setEditMsg(t("auth.savedAs", { name: data.display_name }));
+      setEditOpen(false);
       setTimeout(() => setEditMsg(null), 2000);
     },
     onError: (e) => setEditMsg((e as Error).message),
@@ -270,6 +307,11 @@ export function ProfilePage() {
     }
   };
 
+  const handleLogout = () => {
+    logoutLocal();
+    window.location.reload();
+  };
+
   const handleUndo = async (visitId: number) => {
     if (!confirm(t("profile.undoConfirmLong"))) return;
     setUndoErrors((prev) => {
@@ -293,26 +335,28 @@ export function ProfilePage() {
   if (!authed) {
     return (
       <div className="profile-page" data-testid="profile-page">
-        <div data-testid="profile-screen">
-          <header className="profile-header">
-            <h1>{t("profile.title")}</h1>
-            <Link to="/" className="btn btn--ghost btn--small">
-              {t("nav.backToMap")}
-            </Link>
-            <LanguageToggle />
-          </header>
-          <div className="profile-card">
-            <p>{t("auth.notLoggedIn")}</p>
-            <LoginForm onSuccess={() => qc.invalidateQueries()} />
-            <RegisterForm onSuccess={() => qc.invalidateQueries()} />
-          </div>
-          <div className="profile-card" data-testid="history-card">
-            <div data-testid="history-section">
-              <h2>{t("profile.history")}</h2>
-              <div className="hint--muted">{t("profile.historyHint")}</div>
-              <div data-testid="history-login-hint">{t("profile.loginForHistory")}</div>
+        <div className="profile-screen" data-testid="profile-screen">
+          <ProfileTopbar />
+          <section className="profile-card profile-guest">
+            <p className="profile-guest__note">{t("auth.notLoggedIn")}</p>
+            <div className="profile-auth">
+              <div className="profile-auth__pane">
+                <LoginForm onSuccess={() => qc.invalidateQueries()} />
+              </div>
+              <div className="profile-auth__pane">
+                <RegisterForm onSuccess={() => qc.invalidateQueries()} />
+              </div>
             </div>
-          </div>
+          </section>
+          <section className="profile-card" data-testid="history-card">
+            <div className="profile-section" data-testid="history-section">
+              <h2 className="profile-card__title">{t("profile.history")}</h2>
+              <p className="hint--muted profile-section__hint">{t("profile.historyHint")}</p>
+              <div className="profile-empty" data-testid="history-login-hint">
+                {t("profile.loginForHistory")}
+              </div>
+            </div>
+          </section>
           <footer className="profile-footer">
             <span>su-tu - {t("app.tagline")}</span>
           </footer>
@@ -323,29 +367,12 @@ export function ProfilePage() {
 
   const stats = statsQ.data;
   const me = meQ.data;
+  const avatarInitial = initialOf(me?.display_name);
 
   return (
     <div className="profile-page" data-testid="profile-page">
-      <div data-testid="profile-screen">
-        <header className="profile-header">
-          <h1>{t("profile.title")}</h1>
-          <div className="profile-header__actions">
-            <Link to="/" className="btn btn--ghost btn--small">
-              {t("nav.backToMap")}
-            </Link>
-            <button
-              className="btn btn--ghost btn--small"
-              data-testid="logout-button"
-              onClick={() => {
-                logoutLocal();
-                window.location.reload();
-              }}
-            >
-              {t("nav.logout")}
-            </button>
-            <LanguageToggle />
-          </div>
-        </header>
+      <div className="profile-screen" data-testid="profile-screen">
+        <ProfileTopbar />
 
         {meQ.isLoading && <div className="profile-loading">{t("profile.loading")}</div>}
         {meQ.error && (
@@ -354,40 +381,84 @@ export function ProfilePage() {
           </div>
         )}
         {me && (
-          <div className="profile-card" data-testid="profile-card">
-            <h2>{me.display_name}</h2>
-            <div className="profile-meta">
-              <span>{me.email}</span>
-              <span className="hint--muted">created {me.created_at ? new Date(me.created_at).toLocaleDateString() : ""}</span>
+          <section className="profile-card profile-identity" data-testid="profile-card">
+            <div className="profile-avatar" data-testid="profile-avatar" aria-hidden="true">
+              <span className="profile-avatar__initial">{avatarInitial}</span>
+              <span className="profile-avatar__badge">
+                <Icon name="camera" size={14} />
+              </span>
             </div>
-            <div className="profile-edit">
-              <input
-                className="profile-input"
-                placeholder={t("auth.newDisplayName")}
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                data-testid="edit-displayname"
-              />
-              <button
-                className="btn btn--secondary btn--small"
-                onClick={() => {
-                  const v = editName.trim();
-                  if (!v) return;
-                  patchMut.mutate(v);
-                }}
-                disabled={patchMut.isPending || !editName.trim()}
-                data-testid="edit-save"
-              >
-                {patchMut.isPending ? "..." : t("auth.saveName")}
-              </button>
-              {editMsg && <span className="hint--success">{editMsg}</span>}
+            <div className="profile-identity__body">
+              <div className="profile-identity__row">
+                <h2 className="profile-identity__name">{me.display_name}</h2>
+                <button
+                  type="button"
+                  className="icon-button profile-edit-icon"
+                  data-testid="profile-edit-icon"
+                  aria-label={t("profile.editName")}
+                  title={t("profile.editName")}
+                  aria-expanded={editOpen}
+                  onClick={() => {
+                    setEditOpen((open) => !open);
+                    setEditName(me.display_name);
+                  }}
+                >
+                  <Icon name="edit" size={18} />
+                </button>
+              </div>
+              <div className="profile-identity__email">{me.email}</div>
+              <div className="profile-identity__meta">
+                {me.created_at ? new Date(me.created_at).toLocaleDateString() : ""}
+              </div>
+              {editOpen && (
+                <div className="profile-edit">
+                  <label className="profile-edit__label" htmlFor="profile-display-name">
+                    {t("auth.newDisplayName")}
+                  </label>
+                  <input
+                    id="profile-display-name"
+                    className="input profile-input"
+                    placeholder={t("auth.newDisplayName")}
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    data-testid="edit-displayname"
+                  />
+                  <div className="profile-edit__actions">
+                    <button
+                      type="button"
+                      className="btn btn--primary btn--small"
+                      onClick={() => {
+                        const v = editName.trim();
+                        if (!v) return;
+                        patchMut.mutate(v);
+                      }}
+                      disabled={patchMut.isPending || !editName.trim()}
+                      data-testid="edit-save"
+                    >
+                      {patchMut.isPending ? "..." : t("auth.saveName")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--small"
+                      onClick={() => setEditOpen(false)}
+                    >
+                      {t("profile.cancel")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {editMsg && (
+                <div className="hint--success" role="status">
+                  {editMsg}
+                </div>
+              )}
             </div>
-          </div>
+          </section>
         )}
 
-        <div className="profile-card" data-testid="stats-card">
-          <h2>{t("profile.stats")}</h2>
-          {statsQ.isLoading && <div>{t("profile.loadingStats")}</div>}
+        <section className="profile-card profile-stats" data-testid="stats-card">
+          <h2 className="profile-card__title">{t("profile.stats")}</h2>
+          {statsQ.isLoading && <div className="profile-loading">{t("profile.loadingStats")}</div>}
           {statsQ.error && (
             <div className="profile-error">
               {t("profile.statsFailed", { message: (statsQ.error as Error).message })}
@@ -395,33 +466,45 @@ export function ProfilePage() {
           )}
           {stats && (
             <>
-              <div className="stats-total">
-                <div className="stats-total__big" data-testid="stats-total">
-                  {stats.collected} / {stats.total_pois}
+              <div className="profile-summary">
+                <div className="profile-summary__figure">
+                  <div className="profile-summary__value" data-testid="stats-total">
+                    {stats.collected} / {stats.total_pois}
+                  </div>
+                  <div className="profile-summary__label">{t("profile.collected")}</div>
                 </div>
-                <div className="stats-total__label" data-testid="stats-completion">
-                  {t("profile.collectedOf", { pct: stats.completion_pct })}
+                <div className="profile-summary__figure">
+                  <div className="profile-summary__value" data-testid="stats-completion">
+                    {stats.completion_pct}%
+                  </div>
+                  <div className="profile-summary__label">{t("profile.completionLabel")}</div>
                 </div>
-                <div className="progress-bar" aria-label="overall completion">
-                  <div className="progress-bar__fill" style={{ width: `${stats.completion_pct}%` }} />
-                </div>
-                <div className="stats-actions">
-                  <button className="btn btn--ghost btn--small" onClick={handleShareMap} data-testid="share-map">
-                    {t("filter.shareMap")}
-                  </button>
-                  <button className="btn btn--ghost btn--small" onClick={handleShareStats} data-testid="share-stats">
-                    {t("profile.shareStats")}
-                  </button>
-                  <button className="btn btn--ghost btn--small" onClick={handleExport} data-testid="export-btn">
-                    {t("profile.exportJson")}
-                  </button>
-                </div>
-                <div className="hint--muted" data-testid="stats-local">
-                  {t("profile.onThisMap", {
-                    loaded: pois.length,
-                    collected: visitHistory.length,
-                  })}
-                </div>
+              </div>
+              <div
+                className="progress-bar"
+                role="progressbar"
+                aria-label={t("profile.completionLabel")}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={stats.completion_pct}
+              >
+                <div className="progress-bar__fill" style={{ width: `${stats.completion_pct}%` }} />
+              </div>
+              <div className="stats-actions">
+                <button type="button" className="btn btn--ghost btn--small" onClick={handleShareMap} data-testid="share-map">
+                  <Icon name="share" size={18} />
+                  {t("filter.shareMap")}
+                </button>
+                <button type="button" className="btn btn--ghost btn--small" onClick={handleShareStats} data-testid="share-stats">
+                  <Icon name="copy" size={18} />
+                  {t("profile.shareStats")}
+                </button>
+              </div>
+              <div className="hint--muted" data-testid="stats-local">
+                {t("profile.onThisMap", {
+                  loaded: pois.length,
+                  collected: visitHistory.length,
+                })}
               </div>
 
               <div className="stats-by-category">
@@ -429,10 +512,11 @@ export function ProfilePage() {
                   <div key={c.slug} className="stats-cat" data-testid={`stat-${c.slug}`}>
                     <div className="stats-cat__header">
                       <span className="stats-cat__dot" style={{ background: c.color }} />
-                      <strong>{c.name}</strong>
-                      <span className="hint--muted">
-                        {c.collected} / {c.total} - {c.completion_pct}%
+                      <strong className="stats-cat__name">{c.name}</strong>
+                      <span className="stats-cat__count">
+                        {c.collected} / {c.total}
                       </span>
+                      <span className="stats-cat__pct">{c.completion_pct}%</span>
                     </div>
                     <div className="progress-bar progress-bar--small">
                       <div
@@ -445,27 +529,33 @@ export function ProfilePage() {
               </div>
             </>
           )}
-        </div>
+        </section>
 
-        <div className="profile-card" data-testid="history-card">
-          <div data-testid="history-section">
-            <h2>{t("profile.history")}</h2>
-            <div className="hint--muted">{t("profile.historyHint")}</div>
+        <section className="profile-card profile-history" data-testid="history-card">
+          <div className="profile-section" data-testid="history-section">
+            <div className="profile-section__head">
+              <h2 className="profile-card__title">{t("profile.history")}</h2>
+              {!visitsUnauthorized && (
+                <span className="profile-badge" data-testid="history-count">
+                  {t("profile.historyCount", { count: visitHistory.length })}
+                </span>
+              )}
+            </div>
+            <p className="hint--muted profile-section__hint">{t("profile.historyHint")}</p>
             {visitsUnauthorized ? (
-              <div data-testid="history-login-hint">{t("profile.loginForHistory")}</div>
+              <div className="profile-empty" data-testid="history-login-hint">
+                {t("profile.loginForHistory")}
+              </div>
             ) : (
               <>
-                <div className="hint--muted" data-testid="history-count">
-                  {t("profile.historyCount", { count: visitHistory.length })}
-                </div>
-                {visitsQ.isLoading && <div>{t("map.loading")}</div>}
+                {visitsQ.isLoading && <div className="profile-loading">{t("map.loading")}</div>}
                 {visitsQ.error && (
                   <div className="profile-error">
                     {t("profile.statsFailed", { message: (visitsQ.error as Error).message })}
                   </div>
                 )}
                 {!visitsQ.isLoading && !visitsQ.error && visitHistory.length === 0 && (
-                  <div className="hint--muted" data-testid="history-empty">
+                  <div className="profile-empty" data-testid="history-empty">
                     {t("profile.historyEmpty")}
                   </div>
                 )}
@@ -488,17 +578,23 @@ export function ProfilePage() {
                           )}
                         </div>
                         <div className="history-item__meta">
-                          <span>
+                          <span className="history-item__date">
                             {entry.visitedAt
                               ? t("profile.visited", {
                                   date: new Date(entry.visitedAt).toLocaleString(),
                                 })
                               : t("profile.visitedUnknown")}
                           </span>
-                          <Link to={`/?poi=${entry.poiId}`} className="btn btn--ghost btn--small">
-                            {t("profile.mapBtn")}
+                          <Link
+                            to={`/?poi=${entry.poiId}`}
+                            className="history-item__map"
+                            aria-label={t("profile.mapBtn")}
+                          >
+                            <Icon name="map" size={16} />
+                            <span>{t("profile.mapBtn")}</span>
                           </Link>
                           <button
+                            type="button"
                             className="btn btn--ghost btn--small"
                             data-testid={`undo-${entry.visit.id}`}
                             onClick={() => handleUndo(entry.visit.id)}
@@ -522,15 +618,29 @@ export function ProfilePage() {
               </>
             )}
           </div>
-        </div>
+        </section>
 
-        <div className="profile-card profile-danger">
-          <h3>{t("profile.dangerZone")}</h3>
-          <button className="btn btn--ghost btn--small" onClick={handleDelete} data-testid="delete-account">
-            {t("profile.deleteAccountGdpr")}
-          </button>
-          <span className="hint--muted">{t("profile.hardDeleteNote")}</span>
-        </div>
+        <section className="profile-card profile-account" data-testid="account-card">
+          <h2 className="profile-card__title">{t("profile.account")}</h2>
+          <div className="profile-account__actions">
+            <button type="button" className="btn btn--secondary" onClick={handleExport} data-testid="export-btn">
+              <Icon name="export" size={18} />
+              {t("profile.exportJson")}
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={handleLogout} data-testid="logout-button">
+              <Icon name="logout" size={18} />
+              {t("nav.logout")}
+            </button>
+          </div>
+          <div className="profile-account__danger">
+            <h3 className="profile-danger__title">{t("profile.dangerZone")}</h3>
+            <p className="hint--muted">{t("profile.hardDeleteNote")}</p>
+            <button type="button" className="btn btn--danger" onClick={handleDelete} data-testid="delete-account">
+              <Icon name="trash" size={18} />
+              {t("profile.deleteAccountGdpr")}
+            </button>
+          </div>
+        </section>
 
         <footer className="profile-footer">
           <span>{t("profile.shareUrlNote")}</span>

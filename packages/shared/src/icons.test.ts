@@ -13,4 +13,9 @@ describe("shared icons", () => {
       expect(ICON_NAMES).toContain(name as never);
     }
   });
+  it("includes the controls used by the profile screen", () => {
+    for (const name of ["edit", "camera", "trash", "logout", "export", "arrow-left"]) {
+      expect(ICON_NAMES).toContain(name as never);
+    }
+  });
 });

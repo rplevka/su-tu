@@ -643,3 +643,15 @@ describe("undo button in profile history rows", () => {
     expect(t).toContain("history-empty");
   });
 });
+
+describe("profile and auth redesign", () => {
+  it("uses the new profile cards and controls", () => {
+    const pageSrc = read(profilePath);
+    expect(pageSrc).toContain("profile-screen");
+    expect(pageSrc).toContain("profile-card");
+    expect(pageSrc).toContain("profile-back");
+    expect(pageSrc).toContain("profile-edit-icon");
+    expect(pageSrc).toContain("profile-avatar");
+    expect(pageSrc).toContain("Icon");
+  });
+});
