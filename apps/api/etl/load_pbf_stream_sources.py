@@ -40,7 +40,7 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
         "osm_way_id": int(source["way_id"]),
         "member_role": str(source.get("member_role") or ""),
         "name": str(tags.get("name") or source.get("name") or "").strip(),
-        "source_method": "relation_first_main_stream_way",
+        "source_method": "relation_upstream_leaf",
     }
     czech_name = str(tags.get("name:cs") or "").strip()
     if czech_name and czech_name != metadata["name"]:

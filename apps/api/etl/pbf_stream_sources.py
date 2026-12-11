@@ -1,16 +1,18 @@
 """Named OSM waterway relation source extraction.
 
-Each named river or stream relation becomes one inferred source point at the
-first node of its first main-stream way. The import is low confidence because
-relation member order is an OSM convention, not a guarantee.
+Each named river or stream relation becomes one inferred source point at its
+upstream leaf farthest from the relation mouth leaves. The import is low
+confidence because OSM way direction is a convention, not a guarantee.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -149,6 +151,70 @@ def first_main_stream_member(
     return None
 
 
+def _distance_m(
+    first: tuple[float, float],
+    second: tuple[float, float],
+) -> float:
+    return math.hypot(
+        (first[0] - second[0]) * 111_320 * math.cos(math.radians(first[1])),
+        (first[1] - second[1]) * 110_540,
+    )
+
+
+def select_source_node(
+    relation: WaterwayRelation,
+    refs_by_way: Mapping[int, tuple[int, ...]],
+    coords: Mapping[int, tuple[float, float]],
+) -> tuple[int, int, str] | None:
+    """Pick the upstream leaf farthest from the relation mouth leaves.
+
+    Way direction is assumed downstream. A leaf that is the first node of its
+    way is a source candidate; a leaf that is the last node is a mouth
+    candidate. The farthest source from every mouth wins, which handles
+    relations with side branches and reversed member order.
+    """
+    degrees: Counter[int] = Counter()
+    source_candidates: list[tuple[int, int, str]] = []
+    mouth_candidates: list[int] = []
+    for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
+        if role not in ("main_stream", ""):
+            continue
+        refs = refs_by_way.get(way_id)
+        if not refs:
+            continue
+        degrees[refs[0]] += 1
+        degrees[refs[-1]] += 1
+        if degrees[refs[0]] == 1:
+            source_candidates.append((refs[0], way_id, role))
+        if len(refs) > 1 and degrees[refs[-1]] == 1:
+            mouth_candidates.append(refs[-1])
+
+    source_candidates = [
+        (node_id, way_id, role)
+        for node_id, way_id, role in source_candidates
+        if degrees[node_id] == 1
+    ]
+    mouth_candidates = [node_id for node_id in set(mouth_candidates) if degrees[node_id] == 1]
+    located_sources = [candidate for candidate in source_candidates if candidate[0] in coords]
+    located_mouths = [node_id for node_id in mouth_candidates if node_id in coords]
+    if located_sources and located_mouths:
+
+        def score(candidate: tuple[int, int, str]) -> float:
+            point = coords[candidate[0]]
+            return min(_distance_m(point, coords[node_id]) for node_id in located_mouths)
+
+        return max(located_sources, key=score)
+    if located_sources:
+        return located_sources[0]
+    member = first_main_stream_member(relation)
+    if member is None:
+        return None
+    refs = refs_by_way.get(member[0])
+    if not refs:
+        return None
+    return refs[0], member[0], member[1]
+
+
 def load_country_boundary(path: Path | None = None) -> BaseGeometry:
     """Load the committed Czech boundary polygon."""
     boundary_path = path or _BOUNDARY_PATH
@@ -162,28 +228,31 @@ def build_stream_sources(
     *,
     boundary: BaseGeometry | None = None,
 ) -> list[StreamSource]:
-    """Resolve the first main-stream node for each relation inside Czechia."""
+    """Resolve the upstream source node for each relation inside Czechia."""
     country = boundary or load_country_boundary()
-    selected: list[tuple[WaterwayRelation, int, str]] = []
-    for relation in relations:
-        member = first_main_stream_member(relation)
-        if member is not None:
-            selected.append((relation, member[0], member[1]))
-    if not selected:
-        return []
-
-    refs_by_way = read_way_refs(path, {way_id for _relation, way_id, _role in selected})
-    requested_nodes = {
-        refs[0] for _relation, way_id, _role in selected if (refs := refs_by_way.get(way_id))
+    member_ids = {
+        way_id
+        for relation in relations
+        for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False)
+        if role in ("main_stream", "")
     }
-    coords = read_node_coords(path, requested_nodes)
+    if not member_ids:
+        return []
+    refs_by_way = read_way_refs(path, member_ids)
+    endpoint_ids = {
+        ref
+        for way_id in member_ids
+        if (refs := refs_by_way.get(way_id))
+        for ref in (refs[0], refs[-1])
+    }
+    coords = read_node_coords(path, endpoint_ids)
 
     sources: list[StreamSource] = []
-    for relation, way_id, role in selected:
-        refs = refs_by_way.get(way_id)
-        if not refs:
+    for relation in relations:
+        selected = select_source_node(relation, refs_by_way, coords)
+        if selected is None:
             continue
-        node_id = refs[0]
+        node_id, way_id, role = selected
         coord = coords.get(node_id)
         if coord is None:
             continue

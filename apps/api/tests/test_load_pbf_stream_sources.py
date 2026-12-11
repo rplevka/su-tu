@@ -47,7 +47,7 @@ def test_stream_source_maps_to_low_confidence_pramen() -> None:
     assert row.confidence == "low"
     assert row.metadata["point_type"] == "stream_source"
     assert row.metadata["requires_review"] is True
-    assert row.metadata["source_method"] == "relation_first_main_stream_way"
+    assert row.metadata["source_method"] == "relation_upstream_leaf"
 
 
 def test_stream_source_name_prefers_czech_name() -> None:
@@ -88,7 +88,7 @@ def test_stream_source_metadata_is_complete() -> None:
         "wikidata": "Q123041897",
         "dibavod:id": "415950000100",
         "wikipedia": "cs:Nížkovický potok",
-        "source_method": "relation_first_main_stream_way",
+        "source_method": "relation_upstream_leaf",
     }
 
 

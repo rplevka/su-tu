@@ -11,10 +11,12 @@ import pytest
 from shapely.geometry import Point, box
 
 from etl.pbf_stream_sources import (
+    WaterwayRelation,
     build_stream_sources,
     first_main_stream_member,
     load_country_boundary,
     read_waterway_relations,
+    select_source_node,
 )
 
 
@@ -238,6 +240,53 @@ def test_first_main_stream_member(tmp_path: Path) -> None:
     assert first_main_stream_member(relations[2]) == (13, "main_stream")
 
 
+def test_select_source_node_prefers_far_upstream_branch() -> None:
+    relation = WaterwayRelation(
+        relation_id=7029300,
+        name="Kyjovka",
+        waterway="river",
+        tags={"name": "Kyjovka", "waterway": "river"},
+        member_way_ids=(20, 21),
+        member_roles=("main_stream", "main_stream"),
+    )
+    refs_by_way = {
+        20: (50, 51),
+        21: (60, 61),
+    }
+    coords = {
+        50: (14.0, 49.9),
+        51: (14.001, 49.9),
+        60: (14.5, 49.9),
+        61: (14.0, 49.91),
+    }
+
+    assert select_source_node(relation, refs_by_way, coords) == (60, 21, "main_stream")
+
+
+def test_select_source_node_prefers_farthest_source_in_branched_network() -> None:
+    relation = WaterwayRelation(
+        relation_id=1,
+        name="Branched",
+        waterway="river",
+        tags={"name": "Branched", "waterway": "river"},
+        member_way_ids=(20, 21, 22),
+        member_roles=("main_stream", "main_stream", "main_stream"),
+    )
+    refs_by_way = {
+        20: (50, 60),
+        21: (70, 60),
+        22: (60, 80),
+    }
+    coords = {
+        50: (14.0, 49.9),
+        60: (14.2, 49.9),
+        70: (14.5, 49.9),
+        80: (14.2, 49.8),
+    }
+
+    assert select_source_node(relation, refs_by_way, coords) == (70, 21, "main_stream")
+
+
 def test_build_stream_sources_uses_first_main_stream_node(tmp_path: Path) -> None:
     pbf = tmp_path / "streams.osm.pbf"
     _stream_pbf(pbf)
@@ -363,7 +412,7 @@ def test_committed_stream_fixture_counts_and_nizkovicky_sample() -> None:
     payload = json.loads(fixture.read_text(encoding="utf-8"))
 
     assert payload["relations"] == 6417
-    assert payload["sources"] == 6139
+    assert payload["sources"] == 6156
     sample = [c for c in payload["candidates"] if c["relation_id"] == 18933463]
     assert len(sample) == 1
     source = sample[0]
@@ -384,5 +433,9 @@ def test_committed_stream_fixture_counts_and_nizkovicky_sample() -> None:
 
     by_relation = {c["relation_id"]: c for c in payload["candidates"]}
     assert by_relation[123822]["name"] == "Labe"
-    for relation_id in (10795113, 11053339, 15075143, 16375760, 19400474, 6172886):
+    kyjovka = by_relation[7029300]
+    assert kyjovka["node_id"] == 954441930
+    assert kyjovka["lon"] == pytest.approx(17.284775)
+    assert kyjovka["lat"] == pytest.approx(49.1602922)
+    for relation_id in (10795113, 11053339, 16375760, 19400474, 6172886):
         assert relation_id not in by_relation
