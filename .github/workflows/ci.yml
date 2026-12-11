@@ -97,11 +97,10 @@ jobs:
       - name: Build Web
         run: docker build -f apps/web/Dockerfile .
 
-  security:
+  security-report:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write
     steps:
       - uses: actions/checkout@v4
       # Advisory for this slice: current lockfiles carry known CRITICAL findings.
