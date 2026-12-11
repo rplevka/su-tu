@@ -157,6 +157,10 @@ Adding `kostely` means:
   "clustering": true,
   "icon": "confluence",
   "color": "#1e40af",
+  "base_points": 100,
+  "revisit_cooldown_days": 30,
+  "revisit_points_pct": 25,
+  "max_paid_revisits_per_year": 4,
   "metadata_schema": {
     "type": "object",
     "properties": {
@@ -172,7 +176,8 @@ Backend dispatches validation via strategy keyed by `category.validation_config`
 
 ### 5.4 Visit Semantics
 
-- One user can collect a POI once. Duplicate `POST` is idempotent (return 200 with existing visit).
+- One user can collect a POI once as a first visit. Later visits are revisits,
+  allowed after the category cooldown for a smaller amount of points.
 - Moving a POI's `geom` does not invalidate past visits (visits store `poi_id` + `distance_m` at time of log).
 - Retiring a POI (hide) keeps visits but POI disappears from map (filtered `status='published'`).
 
@@ -435,9 +440,19 @@ POIs:
 
 Visits:
   POST /visits                   {poi_id, lat,lon, accuracy,timestamp, client_uuid}
+                                 -> {..., visit_rank, points_awarded, points_breakdown,
+                                     total_points, next_revisit_at, revisit_capped}
+                                 409 REVISIT_COOLDOWN {next_revisit_at} before cooldown
   GET  /visits/me                (history)
   GET  /visits/me?poi_id=        (check if collected)
-  DELETE /visits/{id}            (undo own visit - see Open Question #5; proposed 24h window, not committed for v1)
+  DELETE /visits/{id}            (undo own visit within 24h, soft delete + ledger reversal)
+
+Leaderboard (public):
+  GET  /leaderboard?period=all|year|month&category=&limit=&offset=
+  GET  /leaderboard/me?period=&category=  (auth, current user row)
+
+Points:
+  GET  /points/me?limit=&offset=          (auth, ledger history)
 
 Users:
   GET  /me                       (profile + stats)
@@ -456,7 +471,7 @@ Admin (role=admin):
 
 ### 13.2 Idempotency
 
-`POST /visits` is idempotent on `(user_id, poi_id)` and on `client_uuid` (offline replay). Second call returns existing visit with `was_already_collected: true` rather than error - friendly for retries.
+`POST /visits` is idempotent on `client_uuid` (offline replay). A repeat for the same user and POI is a revisit, not a duplicate: it is allowed after the category cooldown and awards revisit points. A second call with the same `client_uuid` returns the existing visit with `was_already_collected: true` rather than error - friendly for retries.
 
 ### 13.3 Filtering & Pagination
 
@@ -553,7 +568,7 @@ CREATE TABLE refresh_tokens (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Visits: immutable log
+-- Visits: immutable log, revisits are normal rows
 CREATE TABLE visits (
   id            SERIAL PRIMARY KEY,
   user_id       INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -566,12 +581,34 @@ CREATE TABLE visits (
   distance_m    REAL,                       -- server-computed ST_Distance
   is_verified   BOOLEAN NOT NULL DEFAULT TRUE,
   validation_code TEXT,                     -- 'OK'|'TOO_FAR' etc if storing attempts
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (user_id, poi_id)                  -- one collect per POI
+  poi_visit_rank INT,                       -- first-visit order per POI; null on revisit
+  deleted_at    TIMESTAMPTZ,                -- 24h undo is a soft delete
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ON visits (user_id);
 CREATE INDEX ON visits (poi_id);
 CREATE INDEX ON visits USING GIST (fix_geom);
+CREATE INDEX ON visits (user_id, poi_id, visited_at DESC);
+
+-- Append-only points ledger: awards, discovery bonuses, revisits, reversals
+CREATE TABLE point_events (
+  id                SERIAL PRIMARY KEY,
+  user_id           INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  poi_id            INT REFERENCES pois(id) ON DELETE SET NULL,
+  visit_id          INT REFERENCES visits(id) ON DELETE SET NULL,
+  reverses_event_id INT REFERENCES point_events(id) ON DELETE SET NULL,
+  kind              TEXT NOT NULL CHECK (kind IN
+                    ('visit','discovery_bonus','revisit','reversal','achievement','adjustment')),
+  points            INT NOT NULL,
+  metadata          JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ON point_events (user_id, created_at DESC);
+CREATE INDEX ON point_events (poi_id, created_at DESC);
+CREATE UNIQUE INDEX ON point_events (visit_id, kind)
+  WHERE visit_id IS NOT NULL AND reverses_event_id IS NULL;
+CREATE UNIQUE INDEX ON point_events (reverses_event_id)
+  WHERE reverses_event_id IS NOT NULL;
 
 -- Optional: visit attempts (failures for analytics, not required v1)
 -- CREATE TABLE visit_attempts (...)
@@ -584,6 +621,9 @@ CREATE INDEX ON visits USING GIST (fix_geom);
 - Use `geography` not `geometry` so `ST_Distance` is meters without projection.
 - `pois.metadata` is JSONB but validated by app layer against `categories.config.metadata_schema`.
 - Keep `staging_pois` separate to avoid polluting `pois` with low-confidence imports.
+- `categories.config` also carries `base_points`, `revisit_cooldown_days`, `revisit_points_pct`, and `max_paid_revisits_per_year` (§5.3).
+- Migration 005 backfills `visits.poi_visit_rank` for existing first visits, leaves repeat visits null, and awards no retroactive points. Rank assignment uses `max(poi_visit_rank) + 1`, so a deleted visit leaves a gap.
+- `point_events` is append-only. Undo writes one negative `reversal` row per positive row and keeps `visits.deleted_at` set instead of deleting history.
 
 ---
 
@@ -716,6 +756,10 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-09-04 | Inaccessible POIs (private land and similar) deferred as known gap | Needs status and metadata modeling plus filter, stats and visit semantics; tracked in §22 Q10 | Yes - additive |
 | 2026-09-04 | Full-CZ hybrid confluence build: DIBAVOD A02 topology plus geometric Strahler plus Geofabrik name and polygon proxy, DEM deferred with dem_snapped=false, pin fallback tip/crossing/mouth/culvert with QA counts, fixture real_confluences_cz.json via ingest build_diff to staging pending | Neither source alone suffices (A02 has no polygons, OSM has no stable topology); keeps 50 m radius on walkable ground where polygons exist; Q9 measured in coverage report (93.6 percent lacking polygons, mouth 0, culvert 0); scale corrects §6.5 to about 7400 named junctions | Yes - thresholds and rule order tunable |
 | 2026-09-04 | Melnik tip from a single merged water polygon rejected on map check, verified spike tip kept, builder row hidden not deleted | find_wedge_tip needs two separate river polygons; one merged ring picks a water vertex. Fixture labe-vltava back to crossing rule, tip count 0 until dual-polygon input lands | Yes - re-pin when dual polygons available |
+| 2026-12-10 | Append-only `point_events` ledger, totals are a sum of rows | Every award is explainable; undo, audit, and future achievements fit without recomputing visits | Yes - a derived view can replace it |
+| 2026-12-10 | Bounded elevation curve `1 + elevation_m / (elevation_m + 1000)`, cap 2.0, Strahler fallback cap 1.6 | Rewards effort and stays bounded for global expansion; springs carry elevation, confluences carry stream order | Yes - tune constants |
+| 2026-12-10 | Revisit after category cooldown, 25 percent of value, 4 paid revisits per user and POI per rolling year | Encourages return visits without farming; cooldown, percentage, and cap are category config | Yes |
+| 2026-12-10 | Undo is a 24h soft delete with ledger reversals, rank and cooldown kept | Keeps leaderboard integrity and audit; rank gaps prevent duplicate first finds | Yes |
 
 Append new rows when future sessions change direction - do not edit history.
 
