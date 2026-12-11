@@ -425,7 +425,12 @@ Base: `/api/v1`, OpenAPI via FastAPI, versioned, JSON, RFC 7807 errors.
 
 ```
 Auth (v1: local; OAuth deferred):
-  POST /auth/register            {email,password,display_name}
+  GET  /auth/config              -> {registration_mode: open|invite}
+  POST /auth/register            {email,password,display_name,invite_token?}
+                                 invite mode: 403 INVITE_REQUIRED without a valid token
+                                 invalid token 403 INVALID_INVITATION, spent token 410
+  POST /auth/invitations/validate {token} -> {valid, email?, expires_at?, reason?}
+                                 always 200; reason is invalid|used|revoked|expired
   POST /auth/login               {email,password} -> {access,refresh}
   POST /auth/refresh             {refresh} -> {access,refresh}
   POST /auth/logout              (revoke refresh)
@@ -468,6 +473,11 @@ Admin (role=admin):
   PATCH /admin/staging/{id}     {action: approve|hide|move, geom?, metadata?}
   PATCH /admin/pois/{id}        {geom, status, metadata}
   PATCH /admin/categories/{slug} {config}
+  POST /admin/invitations       {role: user|admin, email?, expires_in_days=7, note?}
+                                 -> {id, url, role, email, expires_at, created_at}
+                                 url is the only place the raw token appears
+  GET  /admin/invitations?status=all|pending|used|revoked|expired&limit=&offset=
+  POST /admin/invitations/{id}/revoke   (used or already revoked 409)
 ```
 
 ### 13.2 Idempotency
@@ -569,6 +579,25 @@ CREATE TABLE refresh_tokens (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Invitations: single-use invite-only registration (§12)
+CREATE TABLE invitations (
+  id                 SERIAL PRIMARY KEY,
+  token_hash         TEXT NOT NULL UNIQUE,   -- sha256 hex of the raw token, never the raw token
+  role               TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+  email              TEXT,                   -- optional binding, lower(email) enforced
+  note               TEXT,                   -- admin memo, max 500 chars
+  created_by_user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  used_by_user_id    INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at         TIMESTAMPTZ NOT NULL,   -- default now() + 7 days
+  used_at            TIMESTAMPTZ,
+  revoked_at         TIMESTAMPTZ,
+  CHECK (email IS NULL OR email = lower(email)),
+  CHECK (note IS NULL OR char_length(note) <= 500)
+);
+CREATE INDEX ON invitations (created_at DESC);
+CREATE INDEX ON invitations (email) WHERE email IS NOT NULL;
+
 -- Visits: immutable log, revisits are normal rows
 CREATE TABLE visits (
   id            SERIAL PRIMARY KEY,
@@ -625,6 +654,7 @@ CREATE UNIQUE INDEX ON point_events (reverses_event_id)
 - `categories.config` also carries `base_points`, `revisit_cooldown_days`, `revisit_points_pct`, and `max_paid_revisits_per_year` (§5.3).
 - Migration 005 backfills `visits.poi_visit_rank` for existing first visits, leaves repeat visits null, and awards no retroactive points. Rank assignment uses `max(poi_visit_rank) + 1`, so a deleted visit leaves a gap.
 - `point_events` is append-only. Undo writes one negative `reversal` row per positive row and keeps `visits.deleted_at` set instead of deleting history.
+- `invitations` has no status column: status is derived as `revoked` when `revoked_at` is set, else `used` when `used_at` is set, else `expired` when `expires_at <= now()`, else `pending`. Migration `007_invitations` creates the table; consumption happens in the same transaction as the user insert.
 
 ---
 
@@ -762,6 +792,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-10 | Bounded elevation curve `1 + elevation_m / (elevation_m + 1000)`, cap 2.0, Strahler fallback cap 1.6 | Rewards effort and stays bounded for global expansion; springs carry elevation, confluences carry stream order | Yes - tune constants |
 | 2026-12-10 | Revisit after category cooldown, 25 percent of value, 4 paid revisits per user and POI per rolling year | Encourages return visits without farming; cooldown, percentage, and cap are category config | Yes |
 | 2026-12-10 | Undo is a 24h soft delete with ledger reversals, rank and cooldown kept | Keeps leaderboard integrity and audit; rank gaps prevent duplicate first finds | Yes |
+| 2026-12-11 | Invite-only registration via an `invitations` table with SHA-256-hashed single-use tokens, a `REGISTRATION_MODE` of `open` or `invite`, and free advisory CI scanning (Trivy, OSV-Scanner) | Live app opens to friends only; revocable, expiring, email-bindable invites beat a shared secret; hashes keep raw tokens out of the DB; free scanners need no token or budget. Trivy CRITICAL and HIGH plus OSV are report-only for this slice because the current lockfiles carry known findings - blocking returns after dependency remediation | Yes - flip to `open`, drop the table; make scans blocking |
 
 Append new rows when future sessions change direction - do not edit history.
 
