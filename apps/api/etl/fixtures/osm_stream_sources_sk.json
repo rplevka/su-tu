@@ -1,5 +1,5 @@
 {
-  "source": "geofabrik-czechia-osm-pbf",
+  "source": "geofabrik-slovakia-osm-pbf",
   "pbf": "/workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf",
   "generated_at": "2026-12-11T22:59:20.790291+00:00",
   "relations": 4718,

@@ -305,10 +305,16 @@ ODbL attribution: stream sources are derived from OpenStreetMap contributors.
 
 ## Slovakia import
 
-Slovakia uses the same local Geofabrik pipeline as Czechia. Download and
-verify `slovakia-latest.osm.pbf` from Geofabrik before running.
+Slovakia uses the same local Geofabrik pipeline as Czechia.
 
 ```
+mkdir -p /workspace/su-tu/tmp/pbf
+curl -L -o /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  https://download.geofabrik.de/europe/slovakia/slovakia-latest.osm.pbf
+curl -L -o /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf.md5 \
+  https://download.geofabrik.de/europe/slovakia/slovakia-latest.osm.pbf.md5
+cd /workspace/su-tu/tmp/pbf && md5sum -c slovakia-latest.osm.pbf.md5
+
 cd apps/api
 
 uv run python -m etl.pbf_confluences \
@@ -336,6 +342,7 @@ uv run python -m etl.load_pbf_stream_sources \
   --json etl/fixtures/osm_stream_sources_sk.json \
   --source-version osm-pbf-sk-2026-12-11
 
+uv run python -m etl.assign_country --dry-run
 uv run python -m etl.assign_country
 ```
 
@@ -360,6 +367,13 @@ Country boundaries are generated from OSM relations 51684 (CZ) and 14296
 
 ```
 uv run python -m etl.country_boundaries \
+  --pbf /workspace/su-tu/tmp/pbf/czech-republic-latest.osm.pbf \
+  --relation-id 51684 --out etl/fixtures/czechia_boundary.geojson
+
+uv run python -m etl.country_boundaries \
   --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
   --relation-id 14296 --out etl/fixtures/slovakia_boundary.geojson
 ```
+
+Back up POIs before the load, for example
+`tmp/backups/su-tu-pre-slovakia-20261212.json`.

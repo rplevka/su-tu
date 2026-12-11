@@ -147,6 +147,36 @@ def test_build_boundary_covers_inside_and_rejects_outside(tmp_path: Path) -> Non
     assert boundary.covers(Point(14.2, 50.05)) is False
 
 
+def test_slovakia_boundary_fixture_accepts_and_rejects_points() -> None:
+    boundary = load_boundary(
+        Path(__file__).resolve().parents[1] / "etl/fixtures/slovakia_boundary.geojson"
+    )
+
+    for lon, lat in (
+        (17.1077, 48.1486),
+        (21.2611, 48.7164),
+        (18.7408, 49.2194),
+        (21.2393, 48.9978),
+        (19.1462, 48.7395),
+        (18.0862, 48.3069),
+        (17.5872, 48.3709),
+        (18.0444, 48.8945),
+        (20.2985, 49.0512),
+        (21.9163, 48.8877),
+    ):
+        assert boundary.covers(Point(lon, lat)) is True
+    for lon, lat in (
+        (14.4378, 50.0755),
+        (16.6068, 49.1951),
+        (16.3738, 48.2082),
+        (19.0402, 47.4979),
+        (21.0122, 52.2297),
+        (19.9450, 50.0647),
+        (13.5637857, 48.9625867),
+    ):
+        assert boundary.covers(Point(lon, lat)) is False
+
+
 def test_cli_writes_boundary_geojson(tmp_path: Path) -> None:
     pbf = tmp_path / "boundary.osm.pbf"
     out = tmp_path / "boundary.geojson"
