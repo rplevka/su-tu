@@ -69,7 +69,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       SECRET_KEY: ${SECRET_KEY:-change-me-in-development}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:15173,http://127.0.0.1:15173,http://nas.lan:15173,https://su-tu.lan.plevka.cz,https://su-tu.lan}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:15173,http://127.0.0.1:15173,http://nas.lan:15173,https://su-tu.plevka.cz,https://su-tu.lan.plevka.cz,https://su-tu.lan}
       ENV: development
     ports:
       - "${API_PORT:-18000}:8000"
@@ -80,10 +80,15 @@ services:
       - traefik.enable=true
       - traefik.docker.network=traefik
       - traefik.http.services.su-tu-api.loadbalancer.server.port=8000
-      - 'traefik.http.routers.su-tu-api.rule=(Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)) && PathPrefix(`/api`)'
+      - "traefik.http.routers.su-tu-api.rule=(Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)) && PathPrefix(`/api`)"
       - traefik.http.routers.su-tu-api.entrypoints=websecure
       - traefik.http.routers.su-tu-api.tls.certresolver=le
       - traefik.http.routers.su-tu-api.priority=100
+      - "traefik.http.routers.su-tu-api-public.rule=Host(`su-tu.plevka.cz`) && PathPrefix(`/api`)"
+      - traefik.http.routers.su-tu-api-public.entrypoints=websecure
+      - traefik.http.routers.su-tu-api-public.tls.certresolver=le
+      - traefik.http.routers.su-tu-api-public.service=su-tu-api
+      - traefik.http.routers.su-tu-api-public.priority=100
     volumes:
       - ../../apps/api:/app:cached
       - /app/.venv
@@ -120,16 +125,21 @@ services:
       - traefik.enable=true
       - traefik.docker.network=traefik
       - traefik.http.services.su-tu.loadbalancer.server.port=5173
-      - 'traefik.http.routers.su-tu.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)'
+      - "traefik.http.routers.su-tu.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)"
       - traefik.http.routers.su-tu.entrypoints=websecure
       - traefik.http.routers.su-tu.tls.certresolver=le
       - traefik.http.routers.su-tu.priority=50
-      - 'traefik.http.routers.su-tu-http.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)'
+      - "traefik.http.routers.su-tu-public.rule=Host(`su-tu.plevka.cz`)"
+      - traefik.http.routers.su-tu-public.entrypoints=websecure
+      - traefik.http.routers.su-tu-public.tls.certresolver=le
+      - traefik.http.routers.su-tu-public.service=su-tu
+      - traefik.http.routers.su-tu-public.priority=50
+      - "traefik.http.routers.su-tu-http.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`) || Host(`su-tu.plevka.cz`)"
       - traefik.http.routers.su-tu-http.entrypoints=web
       - traefik.http.routers.su-tu-http.middlewares=su-tu-https
       - traefik.http.middlewares.su-tu-https.redirectscheme.scheme=https
     environment:
-      VITE_API_URL: ${VITE_API_URL:-https://su-tu.lan.plevka.cz/api/v1}
+      VITE_API_URL: ${VITE_API_URL:-https://su-tu.plevka.cz/api/v1}
     command: >
       sh -c "pnpm install --frozen-lockfile 2>/dev/null || pnpm install;
              pnpm --filter @su-tu/web dev --host 0.0.0.0 --port 5173"

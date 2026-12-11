@@ -32,10 +32,6 @@ out/
 web-build/
 *.tsbuildinfo
 
-# expo prebuild (CNG)
-apps/mobile/android/
-apps/mobile/ios/
-
 # os
 .DS_Store
 Thumbs.db
