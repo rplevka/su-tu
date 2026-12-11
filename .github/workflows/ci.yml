@@ -97,29 +97,19 @@ jobs:
       - name: Build Web
         run: docker build -f apps/web/Dockerfile .
 
-  security-report:
+  security:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      # Advisory for this slice: current lockfiles carry known CRITICAL findings.
-      # Set exit-code to "1" to block once the dependency remediation follow-up lands.
-      - name: Trivy critical report (advisory)
+      - name: Trivy CRITICAL and HIGH (blocking)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
+          version: v0.77.0
           scan-type: fs
           scan-ref: .
           scanners: vuln,secret
-          severity: CRITICAL
+          severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: "0"
-      - name: Trivy high report
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln,secret
-          severity: HIGH
-          ignore-unfixed: true
-          exit-code: "0"
+          exit-code: "1"
