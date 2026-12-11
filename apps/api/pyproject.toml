@@ -60,12 +60,14 @@ packages = ["app"]
 
 [tool.uv]
 package = true
+# python-jose still caps cryptography below 50; the PKCS#7 oracle fix needs 50.
+# The APIs python-jose uses are stable across this boundary and the suite covers JWT.
+override-dependencies = ["cryptography==50.0.0"]
 # Supply chain age gate §8.6 - constrain packages that were <7d old at scaffold (Sep 1 2026)
 # so uv.lock passes `scripts/check-python-age.py`. Remove upper bounds once packages age.
 constraint-dependencies = [
   "click<8.5.0",
   "coverage<7.16.0",
-  "cryptography<50.0.0",
   "hypothesis<6.100.0",
   "pydantic<2.13.0",
   "pydantic-core<2.46.0",

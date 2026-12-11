@@ -10,10 +10,18 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.db import get_session
 from app.core.errors import problem_response
 from app.modules.auth.models import User
-from app.modules.auth.schemas import LoginRequest, RefreshRequest, RegisterRequest
+from app.modules.auth.schemas import (
+    InvitationValidateRequest,
+    InvitationValidateResponse,
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+    RegistrationConfigResponse,
+)
 from app.modules.auth.service import (
     create_access_token,
     create_refresh_token_payload,
@@ -24,8 +32,44 @@ from app.modules.auth.service import (
     store_refresh_token,
     verify_password,
 )
+from app.modules.invitations import service as invitation_service
+from app.modules.invitations.service import (
+    InvitationEmailMismatchError,
+    InvitationInvalidError,
+    InvitationStateError,
+)
 
 router = APIRouter()
+
+# Used, revoked and expired tokens are gone for this registration attempt.
+_INVITATION_STATE_ERRORS: dict[str, tuple[str, str]] = {
+    "used": ("Invitation already used", "INVITATION_USED"),
+    "revoked": ("Invitation revoked", "INVITATION_REVOKED"),
+    "expired": ("Invitation expired", "INVITATION_EXPIRED"),
+}
+
+
+@router.get("/config")
+async def auth_config() -> Any:
+    """Public auth config - lets clients pick open or invite registration (§12)."""
+    body = RegistrationConfigResponse(registration_mode=settings.registration_mode)
+    return JSONResponse(content=body.model_dump(mode="json"))
+
+
+@router.post("/invitations/validate")
+async def validate_invitation(
+    payload: InvitationValidateRequest,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    """Check a token for the register page. Never returns the invite role (§12)."""
+    result = await invitation_service.validate_token(session, payload.token)
+    body = InvitationValidateResponse(
+        valid=result.valid,
+        reason=result.reason,
+        email=result.email if result.valid else None,
+        expires_at=result.expires_at if result.valid else None,
+    )
+    return JSONResponse(content=body.model_dump(mode="json", exclude_none=True))
 
 
 @router.post("/register", status_code=201)
@@ -33,30 +77,66 @@ async def register(
     payload: RegisterRequest,
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> Any:
-    # Check duplicate email (§13.1 -> 409)
-    existing = await get_user_by_email(session, payload.email)
-    if existing is not None:
-        return problem_response(
-            409, "Conflict", "Email already registered", "EMAIL_TAKEN"
-        )
+    invitation = None
+    if payload.invite_token:
+        # Consume first: a bad token must fail before any user is created.
+        try:
+            invitation = await invitation_service.consume_invitation(
+                session, payload.invite_token, payload.email
+            )
+        except InvitationInvalidError:
+            await session.rollback()
+            return problem_response(
+                403, "Forbidden", "Invalid invitation", "INVALID_INVITATION"
+            )
+        except InvitationEmailMismatchError:
+            await session.rollback()
+            return problem_response(
+                403,
+                "Forbidden",
+                "Invitation is bound to a different email",
+                "INVITATION_EMAIL_MISMATCH",
+            )
+        except InvitationStateError as e:
+            await session.rollback()
+            detail, code = _INVITATION_STATE_ERRORS.get(
+                e.reason, ("Invitation unavailable", "INVALID_INVITATION")
+            )
+            return problem_response(410, "Gone", detail, code)
+        role = invitation.role
+    else:
+        if settings.registration_mode == "invite":
+            return problem_response(
+                403,
+                "Forbidden",
+                "Registration requires an invitation",
+                "INVITE_REQUIRED",
+            )
+        # Check duplicate email early in open mode (§13.1 -> 409)
+        existing = await get_user_by_email(session, payload.email)
+        if existing is not None:
+            return problem_response(409, "Conflict", "Email already registered", "EMAIL_TAKEN")
+        role = "user"
 
     user = User(
         email=payload.email.lower(),
         display_name=payload.display_name,
         password_hash=hash_password(payload.password),
         provider="local",
-        role="user",
+        role=role,
         is_active=True,
     )
     session.add(user)
     try:
+        await session.flush()
+        if invitation is not None:
+            invitation.used_by_user_id = user.id
         await session.commit()
         await session.refresh(user)
     except IntegrityError:
+        # Duplicate email rolls back the used marker too, leaving the invite pending.
         await session.rollback()
-        return problem_response(
-            409, "Conflict", "Email already registered", "EMAIL_TAKEN"
-        )
+        return problem_response(409, "Conflict", "Email already registered", "EMAIL_TAKEN")
 
     return {
         "id": user.id,

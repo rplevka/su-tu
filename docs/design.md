@@ -1,6 +1,6 @@
 # su-tu - Design Document
 
-**Project:** su-tu (from Moravian Czech dialect *su tu* - *"jsem tu"* / *"I am here"*) - Czech app for collecting river confluences and springs, extensible to churches, caves, etc.
+**Project:** su-tu (from Moravian Czech dialect *su tu* - *"jsem tu"* / *"I am here"*) - Czech sibling to hory.app for collecting river confluences and springs, extensible to churches, caves, etc.
 **Status:** Draft v0.1 - base for all future implementation sessions
 **Date:** 2026-09-01
 **Scope at launch:** Czechia only, hikers/geocachers, web + Android + iOS, OSM + DIBAVOD hybrid, minimal social (just collect)
@@ -45,7 +45,7 @@
 
 - User can register/login (email + password for v1), see map of all POIs, filter by category, see collected vs not, visit a POI within buffered radius and log it server-side, see personal stats and completion % per category/region.
 - Admin can ingest, review, correct, publish, and retire POIs without code deploy.
-- Works on web (desktop planning) + Android + iOS (field logging). Map-centric by design.
+- Works on web (desktop planning) + Android + iOS (field logging). Map-centric like hory.app.
 - Extensible taxonomy: adding a new category (e.g. `churches`) is a DB row + ingestion job, not a migration or app release.
 - Czechia-only at launch, but geo stack must not block EU/world later.
 
@@ -68,6 +68,7 @@
 
 ## 2. Inspiration & Lessons
 
+**hory.app:** ~18k peaks in CZ, mobile GPS verification, offline maps, web for planning, challenges/leaderboards drive retention, native mobile + complementary web (not PWA-only). Validates map-centric, collect-by-proximity loop, and CZ-local success without global day-one.
 
 **Geocaching:** user-generated caches vs our curated POIs - we control quality. Geocaching log variety (found/did-not-find/needs maintenance) informs our `visit` + `status` model but we start with binary collected.
 
@@ -157,6 +158,10 @@ Adding `kostely` means:
   "clustering": true,
   "icon": "confluence",
   "color": "#1e40af",
+  "base_points": 100,
+  "revisit_cooldown_days": 30,
+  "revisit_points_pct": 25,
+  "max_paid_revisits_per_year": 4,
   "metadata_schema": {
     "type": "object",
     "properties": {
@@ -172,7 +177,8 @@ Backend dispatches validation via strategy keyed by `category.validation_config`
 
 ### 5.4 Visit Semantics
 
-- One user can collect a POI once. Duplicate `POST` is idempotent (return 200 with existing visit).
+- One user can collect a POI once as a first visit. Later visits are revisits,
+  allowed after the category cooldown for a smaller amount of points.
 - Moving a POI's `geom` does not invalidate past visits (visits store `poi_id` + `distance_m` at time of log).
 - Retiring a POI (hide) keeps visits but POI disappears from map (filtered `status='published'`).
 
@@ -332,7 +338,7 @@ Web and mobile share a monorepo via `pnpm` workspaces. Shared code lives in `pac
 
 - **Core:** `react`, `react-router`, `tanstack-query`, `zod`, `maplibre-gl`, `supercluster` (clustering), `shadcn/ui`.
 - **Screens:** Map (home), POI detail bottom sheet, Filters drawer, Profile/stats, Lists, Auth, About/attribution.
-- **Map home:** vector base + POI GeoJSON source (clustered). Controls: locate-me, zoom, filter chips (soutok/pramen, collected/not). Bottom sheet handles 80% of POI interaction without route change .
+- **Map home:** vector base + POI GeoJSON source (clustered). Controls: locate-me, zoom, filter chips (soutok/pramen, collected/not). Bottom sheet handles 80% of POI interaction without route change (like hory.app).
 - **Planning nicety:** clicking POI shows distance from user / from map center + copy coords + open in mapy.cz.
 - **State:** TanStack Query for server cache; local filter state in URL query params (shareable links).
 
@@ -403,6 +409,7 @@ Forests/valleys give 20-30m accuracy even when at point. Strict `dist < 50` + `a
 ## 12. Auth, Privacy, Legal
 
 - **Methods (v1):** Email + password (Argon2). No anonymous v1 (simplifies visits). OAuth (Google, Apple) deferred to a later phase; schema reserves `provider`/`provider_sub` but v1 flow is local only.
+- **Registration mode:** `REGISTRATION_MODE=open|invite` (env only, no DB flag). `open` registers without a token; `invite` requires a single-use invitation created by an admin. Invitations live in the `invitations` table, may bind one email and grant the `admin` role, expire after 7 days by default, and are stored only as SHA-256 hashes (§13.1, §14).
 - **Tokens:** JWT (access 15m, RS256 or HS256), refresh 30d rotation, `jti` stored for revocation on logout/password change.
 - **PII:** `users` has `email`, `display_name`, `avatar_url`, `created_at`. No precise home address. `visits` stores POI_id not raw coords beyond validation record.
 - **GDPR:** endpoints `GET /me/export` (JSON) and `DELETE /me` (hard delete PII, keep anonymous visit counts if needed). Consent checkbox on register, privacy page.
@@ -419,7 +426,14 @@ Base: `/api/v1`, OpenAPI via FastAPI, versioned, JSON, RFC 7807 errors.
 
 ```
 Auth (v1: local; OAuth deferred):
-  POST /auth/register            {email,password,display_name}
+  GET  /auth/config              -> {registration_mode: open|invite}
+  POST /auth/register            {email,password,display_name,invite_token?}
+                                 invite mode: 403 INVITE_REQUIRED without a valid token
+                                 invalid token 403 INVALID_INVITATION
+                                 email-bound mismatch 403 INVITATION_EMAIL_MISMATCH
+                                 spent token 410 INVITATION_USED|INVITATION_REVOKED|INVITATION_EXPIRED
+  POST /auth/invitations/validate {token} -> {valid, email?, expires_at?, reason?}
+                                 always 200; reason is invalid|used|revoked|expired
   POST /auth/login               {email,password} -> {access,refresh}
   POST /auth/refresh             {refresh} -> {access,refresh}
   POST /auth/logout              (revoke refresh)
@@ -435,9 +449,19 @@ POIs:
 
 Visits:
   POST /visits                   {poi_id, lat,lon, accuracy,timestamp, client_uuid}
+                                 -> {..., visit_rank, points_awarded, points_breakdown,
+                                     total_points, next_revisit_at, revisit_capped}
+                                 409 REVISIT_COOLDOWN {next_revisit_at} before cooldown
   GET  /visits/me                (history)
   GET  /visits/me?poi_id=        (check if collected)
-  DELETE /visits/{id}            (undo own visit - see Open Question #5; proposed 24h window, not committed for v1)
+  DELETE /visits/{id}            (undo own visit within 24h, soft delete + ledger reversal)
+
+Leaderboard (public):
+  GET  /leaderboard?period=all|year|month&category=&limit=&offset=
+  GET  /leaderboard/me?period=&category=  (auth, current user row)
+
+Points:
+  GET  /points/me?limit=&offset=          (auth, ledger history)
 
 Users:
   GET  /me                       (profile + stats)
@@ -452,11 +476,16 @@ Admin (role=admin):
   PATCH /admin/staging/{id}     {action: approve|hide|move, geom?, metadata?}
   PATCH /admin/pois/{id}        {geom, status, metadata}
   PATCH /admin/categories/{slug} {config}
+  POST /admin/invitations       {role: user|admin, email?, expires_in_days=7, note?}
+                                 -> {id, url, role, email, expires_at, created_at}
+                                 url is the only place the raw token appears
+  GET  /admin/invitations?status=all|pending|used|revoked|expired&limit=&offset=
+  POST /admin/invitations/{id}/revoke   (used or already revoked 409)
 ```
 
 ### 13.2 Idempotency
 
-`POST /visits` is idempotent on `(user_id, poi_id)` and on `client_uuid` (offline replay). Second call returns existing visit with `was_already_collected: true` rather than error - friendly for retries.
+`POST /visits` is idempotent on `client_uuid` (offline replay). A repeat for the same user and POI is a revisit, not a duplicate: it is allowed after the category cooldown and awards revisit points. A second call with the same `client_uuid` returns the existing visit with `was_already_collected: true` rather than error - friendly for retries.
 
 ### 13.3 Filtering & Pagination
 
@@ -553,7 +582,26 @@ CREATE TABLE refresh_tokens (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Visits: immutable log
+-- Invitations: single-use invite-only registration (§12)
+CREATE TABLE invitations (
+  id                 SERIAL PRIMARY KEY,
+  token_hash         TEXT NOT NULL UNIQUE,   -- sha256 hex of the raw token, never the raw token
+  role               TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+  email              TEXT,                   -- optional binding, lower(email) enforced
+  note               TEXT,                   -- admin memo, max 500 chars
+  created_by_user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  used_by_user_id    INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at         TIMESTAMPTZ NOT NULL,   -- required; the API applies the 7-day default
+  used_at            TIMESTAMPTZ,
+  revoked_at         TIMESTAMPTZ,
+  CHECK (email IS NULL OR email = lower(email)),
+  CHECK (note IS NULL OR char_length(note) <= 500)
+);
+CREATE INDEX ON invitations (created_at DESC);
+CREATE INDEX ON invitations (email) WHERE email IS NOT NULL;
+
+-- Visits: immutable log, revisits are normal rows
 CREATE TABLE visits (
   id            SERIAL PRIMARY KEY,
   user_id       INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -566,12 +614,34 @@ CREATE TABLE visits (
   distance_m    REAL,                       -- server-computed ST_Distance
   is_verified   BOOLEAN NOT NULL DEFAULT TRUE,
   validation_code TEXT,                     -- 'OK'|'TOO_FAR' etc if storing attempts
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (user_id, poi_id)                  -- one collect per POI
+  poi_visit_rank INT,                       -- first-visit order per POI; null on revisit
+  deleted_at    TIMESTAMPTZ,                -- 24h undo is a soft delete
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ON visits (user_id);
 CREATE INDEX ON visits (poi_id);
 CREATE INDEX ON visits USING GIST (fix_geom);
+CREATE INDEX ON visits (user_id, poi_id, visited_at DESC);
+
+-- Append-only points ledger: awards, discovery bonuses, revisits, reversals
+CREATE TABLE point_events (
+  id                SERIAL PRIMARY KEY,
+  user_id           INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  poi_id            INT REFERENCES pois(id) ON DELETE SET NULL,
+  visit_id          INT REFERENCES visits(id) ON DELETE SET NULL,
+  reverses_event_id INT REFERENCES point_events(id) ON DELETE SET NULL,
+  kind              TEXT NOT NULL CHECK (kind IN
+                    ('visit','discovery_bonus','revisit','reversal','achievement','adjustment')),
+  points            INT NOT NULL,
+  metadata          JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ON point_events (user_id, created_at DESC);
+CREATE INDEX ON point_events (poi_id, created_at DESC);
+CREATE UNIQUE INDEX ON point_events (visit_id, kind)
+  WHERE visit_id IS NOT NULL AND reverses_event_id IS NULL;
+CREATE UNIQUE INDEX ON point_events (reverses_event_id)
+  WHERE reverses_event_id IS NOT NULL;
 
 -- Optional: visit attempts (failures for analytics, not required v1)
 -- CREATE TABLE visit_attempts (...)
@@ -584,6 +654,10 @@ CREATE INDEX ON visits USING GIST (fix_geom);
 - Use `geography` not `geometry` so `ST_Distance` is meters without projection.
 - `pois.metadata` is JSONB but validated by app layer against `categories.config.metadata_schema`.
 - Keep `staging_pois` separate to avoid polluting `pois` with low-confidence imports.
+- `categories.config` also carries `base_points`, `revisit_cooldown_days`, `revisit_points_pct`, and `max_paid_revisits_per_year` (§5.3).
+- Migration 005 backfills `visits.poi_visit_rank` for existing first visits, leaves repeat visits null, and awards no retroactive points. Rank assignment uses `max(poi_visit_rank) + 1`, so a deleted visit leaves a gap.
+- `point_events` is append-only. Undo writes one negative `reversal` row per positive row and keeps `visits.deleted_at` set instead of deleting history.
+- `invitations` has no status column: status is derived as `revoked` when `revoked_at` is set, else `used` when `used_at` is set, else `expired` when `expires_at <= now()`, else `pending`. Migration `007_invitations` creates the table; consumption happens in the same transaction as the user insert.
 
 ---
 
@@ -713,10 +787,16 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-09-03 | OSM raster with minimal provider registry shipping only osm plus custom style override, vector PMTiles deferred | Velocity for hobby scale, OSM policy fits current traffic, registry keeps future providers additive without touching call sites | Yes |
 | 2026-09-04 | ETL spike proves 10 real soutoky via OSM intersections through existing build_diff dry-run, DIBAVOD geometry deferred | A02 terms and download awkward, bytes never committed; Overpass fallback documented; Strahler stubbed, no DEM snapping; Melnik pin moved to derived land wedge tip | Yes - full A02 parse and DEM snapping deferred to Phase 2 |
 | 2026-09-04 | Soutok pins go on the visitable land wedge tip with a deterministic fallback chain, 100 percent automation with confidence-routed review | Keeps the 50 m radius on walkable ground for wide rivers; chain is tip, crossing, river-mouth rule, culvert-entry rule, so no candidate ever blocks the import and admin only reviews low-confidence rows | Yes - thresholds and rule order tunable |
-| 2026-09-04 | Inaccessible POIs (private land and similar) deferred as known gap | Needs status and metadata modeling plus filter, stats and visit semantics; tracked in §22 Q10 | Yes - additive |
+| 2026-09-04 | Inaccessible POIs (private land and similar, hory.app parity) deferred as known gap | Needs status and metadata modeling plus filter, stats and visit semantics; tracked in §22 Q10 | Yes - additive |
 | 2026-09-04 | Full-CZ hybrid confluence build: DIBAVOD A02 topology plus geometric Strahler plus Geofabrik name and polygon proxy, DEM deferred with dem_snapped=false, pin fallback tip/crossing/mouth/culvert with QA counts, fixture real_confluences_cz.json via ingest build_diff to staging pending | Neither source alone suffices (A02 has no polygons, OSM has no stable topology); keeps 50 m radius on walkable ground where polygons exist; Q9 measured in coverage report (93.6 percent lacking polygons, mouth 0, culvert 0); scale corrects §6.5 to about 7400 named junctions | Yes - thresholds and rule order tunable |
 | 2026-09-04 | Melnik tip from a single merged water polygon rejected on map check, verified spike tip kept, builder row hidden not deleted | find_wedge_tip needs two separate river polygons; one merged ring picks a water vertex. Fixture labe-vltava back to crossing rule, tip count 0 until dual-polygon input lands | Yes - re-pin when dual polygons available |
 | 2026-12-11 | Bulk OSM spring import publishes 2,460 named, public, non-seasonal springs directly with requires_review=false; unnamed, seasonal, intermittent, and private springs skipped; staging review deferred | User approved the quality gate for the downloaded Czechia PBF; map needs real prameny now; in-app reports and admin resolution will catch bad pins later | Yes - hide or delete by osm source id, no visits yet |
+| 2026-12-10 | Append-only `point_events` ledger, totals are a sum of rows | Every award is explainable; undo, audit, and future achievements fit without recomputing visits | Yes - a derived view can replace it |
+| 2026-12-10 | Bounded elevation curve `1 + elevation_m / (elevation_m + 1000)`, cap 2.0, Strahler fallback cap 1.6 | Rewards effort and stays bounded for global expansion; springs carry elevation, confluences carry stream order | Yes - tune constants |
+| 2026-12-10 | Revisit after category cooldown, 25 percent of value, 4 paid revisits per user and POI per rolling year | Encourages return visits without farming; cooldown, percentage, and cap are category config | Yes |
+| 2026-12-10 | Undo is a 24h soft delete with ledger reversals, rank and cooldown kept | Keeps leaderboard integrity and audit; rank gaps prevent duplicate first finds | Yes |
+| 2026-12-11 | Invite-only registration via an `invitations` table with SHA-256-hashed single-use tokens, a `REGISTRATION_MODE` of `open` or `invite`, and free advisory CI scanning (Trivy, OSV-Scanner) | Live app opens to friends only; revocable, expiring, email-bindable invites beat a shared secret; hashes keep raw tokens out of the DB; free scanners need no token or budget. Trivy CRITICAL and HIGH plus OSV are report-only for this slice because the current lockfiles carry known findings - blocking returns after dependency remediation | Yes - flip to `open`, drop the table; make scans blocking |
+| 2026-12-11 | Trivy `v0.77.0` blocks CRITICAL and HIGH findings; dependency remediation fixes the existing lockfile findings; OSV-Scanner stays report-only | A blocking gate keeps vulnerable dependencies out; every finding had a fixed version, so no suppression was needed. OSV stays advisory because it covers a broader advisory feed without a severity filter | Yes - raise or lower the severity threshold |
 
 Append new rows when future sessions change direction - do not edit history.
 
@@ -728,12 +808,12 @@ Append new rows when future sessions change direction - do not edit history.
 2. **River name authoritative list:** does DIBAVOD or HEIS provide canonical river naming for soutok labels? Check VÚV license for commercial use even if free.
 3. **Radius tuning:** 50/30m is proposal - field test in Bohemian Karst vs flat Labe?
 4. **Admin granularity:** single admin vs role `curator` who can publish but not edit categories?
-5. **Visit undo window:** allow delete within 24h or never? Affects leaderboard integrity later.
+5. **Visit undo window (resolved 2026-12-10):** 24h soft-delete undo with ledger reversal; first-find rank and cooldown are kept (§13.1, §14).
 6. **Analytics:** PostHog/self-host vs plausible? GDPR minimal.
 7. **Hosting scale-up:** if Oracle Free Tier outgrown, Hetzner vs Fly vs CZ provider (Master Internet)?
 8. **Map style:** commission water-emphasis style or fork OMT bright now?
 9. **Fallback coverage (measured 2026-09-04, Phase 2 run):** of 7385 kept confluences, 6909 lack both water polygons (93.6 percent, tip falls back to crossing), 473 partial, 3 full. River-mouth rule hits 0 and culvert-entry rule hits 0 at current polygon density (thresholds LAKE_MIN_AREA_M2 10000, CULVERT_MAX_LEN_M 500). Rule definitions: river-mouth rule pins where the tributary centerline crosses the lake or reservoir polygon boundary; culvert-entry rule pins where the tributary centerline enters the `tunnel=culvert` section. Full numbers in `apps/api/etl/fixtures/coverage_report.json/.md`. Follow-up: local 400 m ring geometry per crossing when polygon density allows; tip geometry proven on Melnik (recomputed 14.47458,50.34719).
-10. **Inaccessible POIs (known gap):** model as `status='inaccessible'` vs metadata flag? Hidden from the map by default with an opt-in filter? Excluded from completion %? Visit logging disabled with an explanation? Define the reference behavior before launch.
+10. **Inaccessible POIs (known gap):** model as `status='inaccessible'` vs metadata flag? Hidden from the map by default with an opt-in filter? Excluded from completion %? Visit logging disabled with an explanation? See hory.app reference behavior before launch.
 
 Track answers here; block launch if any remain open on legal/licensing.
 
@@ -796,6 +876,7 @@ export const PoiSchema = z.object({
 
 ### C. References
 
+- hory.app (https://hory.app) - product reference
 - DIBAVOD (http://www.dibavod.cz) - Czech hydro data
 - OSM `natural=spring`, `waterway=river` - tag docs
 - OpenMapTiles + MapLibre GL + PMTiles

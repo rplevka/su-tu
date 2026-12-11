@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.modules.gamification.schemas import PointsBreakdownResponse
+
 
 class VisitCreateRequest(BaseModel):
     """POST /visits payload per §11.1, §13.1, §8.5.
@@ -46,13 +48,21 @@ class VisitCreateRequest(BaseModel):
 
 
 class VisitResponse(BaseModel):
-    """POST success per Appendix A - idempotent 200 with was_already_collected."""
+    """POST success per Appendix A - idempotent 200 plus points breakdown."""
 
     id: int
     poi_id: int
     was_already_collected: bool = Field(..., description="idempotent retry flag §13.2")
     distance_m: float | None = Field(None, description="server ST_Distance meters §11.1")
     visited_at: datetime | None = Field(None, description="server visited_at")
+    visit_rank: int | None = Field(None, description="first-visit rank, null for revisits")
+    points_awarded: int = Field(0, description="points awarded by this visit")
+    points_breakdown: PointsBreakdownResponse | None = Field(
+        None, description="award split by kind, sums to points_awarded"
+    )
+    total_points: int = Field(0, description="user lifetime points after the award")
+    next_revisit_at: datetime | None = Field(None, description="cooldown end for this POI")
+    revisit_capped: bool = Field(False, description="yearly paid revisit cap reached")
 
     model_config = {"from_attributes": True}
 

@@ -245,6 +245,7 @@ async def get_poi(
     if result is None:
         return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")
     poi, cat_slug = result
+    category = await service.get_category_by_id(session, poi.category_id)
     shape = to_shape(poi.geom)
     feature: dict[str, Any] = {
         "type": "Feature",
@@ -262,6 +263,7 @@ async def get_poi(
             "status": poi.status,
             "metadata": poi.metadata_,
             "accuracy_m": poi.accuracy_m,
+            "points_value": service.poi_points_value(poi, category),
         },
         "id": poi.id,
     }

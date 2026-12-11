@@ -1,5 +1,7 @@
 """Application settings (§8, §12, §15)."""
 
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +23,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 15
     jwt_refresh_token_expire_days: int = 30
+
+    # registration (§12) - invite mode requires an invitation token to register
+    registration_mode: Literal["open", "invite"] = "open"
+    # public web origin, used to build invite links
+    public_web_url: str = "http://localhost:15173"
 
     # validation (§11)
     # defaults used when category has no override; categories table is source of truth per §5

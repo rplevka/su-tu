@@ -42,6 +42,7 @@ export const PoiSchema = z.object({
   status: z.enum(["published", "hidden", "pending"]),
   metadata: z.record(z.unknown()),
   distance_m: z.number().optional(),
+  points_value: z.number().optional(),
 });
 export type Poi = z.infer<typeof PoiSchema>;
 
