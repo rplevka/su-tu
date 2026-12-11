@@ -46,7 +46,9 @@ import {
   fetchAllPois,
   fetchCategories,
   fetchExport,
+  fetchLeaderboard,
   fetchMe,
+  fetchMyLeaderboard,
   fetchMyVisits,
   fetchStats,
   isBboxUsable,
@@ -55,6 +57,7 @@ import {
   patchMe,
   register,
   type Category,
+  type LeaderboardItem,
   type MeResponse,
   type MyVisit,
   type PoiFeature,
@@ -101,6 +104,10 @@ export default function App() {
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
   const [statsUnauthorized, setStatsUnauthorized] = useState(false);
+  const [myLeaderboard, setMyLeaderboard] = useState<LeaderboardItem | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
+  const [pointsLoading, setPointsLoading] = useState(false);
+  const [pointsError, setPointsError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -256,6 +263,43 @@ export default function App() {
     };
   }, [activeTab]);
 
+  useEffect(() => {
+    // Points card plus top-10 list load only for the active profile tab with
+    // an authenticated session. visitsUnauthorized flips to false after the
+    // first GET /visits/me succeeds, so logged-out users never hit these paths.
+    if (activeTab !== "profile" || visitsUnauthorized) return;
+    let cancelled = false;
+    async function loadLeaderboard() {
+      setPointsLoading(true);
+      setPointsError(null);
+      try {
+        const [mine, top] = await Promise.all([
+          fetchMyLeaderboard({ period: "all" }),
+          fetchLeaderboard({ period: "all", limit: 10 }),
+        ]);
+        if (!cancelled) {
+          setMyLeaderboard(mine);
+          setLeaderboard(top.items ?? []);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setMyLeaderboard(null);
+            setLeaderboard([]);
+          } else {
+            setPointsError(e instanceof Error ? e.message : "Failed to load points");
+          }
+        }
+      } finally {
+        if (!cancelled) setPointsLoading(false);
+      }
+    }
+    loadLeaderboard();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, visitsUnauthorized]);
+
   const handleLogin = useCallback(async () => {
     setLoginBusy(true);
     setLoginError(null);
@@ -293,6 +337,10 @@ export default function App() {
       setVisitsUnauthorized(true);
       setStatsUnauthorized(true);
       setStatsError(null);
+      setMyLeaderboard(null);
+      setLeaderboard([]);
+      setPointsError(null);
+      setPointsLoading(false);
       setLoginError(null);
       setRegisterError(null);
       // logout clears the cached profile so the UI returns to logged-out state
@@ -409,6 +457,10 @@ export default function App() {
         setVisitsUnauthorized(true);
         setStatsUnauthorized(true);
         setStatsError(null);
+        setMyLeaderboard(null);
+        setLeaderboard([]);
+        setPointsError(null);
+        setPointsLoading(false);
         setLoginError(null);
         setRegisterError(null);
         setConfirmUndoId(null);
@@ -557,6 +609,10 @@ export default function App() {
     }
     return n;
   }, [filteredPois, visitedIds]);
+
+  // Current user id for highlighting the leaderboard row - the leaderboard
+  // row is authoritative, the profile id is the fallback before it loads.
+  const myUserId = myLeaderboard?.user_id ?? profile?.id ?? null;
 
   const visitHistory = useMemo(() => {
     // In-memory only - joins already fetched visits with the already loaded
@@ -1008,6 +1064,65 @@ export default function App() {
                     </Text>
                   ) : null}
                 </View>
+                <View style={styles.statsBox} testID="profile-points-card">
+                  <Text style={styles.statsText}>{t("profile.points")}</Text>
+                  <Text style={styles.statsText}>{t("profile.pointsHint")}</Text>
+                  {pointsLoading && !myLeaderboard ? (
+                    <Text style={styles.statsText} testID="points-loading">
+                      {t("profile.loadingStats")}
+                    </Text>
+                  ) : null}
+                  {pointsError ? (
+                    <Text style={styles.errorText} testID="points-error">
+                      {t("profile.pointsFailed", { message: pointsError })}
+                    </Text>
+                  ) : null}
+                  {myLeaderboard ? (
+                    <>
+                      <Text style={styles.statsText} testID="profile-points">
+                        {t("profile.points")}: {myLeaderboard.points}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-rank">
+                        {t("profile.rank")}:{" "}
+                        {myLeaderboard.rank ?? t("profile.unranked")}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-poi-count">
+                        {t("profile.poiCount")}: {myLeaderboard.poi_count}
+                      </Text>
+                      <Text style={styles.statsText} testID="profile-first-finds">
+                        {t("profile.firstFinds")}: {myLeaderboard.first_finds}
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+                <View style={styles.statsBox} testID="leaderboard-top">
+                  <Text style={styles.statsText}>{t("profile.leaderboardTop")}</Text>
+                  {leaderboard.length === 0 ? (
+                    <Text style={styles.statsText} testID="leaderboard-empty">
+                      {t("leaderboard.empty")}
+                    </Text>
+                  ) : (
+                    leaderboard.map((item) => {
+                      const isMe = myUserId != null && item.user_id === myUserId;
+                      return (
+                        <View
+                          key={item.user_id}
+                          testID={`leaderboard-row-${item.user_id}`}
+                          accessibilityLabel={isMe ? "leaderboard-row--me" : undefined}
+                          style={[styles.leaderboardRow, isMe && styles.leaderboardRowMe]}
+                        >
+                          <Text style={styles.statsText}>
+                            {item.rank ?? "-"}. {item.display_name}
+                            {isMe ? ` (${t("profile.you")})` : ""}
+                          </Text>
+                          <Text style={styles.statsText}>
+                            {t("leaderboard.pointsValue", { points: item.points })}
+                          </Text>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
                 <View style={styles.statsBox} testID="stats-card">
                   <Text style={styles.statsText} testID="stats-total">
                     {t("profile.collectedTotal", {
@@ -1250,6 +1365,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8fafc",
   },
   statsText: { fontSize: 13, color: "#334155", marginTop: 2 },
+  leaderboardRow: {
+    marginTop: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
+  leaderboardRowMe: { backgroundColor: "#dbeafe" },
   input: {
     marginTop: 8,
     paddingHorizontal: 10,

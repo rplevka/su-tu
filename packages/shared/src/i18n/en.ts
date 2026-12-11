@@ -130,6 +130,8 @@ export const en = {
   "profile.unranked": "Unranked",
   "profile.poiCount": "Places collected",
   "profile.firstFinds": "First finds",
+  "profile.leaderboardTop": "Top 10",
+  "profile.you": "You",
   "profile.pointsFailed": "Failed to load points: {message}",
   "profile.pointsHint": "Points, rank, places, and first finds from the leaderboard.",
   "profile.loadingStats": "Loading stats...",
