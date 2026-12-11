@@ -12,13 +12,17 @@ from pydantic import BaseModel, Field, field_validator
 InvitationStatusFilter = Literal["all", "pending", "used", "revoked", "expired"]
 InvitationStatus = Literal["pending", "used", "revoked", "expired"]
 
+# Upper bound keeps a direct or admin-supplied value from overflowing datetime
+# arithmetic far in the future.
+MAX_EXPIRES_IN_DAYS = 90
+
 
 class InvitationCreateRequest(BaseModel):
     """Admin create body (§12 admin create invitation)."""
 
     role: Literal["user", "admin"] = "user"
     email: str | None = Field(None, max_length=320, description="Optional email lock")
-    expires_in_days: int = Field(7, ge=1, description="Days until expiry, default 7")
+    expires_in_days: int = Field(7, ge=1, le=MAX_EXPIRES_IN_DAYS, description="1..90, default 7")
     note: str | None = Field(None, max_length=500, description="Optional admin note")
 
     @field_validator("email")
