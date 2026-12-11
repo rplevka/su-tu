@@ -1,8 +1,8 @@
 /**
  * Map shell: full-bleed map, floating controls, status pills, brand badges,
  * and the list and filter sheet layouts.
- * Loaded by MapPage. Selectors carry the map-shell class so they win over the
- * old flex-column map rules in index.css until the Task 8 cleanup.
+ * Loaded by MapPage. Selectors carry the map-shell class so the fixed shell
+ * wins over the remaining generic list and container rules in index.css.
  */
 
 .map-page.map-shell {

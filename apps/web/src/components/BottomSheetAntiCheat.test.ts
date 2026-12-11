@@ -385,7 +385,9 @@ describe("existing web map clustering plus filters plus detail plus locate plus 
     expect(bar).toContain("categories");
     expect(bar).toContain("chip-${");
     const sheet = read(bottomSheetPath);
-    expect(sheet).toContain("bottom-sheet");
+    expect(sheet).toContain('from "./Sheet"');
+    expect(sheet).toContain("<Sheet");
+    expect(sheet).toContain("poi-sheet");
     expect(sheet).toContain("collect-btn");
     const geo = read(geolocationPath);
     expect(geo).toContain("getCurrentPosition");

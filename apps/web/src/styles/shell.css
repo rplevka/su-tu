@@ -1,6 +1,6 @@
 /**
  * Shell primitives: sheet overlay, sheet panels, and floating map controls.
- * Loaded after base.css so these rules win while old screen CSS is present.
+ * Loaded after base.css so these rules win where the two overlap.
  */
 
 :root {

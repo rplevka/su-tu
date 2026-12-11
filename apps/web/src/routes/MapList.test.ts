@@ -475,7 +475,9 @@ describe("existing map clustering plus filters plus detail plus locate still cov
     expect(view.includes("user-accuracy") || view.includes("user-dot")).toBe(true);
     expect(view.includes("flyTo")).toBe(true);
     const sheet = read(bottomSheetPath);
-    expect(sheet.includes("bottom-sheet")).toBe(true);
+    expect(sheet.includes('from "./Sheet"')).toBe(true);
+    expect(sheet.includes("<Sheet")).toBe(true);
+    expect(sheet.includes("poi-sheet")).toBe(true);
     const filterSheet = read(filterSheetPath);
     expect(filterSheet.includes("categories")).toBe(true);
     expect(filterSheet.includes("chip-${")).toBe(true);

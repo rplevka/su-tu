@@ -507,7 +507,9 @@ describe("stats plus login plus share plus export plus delete plus map still wor
     expect(view.includes("visitedIds")).toBe(true);
     expect(view.includes("poi-marker--collected")).toBe(true);
     const sheet = read(bottomSheetPath);
-    expect(sheet.includes("bottom-sheet")).toBe(true);
+    expect(sheet.includes('from "./Sheet"')).toBe(true);
+    expect(sheet.includes("<Sheet")).toBe(true);
+    expect(sheet.includes("poi-sheet")).toBe(true);
     const geo = read(geolocationPath);
     expect(geo.includes("getCurrentPosition")).toBe(true);
     expect(geo.includes("locate")).toBe(true);

@@ -1,7 +1,7 @@
 /**
  * Base web primitives (2026-12-11 web and Android UI port).
- * Loaded after index.css so these rules win while old screen CSS is still
- * present. Old screen rules are removed in the final cleanup task.
+ * Loaded after index.css so these rules win over the small set of legacy
+ * element and list styles that remain there.
  */
 body {
   margin: 0;
@@ -50,7 +50,6 @@ body {
   cursor: not-allowed;
 }
 
-/* Modifiers kept compatible with the old class names until Task 8 cleanup. */
 .btn--primary {
   background: var(--color-primary);
   border-color: var(--color-primary);
@@ -135,7 +134,6 @@ body {
   color: #ffffff;
 }
 
-/* Kept compatible with the old class name until Task 8 cleanup. */
 .chip--small {
   min-height: 0;
   padding: 4px 10px;
