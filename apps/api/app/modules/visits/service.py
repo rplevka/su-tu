@@ -271,14 +271,26 @@ async def create_visit(
 async def soft_delete_visit(
     session: AsyncSession, *, visit: Visit, now: datetime | None = None
 ) -> bool:
-    """Soft-delete a visit and reverse every positive ledger event it created."""
-    if visit.deleted_at is not None:
+    """Soft-delete a visit and reverse every positive ledger event it created.
+
+    Locks the visit row before reading `deleted_at` so concurrent undos cannot
+    both pass the check and write duplicate reversals. Returns False when the
+    visit is already deleted or gone.
+    """
+    locked = await session.execute(
+        select(Visit)
+        .where(Visit.id == visit.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    current = locked.scalar_one_or_none()
+    if current is None or current.deleted_at is not None:
         return False
     if now is None:
         now = datetime.now(UTC)
-    visit.deleted_at = _aware(now)
+    current.deleted_at = _aware(now)
     await session.flush()
-    await gamification_service.reverse_visit_points(session, visit_id=visit.id)
+    await gamification_service.reverse_visit_points(session, visit_id=current.id)
     await session.commit()
     return True
 

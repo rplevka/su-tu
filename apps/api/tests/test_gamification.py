@@ -259,6 +259,33 @@ def test_capped_revisit_is_zero():
     assert result.revisit_capped is True
 
 
+@pytest.mark.parametrize("base_points", [-100, -1])
+def test_negative_base_points_clamp_to_zero(base_points):
+    first = score_first_visit(base_points, 200, None, 1)
+    assert first.base_points == 0
+    assert first.base_value == 0
+    assert first.base_awarded == 0
+    assert first.discovery_bonus == 0
+    assert first.total == 0
+    revisit = score_revisit(base_points, 200, None, 25)
+    assert revisit.base_points == 0
+    assert revisit.base_value == 0
+    assert revisit.revisit_awarded == 0
+    assert revisit.total == 0
+    assert first_visit_value(base_points, {"elevation_m": 200}) == 0
+
+
+@pytest.mark.parametrize("revisit_pct", [-25, 101, 500])
+def test_revisit_pct_clamps_to_valid_range(revisit_pct):
+    result = score_revisit(100, 0, None, revisit_pct)
+    assert result.revisit_awarded >= 0
+    assert result.revisit_awarded <= result.base_value
+    if revisit_pct < 0:
+        assert result.revisit_awarded == 0
+    else:
+        assert result.revisit_awarded == result.base_value
+
+
 # ---------------------------------------------------------------------------
 # Visit flow - first visit, ranks, cooldown, cap, undo
 # ---------------------------------------------------------------------------
@@ -975,3 +1002,122 @@ async def test_poi_list_feature_has_points_value(client, db_session):
     assert match
     assert isinstance(match[0]["properties"]["points_value"], int)
     assert match[0]["properties"]["points_value"] > 0
+
+
+async def test_pois_near_feature_has_points_value(client, db_session):
+    await _register_and_login(client, prefix="near_points")
+    lon, lat = 14.4123, 50.0456
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex, lon=lon, lat=lat)
+    r = await client.get(
+        "/api/v1/pois/near",
+        params={"lat": lat, "lon": lon, "radius_m": 100},
+    )
+    assert r.status_code == 200, r.text
+    match = [f for f in r.json()["features"] if f["properties"]["id"] == poi_id]
+    assert match
+    assert isinstance(match[0]["properties"]["points_value"], int)
+    # Default base 100, elevation 200 m gives 1 + 200 / 1200.
+    assert match[0]["properties"]["points_value"] == round(100 * (1 + 200 / 1200))
+
+
+async def test_hidden_poi_points_still_count_on_leaderboard(client, db_session):
+    access, email = await _register_and_login(client, prefix="hidden_points")
+    user_id = await _user_id(db_session, email)
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex, status="hidden")
+    event_id = await _insert_point_event(db_session, user_id, 42, poi_id=poi_id)
+    try:
+        r = await client.get("/api/v1/leaderboard/me", headers=_auth(access))
+        assert r.status_code == 200, r.text
+        assert r.json()["points"] == 42
+        assert isinstance(r.json()["rank"], int)
+    finally:
+        await db_session.execute(
+            text("delete from point_events where id=:i"), {"i": event_id}
+        )
+        await db_session.commit()
+
+
+async def test_leaderboard_first_finds_excludes_soft_deleted_visits(client, db_session):
+    access, _ = await _register_and_login(client, prefix="first_finds_undo")
+    headers = _auth(access)
+    poi_a = await _make_poi(db_session, uuid.uuid4().hex)
+    poi_b = await _make_poi(db_session, uuid.uuid4().hex)
+    visit_a = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_a))
+    assert visit_a.status_code == 200, visit_a.text
+    visit_b = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_b))
+    assert visit_b.status_code == 200, visit_b.text
+
+    before = await client.get("/api/v1/leaderboard/me", headers=headers)
+    assert before.status_code == 200, before.text
+    assert before.json()["poi_count"] == 2
+    assert before.json()["first_finds"] == 2
+
+    deleted = await client.delete(
+        f"/api/v1/visits/{visit_b.json()['id']}", headers=headers
+    )
+    assert deleted.status_code == 200, deleted.text
+
+    after = await client.get("/api/v1/leaderboard/me", headers=headers)
+    assert after.status_code == 200, after.text
+    assert after.json()["poi_count"] == 1
+    assert after.json()["first_finds"] == 1
+
+
+async def test_concurrent_undo_returns_one_success_and_one_not_found(client, db_session):
+    access, _ = await _register_and_login(client, prefix="undo_race")
+    headers = _auth(access)
+    poi_id = await _make_poi(db_session, uuid.uuid4().hex)
+    created = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_id))
+    assert created.status_code == 200, created.text
+    visit_id = created.json()["id"]
+
+    first, second = await asyncio.gather(
+        client.delete(f"/api/v1/visits/{visit_id}", headers=headers),
+        client.delete(f"/api/v1/visits/{visit_id}", headers=headers),
+    )
+    statuses = sorted([first.status_code, second.status_code])
+    assert statuses == [200, 404], (first.text, second.text)
+
+    rows = (
+        await db_session.execute(
+            text(
+                "select p.id, count(r.id) from point_events p "
+                "left join point_events r on r.reverses_event_id = p.id "
+                "where p.visit_id=:v and p.points > 0 "
+                "and p.reverses_event_id is null group by p.id"
+            ),
+            {"v": visit_id},
+        )
+    ).all()
+    assert rows
+    assert all(int(count) == 1 for _, count in rows)
+
+
+async def test_list_defaults_are_fifty(client):
+    access, _ = await _register_and_login(client, prefix="default_limit")
+    board = await client.get("/api/v1/leaderboard")
+    assert board.status_code == 200, board.text
+    assert board.json()["limit"] == 50
+    points = await client.get("/api/v1/points/me", headers=_auth(access))
+    assert points.status_code == 200, points.text
+    assert points.json()["limit"] == 50
+
+
+async def test_export_omits_soft_deleted_visits(client, db_session):
+    access, _ = await _register_and_login(client, prefix="export_undo")
+    headers = _auth(access)
+    poi_a = await _make_poi(db_session, uuid.uuid4().hex)
+    poi_b = await _make_poi(db_session, uuid.uuid4().hex)
+    visit_a = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_a))
+    assert visit_a.status_code == 200, visit_a.text
+    visit_b = await client.post("/api/v1/visits", headers=headers, json=_visit_payload(poi_b))
+    assert visit_b.status_code == 200, visit_b.text
+    deleted = await client.delete(
+        f"/api/v1/visits/{visit_b.json()['id']}", headers=headers
+    )
+    assert deleted.status_code == 200, deleted.text
+
+    export = await client.get("/api/v1/me/export", headers=headers)
+    assert export.status_code == 200, export.text
+    ids = [row["id"] for row in export.json()["visits"]]
+    assert ids == [visit_a.json()["id"]]

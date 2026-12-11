@@ -920,6 +920,13 @@ html, body, #root {
   color: #64748b;
 }
 
+.points-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
 /* Bottom sheet gamification */
 .bottom-sheet__points {
   font-size: 13px;

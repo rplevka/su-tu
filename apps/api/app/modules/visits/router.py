@@ -335,7 +335,10 @@ async def delete_visit(
                 )
         except Exception:
             pass
-    await service.soft_delete_visit(session, visit=visit, now=now)
+    deleted = await service.soft_delete_visit(session, visit=visit, now=now)
+    if not deleted:
+        await session.rollback()
+        return problem_response(404, "Not Found", f"Visit {visit_id} not found", "NOT_FOUND")
     breakdown = await gamification_service.points_for_visit(session, visit.id)
     poi_cat = await service.get_poi_with_category(session, visit.poi_id)
     cooldown_end = service.revisit_allowed_at(visit, poi_cat[1]) if poi_cat else None

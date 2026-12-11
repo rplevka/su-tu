@@ -674,4 +674,16 @@ describe("profile points card", () => {
     expect(t).toContain("profile.unranked");
     expect(en).toContain("Unranked");
   });
+
+  it("links the rules page from the points card beside the leaderboard link", () => {
+    const t = read(profilePath);
+    expect(t).toContain('to="/rules"');
+    expect(t).toContain("nav.rules");
+    const card = t.slice(
+      t.indexOf("profile-points-card"),
+      t.indexOf("stats-card"),
+    );
+    expect(card).toContain('to="/leaderboard"');
+    expect(card).toContain('to="/rules"');
+  });
 });

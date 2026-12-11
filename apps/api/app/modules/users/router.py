@@ -50,7 +50,9 @@ async def export_me(
 ) -> JSONResponse:
     # GDPR export per §13.1 - user + visits
     result = await session.execute(
-        select(Visit).where(Visit.user_id == current_user.id).order_by(Visit.visited_at)
+        select(Visit)
+        .where(Visit.user_id == current_user.id, Visit.deleted_at.is_(None))
+        .order_by(Visit.visited_at)
     )
     visits = list(result.scalars().all())
     visits_payload = [
