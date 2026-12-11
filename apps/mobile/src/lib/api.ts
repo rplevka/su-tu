@@ -13,6 +13,9 @@
  * (deleteProfile alias). All use SecureStore bearer via apiFetch and throw
  * inline errors with the first 300 chars of the body. DELETE success lets
  * logout clear the cached profile for local logout.
+ * Gamification: GET /leaderboard via fetchLeaderboard, GET /leaderboard/me via
+ * fetchMyLeaderboard, GET /points/me via fetchMyPoints. Visit success plus
+ * VisitApiError carry the points and revisit cooldown fields.
  */
 
 import * as SecureStore from "expo-secure-store";
@@ -44,6 +47,7 @@ export type PoiProperties = {
   metadata: Record<string, unknown>;
   accuracy_m?: number | null;
   distance_m?: number | null;
+  points_value?: number | null;
 };
 
 export type PoiFeature = {
@@ -104,6 +108,110 @@ export async function fetchStats(): Promise<StatsResponse> {
     throw new Error(`GET /me/stats failed ${res.status} ${t.slice(0, 200)}`);
   }
   return (await res.json()) as StatsResponse;
+}
+
+export type LeaderboardPeriod = "all" | "year" | "month";
+
+export type LeaderboardItem = {
+  rank: number | null;
+  user_id: number;
+  display_name: string;
+  points: number;
+  poi_count: number;
+  first_finds: number;
+};
+
+export type LeaderboardResponse = {
+  items: LeaderboardItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  period: LeaderboardPeriod;
+  category?: string | null;
+};
+
+export type FetchLeaderboardParams = {
+  period?: LeaderboardPeriod;
+  category?: string | null;
+  limit?: number;
+  offset?: number;
+};
+
+function leaderboardQuery(params: FetchLeaderboardParams): string {
+  const q = new URLSearchParams();
+  q.set("period", params.period ?? "all");
+  if (params.category) q.set("category", params.category);
+  if (params.limit != null) q.set("limit", String(params.limit));
+  if (params.offset != null) q.set("offset", String(params.offset));
+  return q.toString();
+}
+
+/** GET /leaderboard - public ranked board per S13.1. */
+export async function fetchLeaderboard(
+  params: FetchLeaderboardParams = {},
+): Promise<LeaderboardResponse> {
+  const res = await apiFetch(`/leaderboard?${leaderboardQuery(params)}`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /leaderboard failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as LeaderboardResponse;
+}
+
+/** GET /leaderboard/me - current user's row, rank null when unranked. */
+export async function fetchMyLeaderboard(
+  params: Pick<FetchLeaderboardParams, "period" | "category"> = {},
+): Promise<LeaderboardItem> {
+  const q = new URLSearchParams();
+  q.set("period", params.period ?? "all");
+  if (params.category) q.set("category", params.category);
+  const res = await apiFetch(`/leaderboard/me?${q.toString()}`);
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /leaderboard/me failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as LeaderboardItem;
+}
+
+export type PointEvent = {
+  id: number;
+  kind: string;
+  points: number;
+  poi_id: number | null;
+  poi_name: string | null;
+  visit_id: number | null;
+  reverses_event_id: number | null;
+  created_at: string;
+  metadata: Record<string, unknown>;
+};
+
+export type PointsHistoryResponse = {
+  items: PointEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+/** GET /points/me - the caller's append-only points ledger. */
+export async function fetchMyPoints(
+  limit = 50,
+  offset = 0,
+): Promise<PointsHistoryResponse> {
+  const q = new URLSearchParams();
+  q.set("limit", String(limit));
+  q.set("offset", String(offset));
+  const res = await apiFetch(`/points/me?${q.toString()}`);
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /points/me failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as PointsHistoryResponse;
 }
 
 export type MeResponse = {
@@ -648,12 +756,27 @@ export type PostVisitInput = {
   speed_mps?: number | null;
 };
 
+export type PointsBreakdown = {
+  base_points: number;
+  difficulty: number;
+  base_value: number;
+  base_awarded: number;
+  discovery_bonus: number;
+  revisit_awarded: number;
+};
+
 export type VisitSuccess = {
   id: number;
   poi_id: number;
   was_already_collected: boolean;
   distance_m: number | null;
   visited_at: string | null;
+  visit_rank?: number | null;
+  points_awarded?: number;
+  points_breakdown?: PointsBreakdown | null;
+  total_points?: number;
+  next_revisit_at?: string | null;
+  revisit_capped?: boolean;
 };
 
 export type ProblemJson = {
@@ -662,6 +785,7 @@ export type ProblemJson = {
   title: string;
   detail: string;
   request_id?: string | null;
+  next_revisit_at?: string | null;
 };
 
 export class VisitApiError extends Error {
@@ -672,6 +796,7 @@ export class VisitApiError extends Error {
   detail: string;
   request_id: string | null;
   retryAfter: number | null;
+  next_revisit_at: string | null;
 
   constructor(
     status: number,
@@ -687,6 +812,7 @@ export class VisitApiError extends Error {
     this.detail = problem.detail;
     this.request_id = problem.request_id ?? null;
     this.retryAfter = opts?.retryAfter ?? null;
+    this.next_revisit_at = problem.next_revisit_at ?? null;
   }
 }
 
@@ -746,6 +872,8 @@ export async function postVisit(input: PostVisitInput): Promise<VisitSuccess> {
         typeof body.request_id === "string"
           ? body.request_id
           : res.headers.get("X-Request-ID"),
+      next_revisit_at:
+        typeof body.next_revisit_at === "string" ? body.next_revisit_at : null,
     };
   } catch {
     const text = await res.text().catch(() => "");
