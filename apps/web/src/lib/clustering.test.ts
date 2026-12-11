@@ -10,7 +10,7 @@ const clusteringPath = path.join(here, "clustering.ts");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterSheetPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
+const filterSheetPath = path.join(webRoot, "src", "components", "FilterControls.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 
 function read(p: string): string {

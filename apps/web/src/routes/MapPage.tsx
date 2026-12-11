@@ -7,6 +7,7 @@ import { FilterSheet, type CollectedFilter } from "../components/FilterSheet";
 import { SettingsSheet } from "../components/SettingsSheet";
 import { ListPanel } from "../components/ListPanel";
 import { FloatingControl } from "../components/FloatingControl";
+import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS } from "../components/sheetStack";
 import { useI18n } from "../i18n/LanguageContext";
 import { usePois } from "../hooks/usePois";
 import { useCategories } from "../hooks/useCategories";
@@ -34,9 +35,7 @@ export function MapPage() {
   const [bbox, setBbox] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(7);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
+  const [sheets, setSheets] = useState(CLOSED_MAP_SHEETS);
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
     ? collectedParam
@@ -144,9 +143,7 @@ export function MapPage() {
   }, [searchParams, setSearchParams]);
 
   const closeSheets = useCallback(() => {
-    setFilterOpen(false);
-    setSettingsOpen(false);
-    setListOpen(false);
+    setSheets(closeMapSheets());
   }, []);
 
   const handleSelect = useCallback(
@@ -199,23 +196,17 @@ export function MapPage() {
   // Opening any sheet closes the POI sheet and the other sheets.
   const openFilters = useCallback(() => {
     if (selected) handleClose();
-    setSettingsOpen(false);
-    setListOpen(false);
-    setFilterOpen(true);
+    setSheets(onlyMapSheet("filters"));
   }, [selected, handleClose]);
 
   const openSettings = useCallback(() => {
     if (selected) handleClose();
-    setFilterOpen(false);
-    setListOpen(false);
-    setSettingsOpen(true);
+    setSheets(onlyMapSheet("settings"));
   }, [selected, handleClose]);
 
   const openList = useCallback(() => {
     if (selected) handleClose();
-    setFilterOpen(false);
-    setSettingsOpen(false);
-    setListOpen(true);
+    setSheets(onlyMapSheet("list"));
   }, [selected, handleClose]);
 
   return (
@@ -263,7 +254,7 @@ export function MapPage() {
             label={t("nav.list")}
             icon="list"
             onClick={openList}
-            active={listOpen}
+            active={sheets.list}
             testId="open-list"
           />
         </div>
@@ -304,8 +295,8 @@ export function MapPage() {
       </div>
 
       <FilterSheet
-        open={filterOpen}
-        onClose={() => setFilterOpen(false)}
+        open={sheets.filters}
+        onClose={() => setSheets(closeMapSheets())}
         categories={categories}
         category={category}
         collected={collected}
@@ -319,21 +310,29 @@ export function MapPage() {
       />
 
       <SettingsSheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        open={sheets.settings}
+        onClose={() => setSheets(closeMapSheets())}
         authed={authed}
         isAdmin={isAdmin}
         locale={locale}
         onLocaleChange={setLocale}
       />
 
-      {listOpen && (
+      {sheets.list && (
         <ListPanel
           pois={sortedPois}
           visitedIds={visitedIds}
           userPos={userPos}
+          categories={categories}
+          search={search}
+          category={category}
+          collected={collected}
+          isAuthed={authed}
+          onSearchChange={handleSearchChange}
+          onCategoryChange={handleCategoryChange}
+          onCollectedChange={handleCollectedChange}
           onSelect={handleSelect}
-          onClose={() => setListOpen(false)}
+          onClose={() => setSheets(closeMapSheets())}
         />
       )}
 

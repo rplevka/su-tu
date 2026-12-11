@@ -22,7 +22,7 @@ const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const listPanelPath = path.join(webRoot, "src", "components", "ListPanel.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
-const filterSheetPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
+const filterSheetPath = path.join(webRoot, "src", "components", "FilterControls.tsx");
 const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
 const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 
