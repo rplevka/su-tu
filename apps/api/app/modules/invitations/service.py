@@ -55,13 +55,12 @@ class InvitationEmailMismatchError(Exception):
 @dataclass(frozen=True)
 class InvitationValidation:
     """Internal validation result. Public routes expose only valid, reason,
-    email and expires_at; role stays server-side."""
+    email and expires_at; role is never part of this result."""
 
     valid: bool
     reason: str | None = None
     invitation: Invitation | None = None
     email: str | None = None
-    role: str | None = None
     expires_at: datetime | None = None
 
 
@@ -236,14 +235,12 @@ async def validate_token(session: AsyncSession, raw: str) -> InvitationValidatio
             reason=status,
             invitation=invitation,
             email=invitation.email,
-            role=invitation.role,
             expires_at=invitation.expires_at,
         )
     return InvitationValidation(
         valid=True,
         invitation=invitation,
         email=invitation.email,
-        role=invitation.role,
         expires_at=invitation.expires_at,
     )
 

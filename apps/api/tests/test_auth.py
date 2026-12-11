@@ -6,6 +6,8 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 
+from app.core.config import settings
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -284,3 +286,50 @@ async def test_categories_still_seeded(db_session):
     assert result.scalar() == 2
     result = await db_session.execute(text("SELECT count(*) FROM pois"))
     assert result.scalar() == 5
+
+
+# ---------------------------------------------------------------------------
+# Registration mode and public auth config (§12 invite-only registration)
+# ---------------------------------------------------------------------------
+async def test_auth_config_reports_open_mode(client, monkeypatch):
+    monkeypatch.setattr(settings, "registration_mode", "open")
+    r = await client.get("/api/v1/auth/config")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"registration_mode": "open"}
+
+
+async def test_auth_config_reports_invite_mode(client, monkeypatch):
+    monkeypatch.setattr(settings, "registration_mode", "invite")
+    r = await client.get("/api/v1/auth/config")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"registration_mode": "invite"}
+
+
+async def test_auth_config_needs_no_token(client):
+    r = await client.get("/api/v1/auth/config")
+    assert r.status_code == 200, r.text
+    assert set(r.json()) == {"registration_mode"}
+
+
+async def test_register_invite_mode_without_token_fails(client, monkeypatch, db_session):
+    monkeypatch.setattr(settings, "registration_mode", "invite")
+    email = unique_email()
+    r = await register(client, email)
+    assert r.status_code == 403, r.text
+    body = r.json()
+    assert body["code"] == "INVITE_REQUIRED"
+    assert body["type"] == "https://su-tu.cz/errors/invite_required"
+    exists = (
+        await db_session.execute(
+            text("SELECT 1 FROM users WHERE email=:e"), {"e": email.lower()}
+        )
+    ).scalar()
+    assert exists is None
+
+
+async def test_register_open_mode_without_token_succeeds(client, monkeypatch):
+    monkeypatch.setattr(settings, "registration_mode", "open")
+    email = unique_email()
+    r = await register(client, email)
+    assert r.status_code == 201, r.text
+    assert r.json()["role"] == "user"

@@ -142,6 +142,28 @@ async def _delete_user(db_session, user_id: int) -> None:
     await db_session.commit()
 
 
+async def _delete_user_by_email(db_session, email: str) -> None:
+    await db_session.execute(text("DELETE FROM users WHERE email=:e"), {"e": email.lower()})
+    await db_session.commit()
+
+
+async def _register_with_invite(
+    client: AsyncClient,
+    email: str,
+    raw: str,
+    password: str = "password123",
+):
+    return await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": password,
+            "display_name": "Invited",
+            "invite_token": raw,
+        },
+    )
+
+
 async def _insert_invitation(
     db_session,
     *,
@@ -455,7 +477,6 @@ async def test_validate_token_states(db_session):
         assert result.valid is True
         assert result.reason is None
         assert result.email == "bound@example.com"
-        assert result.role == "user"
         assert result.expires_at is not None
 
         result = await service.validate_token(db_session, "not-a-real-token")
@@ -582,3 +603,270 @@ def test_promote_admin_main_rejects_bad_input(argv):
     with pytest.raises(SystemExit) as exc:
         main(argv)
     assert exc.value.code == 2
+
+
+# ---------------------------------------------------------------------------
+# Public invitation validation (§12 public invite validation)
+# ---------------------------------------------------------------------------
+async def test_validate_invitation_endpoint_reports_valid_without_role(client, db_session):
+    raw = secrets.token_urlsafe(32)
+    invitation_id = await _insert_invitation(
+        db_session, raw=raw, email="bound@example.com", role="admin"
+    )
+    try:
+        r = await client.post("/api/v1/auth/invitations/validate", json={"token": raw})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["valid"] is True
+        assert body.get("reason") is None
+        assert body["email"] == "bound@example.com"
+        assert body["expires_at"] is not None
+        assert "role" not in body
+        assert "admin" not in r.text
+        assert raw not in r.text
+    finally:
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_validate_invitation_endpoint_hides_role_for_invalid_states(client, db_session):
+    used_raw = secrets.token_urlsafe(32)
+    expired_raw = secrets.token_urlsafe(32)
+    revoked_raw = secrets.token_urlsafe(32)
+    used_id = await _insert_invitation(
+        db_session, raw=used_raw, role="admin", used_at=datetime.now(UTC)
+    )
+    expired_id = await _insert_invitation(
+        db_session,
+        raw=expired_raw,
+        role="admin",
+        expires_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    revoked_id = await _insert_invitation(
+        db_session, raw=revoked_raw, role="admin", revoked_at=datetime.now(UTC)
+    )
+    try:
+        for raw, reason in (
+            (used_raw, "used"),
+            (expired_raw, "expired"),
+            (revoked_raw, "revoked"),
+            ("not-a-real-token", "invalid"),
+        ):
+            r = await client.post("/api/v1/auth/invitations/validate", json={"token": raw})
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert body["valid"] is False
+            assert body["reason"] == reason
+            assert "role" not in body
+            assert raw not in r.text
+    finally:
+        await _cleanup_invitations(db_session, [used_id, expired_id, revoked_id])
+
+
+async def test_validate_invitation_endpoint_blank_token_is_invalid(client):
+    r = await client.post("/api/v1/auth/invitations/validate", json={"token": "   "})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["valid"] is False
+    assert body["reason"] == "invalid"
+
+
+# ---------------------------------------------------------------------------
+# Registration consumes invitations atomically (§12 register rules)
+# ---------------------------------------------------------------------------
+async def test_register_with_user_invitation_creates_user(client, db_session):
+    raw = secrets.token_urlsafe(32)
+    invitation_id = await _insert_invitation(db_session, raw=raw)
+    email = _unique_email("invited")
+    try:
+        r = await _register_with_invite(client, email, raw)
+        assert r.status_code == 201, r.text
+        assert r.json()["role"] == "user"
+        assert raw not in r.text
+
+        row = (
+            await db_session.execute(
+                text("SELECT used_at, used_by_user_id FROM invitations WHERE id=:i"),
+                {"i": invitation_id},
+            )
+        ).fetchone()
+        assert row is not None
+        assert row[0] is not None
+        user_id = (
+            await db_session.execute(
+                text("SELECT id FROM users WHERE email=:e"), {"e": email.lower()}
+            )
+        ).scalar_one()
+        assert row[1] == user_id
+    finally:
+        await _delete_user_by_email(db_session, email)
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_register_with_admin_invitation_creates_admin(client, db_session):
+    raw = secrets.token_urlsafe(32)
+    invitation_id = await _insert_invitation(db_session, raw=raw, role="admin")
+    email = _unique_email("invitedadmin")
+    try:
+        r = await _register_with_invite(client, email, raw)
+        assert r.status_code == 201, r.text
+        assert r.json()["role"] == "admin"
+    finally:
+        await _delete_user_by_email(db_session, email)
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_register_invite_mode_with_valid_token_succeeds(client, db_session, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "registration_mode", "invite")
+    raw = secrets.token_urlsafe(32)
+    invitation_id = await _insert_invitation(db_session, raw=raw)
+    email = _unique_email("invitemode")
+    try:
+        r = await _register_with_invite(client, email, raw)
+        assert r.status_code == 201, r.text
+        assert r.json()["role"] == "user"
+    finally:
+        await _delete_user_by_email(db_session, email)
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_register_with_email_bound_invitation_rejects_other_email(client, db_session):
+    raw = secrets.token_urlsafe(32)
+    invitation_id = await _insert_invitation(
+        db_session, raw=raw, email="bound@example.com"
+    )
+    email = _unique_email("wrongemail")
+    try:
+        r = await _register_with_invite(client, email, raw)
+        assert r.status_code == 403, r.text
+        body = r.json()
+        assert body["code"] == "INVITATION_EMAIL_MISMATCH"
+        exists = (
+            await db_session.execute(
+                text("SELECT 1 FROM users WHERE email=:e"), {"e": email.lower()}
+            )
+        ).scalar()
+        assert exists is None
+        status = (
+            await db_session.execute(
+                text("SELECT used_at FROM invitations WHERE id=:i"), {"i": invitation_id}
+            )
+        ).scalar()
+        assert status is None
+    finally:
+        await _delete_user_by_email(db_session, email)
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_register_with_email_bound_invitation_accepts_matching_email(
+    client, db_session
+):
+    raw = secrets.token_urlsafe(32)
+    email = _unique_email("boundmatch")
+    invitation_id = await _insert_invitation(db_session, raw=raw, email=email)
+    try:
+        r = await _register_with_invite(client, email.upper(), raw)
+        assert r.status_code == 201, r.text
+        assert r.json()["email"] == email.lower()
+    finally:
+        await _delete_user_by_email(db_session, email)
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_register_rejects_invalid_invitation(client, db_session):
+    email = _unique_email("invalidtoken")
+    try:
+        r = await _register_with_invite(client, email, "not-a-real-token")
+        assert r.status_code == 403, r.text
+        assert r.json()["code"] == "INVALID_INVITATION"
+        exists = (
+            await db_session.execute(
+                text("SELECT 1 FROM users WHERE email=:e"), {"e": email.lower()}
+            )
+        ).scalar()
+        assert exists is None
+    finally:
+        await _delete_user_by_email(db_session, email)
+
+
+@pytest.mark.parametrize(
+    ("state", "code"),
+    [
+        ("used", "INVITATION_USED"),
+        ("revoked", "INVITATION_REVOKED"),
+        ("expired", "INVITATION_EXPIRED"),
+    ],
+)
+async def test_register_rejects_unusable_invitation(client, db_session, state, code):
+    raw = secrets.token_urlsafe(32)
+    now = datetime.now(UTC)
+    invitation_id = await _insert_invitation(
+        db_session,
+        raw=raw,
+        used_at=now if state == "used" else None,
+        revoked_at=now if state == "revoked" else None,
+        expires_at=now - timedelta(minutes=1) if state == "expired" else None,
+    )
+    email = _unique_email(f"state{state}")
+    try:
+        r = await _register_with_invite(client, email, raw)
+        assert r.status_code == 410, r.text
+        assert r.json()["code"] == code
+        exists = (
+            await db_session.execute(
+                text("SELECT 1 FROM users WHERE email=:e"), {"e": email.lower()}
+            )
+        ).scalar()
+        assert exists is None
+    finally:
+        await _delete_user_by_email(db_session, email)
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_register_duplicate_email_leaves_invitation_pending(client, db_session):
+    raw = secrets.token_urlsafe(32)
+    email = _unique_email("dupeinvite")
+    existing_user_id = await _insert_user(db_session, email)
+    invitation_id = await _insert_invitation(db_session, raw=raw)
+    try:
+        r = await _register_with_invite(client, email, raw)
+        assert r.status_code == 409, r.text
+        assert r.json()["code"] == "EMAIL_TAKEN"
+        row = (
+            await db_session.execute(
+                text("SELECT used_at, used_by_user_id FROM invitations WHERE id=:i"),
+                {"i": invitation_id},
+            )
+        ).fetchone()
+        assert row is not None
+        assert row[0] is None
+        assert row[1] is None
+    finally:
+        await _delete_user(db_session, existing_user_id)
+        await _cleanup_invitations(db_session, [invitation_id])
+
+
+async def test_invitation_cannot_register_twice(client, db_session):
+    raw = secrets.token_urlsafe(32)
+    invitation_id = await _insert_invitation(db_session, raw=raw)
+    first_email = _unique_email("firstuse")
+    second_email = _unique_email("seconduse")
+    try:
+        r = await _register_with_invite(client, first_email, raw)
+        assert r.status_code == 201, r.text
+
+        r = await _register_with_invite(client, second_email, raw)
+        assert r.status_code == 410, r.text
+        assert r.json()["code"] == "INVITATION_USED"
+        exists = (
+            await db_session.execute(
+                text("SELECT 1 FROM users WHERE email=:e"), {"e": second_email.lower()}
+            )
+        ).scalar()
+        assert exists is None
+    finally:
+        await _delete_user_by_email(db_session, first_email)
+        await _delete_user_by_email(db_session, second_email)
+        await _cleanup_invitations(db_session, [invitation_id])
+
