@@ -19,6 +19,7 @@ from typing import Any
 from shapely.geometry import Point, shape
 from shapely.geometry.base import BaseGeometry
 
+from etl.country_boundaries import load_boundary
 from etl.pbf_confluences import (
     _iter_fields,
     _iter_packed,
@@ -224,6 +225,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Extract named stream source nodes from a PBF")
     parser.add_argument("--pbf", required=True, help="Path to the .osm.pbf file")
     parser.add_argument("--out", help="Write JSON to this path instead of stdout")
+    parser.add_argument("--boundary", help="GeoJSON country boundary for source filtering")
     parser.add_argument(
         "--stats-only",
         action="store_true",
@@ -237,7 +239,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     relations = read_waterway_relations(pbf_path)
-    sources = build_stream_sources(pbf_path, relations)
+    boundary = load_boundary(Path(args.boundary)) if args.boundary else None
+    sources = build_stream_sources(pbf_path, relations, boundary=boundary)
     stats = {
         "relations": len(relations),
         "sources": len(sources),

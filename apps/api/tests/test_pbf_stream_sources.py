@@ -306,6 +306,58 @@ def test_cli_writes_stream_sources(tmp_path: Path) -> None:
     assert [candidate["relation_id"] for candidate in payload["candidates"]] == [100, 101]
 
 
+def test_cli_honors_boundary_option(tmp_path: Path) -> None:
+    from etl.pbf_stream_sources import main
+
+    pbf = tmp_path / "streams.osm.pbf"
+    out = tmp_path / "streams.json"
+    boundary = tmp_path / "boundary.geojson"
+    _stream_pbf(pbf)
+    boundary.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [
+                                    [14.3, 49.95],
+                                    [14.3, 50.05],
+                                    [14.45, 50.05],
+                                    [14.45, 49.95],
+                                    [14.3, 49.95],
+                                ]
+                            ],
+                        },
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        main(
+            [
+                "--pbf",
+                str(pbf),
+                "--boundary",
+                str(boundary),
+                "--out",
+                str(out),
+            ]
+        )
+        == 0
+    )
+
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert [candidate["relation_id"] for candidate in payload["candidates"]] == [100]
+
+
 def test_committed_stream_fixture_counts_and_nizkovicky_sample() -> None:
     fixture = Path(__file__).resolve().parents[1] / "etl/fixtures/osm_stream_sources_cz.json"
     payload = json.loads(fixture.read_text(encoding="utf-8"))
