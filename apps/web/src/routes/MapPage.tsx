@@ -163,6 +163,12 @@ export function MapPage() {
         <h1 className="map-header__title">su-tu</h1>
         <span className="map-header__subtitle">{t("app.tagline")}</span>
         <nav className="map-header__nav">
+          <Link to="/leaderboard" className="map-header__link" data-testid="nav-leaderboard">
+            {t("nav.leaderboard")}
+          </Link>
+          <Link to="/rules" className="map-header__link" data-testid="nav-rules">
+            {t("nav.rules")}
+          </Link>
           <Link to="/profile" className="map-header__link" data-testid="nav-profile">
             {t("nav.profile")}
           </Link>

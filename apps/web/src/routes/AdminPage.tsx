@@ -55,6 +55,10 @@ export function AdminPage() {
   const [category, setCategory] = useState<Category | null>(null);
   const [catRadius, setCatRadius] = useState("30");
   const [catAccuracy, setCatAccuracy] = useState("50");
+  const [catBasePoints, setCatBasePoints] = useState("100");
+  const [catCooldownDays, setCatCooldownDays] = useState("30");
+  const [catRevisitPct, setCatRevisitPct] = useState("25");
+  const [catRevisitCap, setCatRevisitCap] = useState("4");
   const [catLoading, setCatLoading] = useState(false);
   const [catSaving, setCatSaving] = useState(false);
   const [catResult, setCatResult] = useState<Category | null>(null);
@@ -96,6 +100,13 @@ export function AdminPage() {
       const cfg = (data.config ?? {}) as Record<string, unknown>;
       if (cfg["default_radius_m"] != null) setCatRadius(String(cfg["default_radius_m"]));
       if (cfg["max_accuracy_m"] != null) setCatAccuracy(String(cfg["max_accuracy_m"]));
+      if (cfg["base_points"] != null) setCatBasePoints(String(cfg["base_points"]));
+      if (cfg["revisit_cooldown_days"] != null)
+        setCatCooldownDays(String(cfg["revisit_cooldown_days"]));
+      if (cfg["revisit_points_pct"] != null)
+        setCatRevisitPct(String(cfg["revisit_points_pct"]));
+      if (cfg["max_paid_revisits_per_year"] != null)
+        setCatRevisitCap(String(cfg["max_paid_revisits_per_year"]));
     } catch (e) {
       setCategory(null);
       setCatResult(null);
@@ -124,6 +135,33 @@ export function AdminPage() {
         if (!Number.isFinite(n)) throw new Error(`Invalid max_accuracy_m ${catAccuracy}`);
         config["max_accuracy_m"] = n;
       }
+      const basePointsRaw = catBasePoints.trim();
+      if (basePointsRaw !== "") {
+        const n = Number(basePointsRaw);
+        if (!Number.isFinite(n)) throw new Error(`Invalid base_points ${catBasePoints}`);
+        config["base_points"] = n;
+      }
+      const cooldownRaw = catCooldownDays.trim();
+      if (cooldownRaw !== "") {
+        const n = Number(cooldownRaw);
+        if (!Number.isFinite(n))
+          throw new Error(`Invalid revisit_cooldown_days ${catCooldownDays}`);
+        config["revisit_cooldown_days"] = n;
+      }
+      const revisitPctRaw = catRevisitPct.trim();
+      if (revisitPctRaw !== "") {
+        const n = Number(revisitPctRaw);
+        if (!Number.isFinite(n))
+          throw new Error(`Invalid revisit_points_pct ${catRevisitPct}`);
+        config["revisit_points_pct"] = n;
+      }
+      const revisitCapRaw = catRevisitCap.trim();
+      if (revisitCapRaw !== "") {
+        const n = Number(revisitCapRaw);
+        if (!Number.isFinite(n))
+          throw new Error(`Invalid max_paid_revisits_per_year ${catRevisitCap}`);
+        config["max_paid_revisits_per_year"] = n;
+      }
       // patch config then refetch current config via getCategory
       const patched = await patchCategoryConfig(slug, config);
       setCatResult(patched);
@@ -134,6 +172,14 @@ export function AdminPage() {
         setCatRadius(String(freshCfg["default_radius_m"]));
       if (freshCfg["max_accuracy_m"] != null)
         setCatAccuracy(String(freshCfg["max_accuracy_m"]));
+      if (freshCfg["base_points"] != null)
+        setCatBasePoints(String(freshCfg["base_points"]));
+      if (freshCfg["revisit_cooldown_days"] != null)
+        setCatCooldownDays(String(freshCfg["revisit_cooldown_days"]));
+      if (freshCfg["revisit_points_pct"] != null)
+        setCatRevisitPct(String(freshCfg["revisit_points_pct"]));
+      if (freshCfg["max_paid_revisits_per_year"] != null)
+        setCatRevisitCap(String(freshCfg["max_paid_revisits_per_year"]));
       setCatSuccess(t("admin.categoryUpdated", { slug }));
     } catch (e) {
       setCatResult(null);
@@ -141,7 +187,7 @@ export function AdminPage() {
     } finally {
       setCatSaving(false);
     }
-  }, [catSlug, catRadius, catAccuracy, t]);
+  }, [catSlug, catRadius, catAccuracy, catBasePoints, catCooldownDays, catRevisitPct, catRevisitCap, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -678,6 +724,7 @@ export function AdminPage() {
       >
         <h2>{t("admin.categoryTitle")}</h2>
         <p>{t("admin.categoryDesc")}</p>
+        <p>{t("admin.gamificationDesc")}</p>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <label>
             {t("admin.categorySlug")}{" "}
@@ -739,6 +786,46 @@ export function AdminPage() {
               onChange={(e) => setCatAccuracy(e.target.value)}
               inputMode="numeric"
               placeholder="50"
+            />
+          </label>
+          <label>
+            {t("admin.basePoints")}{" "}
+            <input
+              data-testid="category-base-points"
+              value={catBasePoints}
+              onChange={(e) => setCatBasePoints(e.target.value)}
+              inputMode="numeric"
+              placeholder="100"
+            />
+          </label>
+          <label>
+            {t("admin.cooldownDays")}{" "}
+            <input
+              data-testid="category-cooldown-days"
+              value={catCooldownDays}
+              onChange={(e) => setCatCooldownDays(e.target.value)}
+              inputMode="numeric"
+              placeholder="30"
+            />
+          </label>
+          <label>
+            {t("admin.revisitPct")}{" "}
+            <input
+              data-testid="category-revisit-pct"
+              value={catRevisitPct}
+              onChange={(e) => setCatRevisitPct(e.target.value)}
+              inputMode="numeric"
+              placeholder="25"
+            />
+          </label>
+          <label>
+            {t("admin.revisitCap")}{" "}
+            <input
+              data-testid="category-revisit-cap"
+              value={catRevisitCap}
+              onChange={(e) => setCatRevisitCap(e.target.value)}
+              inputMode="numeric"
+              placeholder="4"
             />
           </label>
           <button

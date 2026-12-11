@@ -1,16 +1,56 @@
-"""Visit service - DB ops, distance, idempotency (§11, §13.2, §14)."""
+"""Visit service - DB ops, distance, cooldown, points (§11, §13, §14)."""
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.auth.models import User
+from app.modules.gamification import service as gamification_service
+from app.modules.gamification.scoring import PointsBreakdown, config_int
 from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_REVISIT_COOLDOWN_DAYS = 30
+
+
+class VisitCooldownError(Exception):
+    """Raised when a user visits a POI again before the cooldown ends."""
+
+    def __init__(self, next_revisit_at: datetime) -> None:
+        self.next_revisit_at = next_revisit_at
+        super().__init__(f"revisit available at {next_revisit_at.isoformat()}")
+
+
+class PoiNotPublishedError(Exception):
+    """Raised when a visit targets a POI that is not published."""
+
+    def __init__(self, poi_id: int, status: str) -> None:
+        self.poi_id = poi_id
+        self.status = status
+        super().__init__(f"POI {poi_id} is not published (status={status})")
+
+
+def _aware(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
+
+def cooldown_days(category: Category) -> int:
+    """Read the category revisit cooldown, never negative."""
+    days = config_int(
+        category.config or {}, "revisit_cooldown_days", DEFAULT_REVISIT_COOLDOWN_DAYS
+    )
+    return max(0, days)
+
+
+def revisit_allowed_at(visit: Visit, category: Category) -> datetime:
+    """End of the cooldown measured from this visit."""
+    base = visit.visited_at or visit.created_at
+    return _aware(base) + timedelta(days=cooldown_days(category))
 
 
 def log_visit_validation(
@@ -81,8 +121,14 @@ async def compute_distance_m(session: AsyncSession, poi_id: int, lat: float, lon
     return float(dist)
 
 
-async def get_visit_by_user_poi(session: AsyncSession, user_id: int, poi_id: int) -> Visit | None:
-    stmt = select(Visit).where(Visit.user_id == user_id, Visit.poi_id == poi_id)
+async def latest_visit(session: AsyncSession, user_id: int, poi_id: int) -> Visit | None:
+    """Latest visit for a user and POI, soft-deleted rows included."""
+    stmt = (
+        select(Visit)
+        .where(Visit.user_id == user_id, Visit.poi_id == poi_id)
+        .order_by(Visit.visited_at.desc(), Visit.id.desc())
+        .limit(1)
+    )
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
@@ -101,32 +147,15 @@ async def get_visit_by_id(session: AsyncSession, visit_id: int) -> Visit | None:
     return result.scalar_one_or_none()
 
 
-async def delete_visit(session: AsyncSession, visit_id: int) -> bool:
-    """Delete a visit by id - undo own visit within 24h (§13.1).
-
-    Caller must have checked ownership and age window. Commits and
-    returns True when a row was removed.
-    """
-    from sqlalchemy import delete
-
-    result = await session.execute(delete(Visit).where(Visit.id == visit_id))
-    await session.commit()
-    try:
-        rowcount = getattr(result, "rowcount", None)
-    except Exception:
-        return True
-    if rowcount is None:
-        return True
-    try:
-        return int(rowcount) > 0
-    except Exception:
-        return True
-
-
 async def list_visits_for_user(
     session: AsyncSession, user_id: int, poi_id: int | None = None
 ) -> list[Visit]:
-    stmt = select(Visit).where(Visit.user_id == user_id).order_by(Visit.visited_at.desc())
+    """Non-deleted visit history, newest first."""
+    stmt = (
+        select(Visit)
+        .where(Visit.user_id == user_id, Visit.deleted_at.is_(None))
+        .order_by(Visit.visited_at.desc(), Visit.id.desc())
+    )
     if poi_id is not None:
         stmt = stmt.where(Visit.poi_id == poi_id)
     result = await session.execute(stmt)
@@ -136,8 +165,9 @@ async def list_visits_for_user(
 async def create_visit(
     session: AsyncSession,
     *,
-    user_id: int,
-    poi_id: int,
+    user: User,
+    poi: Poi,
+    category: Category,
     lat: float,
     lon: float,
     accuracy: float,
@@ -145,29 +175,39 @@ async def create_visit(
     client_uuid: str | None,
     distance_m: float,
     now: datetime | None = None,
-) -> Visit:
-    """Insert verified visit - visited_at is server now, fix fields stored."""
+) -> tuple[Visit, PointsBreakdown]:
+    """Insert a verified visit and award points inside one transaction."""
     if now is None:
         now = datetime.now(UTC)
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=UTC)
-    fix_ts = timestamp
-    if fix_ts.tzinfo is None:
-        fix_ts = fix_ts.replace(tzinfo=UTC)
+    now = _aware(now)
+    fix_ts = _aware(timestamp)
 
-    # fix_geom via ST_GeogFromText - use raw SQL for geography insert
-    # But ORM can handle WKT via geoalchemy2? Use text for explicitness:
-    # Instead, set fix_geom as WKT string and let asyncpg handle via func - we need to set via SQL.
-    # Simplest: create Visit with fix_geom = ST_GeogFromText via execution.
-    # However we can also set fix_geom via `func.ST_GeogFromText` expression when inserting.
-    # To keep ORM simple, we insert via session.execute with RETURNING.
+    if poi.status != "published":
+        raise PoiNotPublishedError(poi.id, poi.status)
+
+    # Serialize a user's visits first, then first-visit ranks per POI (§14).
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(2, :key)"), {"key": int(user.id)}
+    )
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(1, :key)"), {"key": int(poi.id)}
+    )
+
+    previous = await latest_visit(session, user.id, poi.id)
+    is_revisit = previous is not None
+    if previous is not None:
+        allowed_at = revisit_allowed_at(previous, category)
+        if now < allowed_at:
+            raise VisitCooldownError(allowed_at)
+
+    rank: int | None = None
+    if not is_revisit:
+        max_rank = await session.scalar(
+            select(func.max(Visit.poi_visit_rank)).where(Visit.poi_id == poi.id)
+        )
+        rank = int(max_rank or 0) + 1
+
     wkt = f"SRID=4326;POINT({lon} {lat})"
-
-    # Use ORM with WKTElement conversion via geoalchemy2? For testing simplicity, use plain insert.
-    # We'll use session.execute with INSERT ... RETURNING id
-    from sqlalchemy import text
-
-    # Normalize client_uuid handling: empty string -> None (unique constraint allows multiple NULLs)
     cu: Any = client_uuid if client_uuid else None
 
     result = await session.execute(
@@ -176,57 +216,121 @@ async def create_visit(
             INSERT INTO visits
               (user_id, poi_id, client_uuid, visited_at, fix_geom,
                fix_accuracy_m, fix_timestamp, distance_m,
-               is_verified, validation_code, created_at)
+               is_verified, validation_code, poi_visit_rank, deleted_at, created_at)
             VALUES
               (:user_id, :poi_id, :client_uuid, :visited_at,
                ST_GeogFromText(:wkt), :acc, :fix_ts, :dist,
-               true, 'OK', :visited_at)
-            RETURNING id, visited_at
+               true, 'OK', :rank, NULL, :visited_at)
+            RETURNING id
             """
         ),
         {
-            "user_id": user_id,
-            "poi_id": poi_id,
+            "user_id": user.id,
+            "poi_id": poi.id,
             "client_uuid": cu,
             "visited_at": now,
             "wkt": wkt,
             "acc": accuracy,
             "fix_ts": fix_ts,
             "dist": distance_m,
+            "rank": rank,
         },
     )
     row = result.fetchone()
     if row is None:
-        await session.commit()
-        # fallback: fetch by unique
-        v = await get_visit_by_user_poi(session, user_id, poi_id)
-        if v is None and cu:
-            v = await get_visit_by_client_uuid(session, cu)
-        if v is None:
-            raise RuntimeError("visit insert failed")
-        return v
-    visit_id, visited_at = row
+        raise RuntimeError("visit insert failed")
+    visit_id = int(row[0])
+
+    paid_revisits = 0
+    if is_revisit:
+        paid_revisits = await gamification_service.count_paid_revisits(
+            session,
+            user_id=user.id,
+            poi_id=poi.id,
+            since=now - timedelta(days=365),
+        )
+
+    breakdown = await gamification_service.award_visit_points(
+        session,
+        user=user,
+        poi=poi,
+        category=category,
+        visit_id=visit_id,
+        rank=rank,
+        is_revisit=is_revisit,
+        paid_revisits=paid_revisits,
+    )
     await session.commit()
-    # Fetch full object
+
     visit = await get_visit_by_id(session, visit_id)
     if visit is None:
-        # Should not happen
         raise RuntimeError("visit not found after insert")
-    return visit
+    return visit, breakdown
 
 
-def format_visit_response(visit: Visit, was_already_collected: bool = False) -> dict[str, Any]:
-    """Shape for POST success - Appendix A §13.2."""
-    visited = visit.visited_at
-    if visited is None:
-        visited = visit.created_at
-    # Ensure isoformat with Z
-    ts_str = visited.isoformat() if visited else None
-    # Normalize Z handling: pydantic would produce +00:00, we keep isoformat
+async def soft_delete_visit(
+    session: AsyncSession, *, visit: Visit, now: datetime | None = None
+) -> bool:
+    """Soft-delete a visit and reverse every positive ledger event it created.
+
+    Locks the visit row before reading `deleted_at` so concurrent undos cannot
+    both pass the check and write duplicate reversals. Returns False when the
+    visit is already deleted or gone.
+    """
+    locked = await session.execute(
+        select(Visit)
+        .where(Visit.id == visit.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    current = locked.scalar_one_or_none()
+    if current is None or current.deleted_at is not None:
+        return False
+    if now is None:
+        now = datetime.now(UTC)
+    current.deleted_at = _aware(now)
+    await session.flush()
+    await gamification_service.reverse_visit_points(session, visit_id=current.id)
+    await session.commit()
+    return True
+
+
+def _iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return _aware(value).isoformat()
+
+
+def format_visit_response(
+    visit: Visit,
+    breakdown: PointsBreakdown | None,
+    was_already_collected: bool = False,
+    *,
+    total_points: int | None = None,
+    next_revisit_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Shape for POST and DELETE success - existing fields plus points (§13.1)."""
+    visited = visit.visited_at or visit.created_at
+    breakdown_body = None
+    if breakdown is not None:
+        breakdown_body = {
+            "base_points": breakdown.base_points,
+            "difficulty": breakdown.difficulty,
+            "base_value": breakdown.base_value,
+            "base_awarded": breakdown.base_awarded,
+            "discovery_bonus": breakdown.discovery_bonus,
+            "revisit_awarded": breakdown.revisit_awarded,
+        }
     return {
         "id": visit.id,
         "poi_id": visit.poi_id,
         "was_already_collected": was_already_collected,
         "distance_m": visit.distance_m,
-        "visited_at": ts_str,
+        "visited_at": _iso(visited),
+        "visit_rank": breakdown.visit_rank if breakdown is not None else visit.poi_visit_rank,
+        "points_awarded": breakdown.total if breakdown is not None else 0,
+        "points_breakdown": breakdown_body,
+        "total_points": total_points if total_points is not None else 0,
+        "next_revisit_at": _iso(next_revisit_at),
+        "revisit_capped": breakdown.revisit_capped if breakdown is not None else False,
     }
