@@ -19,8 +19,7 @@ const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterSheetPath = path.join(webRoot, "src", "components", "FilterControls.tsx");
-const listPanelPath = path.join(webRoot, "src", "components", "ListPanel.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
 const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
@@ -386,49 +385,48 @@ describe("mocked typing keeps loader call count stable while visible set narrows
 });
 
 describe("map plus list toggle sharing same filter state", () => {
-  it("uses a floating list control instead of the old toggle", () => {
+  it("has map plus list toggle", () => {
     const page = read(mapPagePath);
-    expect(page.includes("open-list")).toBe(true);
-    expect(page.includes("open-filters")).toBe(true);
-    expect(page.includes("FloatingControl")).toBe(true);
-    expect(page.includes("ListPanel")).toBe(true);
-    expect(page.includes("sheets.list")).toBe(true);
+    expect(page.includes("view-toggle")).toBe(true);
+    expect(page.includes("tab-map")).toBe(true);
+    expect(page.includes("tab-list")).toBe(true);
+    expect(page.includes(">Map<") || page.includes('"map"')).toBe(true);
+    expect(page.includes(">List<") || page.includes('"list"')).toBe(true);
     expect(page.includes("filteredPois")).toBe(true);
     expect(page.includes("sortedPois")).toBe(true);
   });
 
   it("list shows visible count plus empty state plus rows", () => {
     const page = read(mapPagePath);
-    const panel = read(listPanelPath);
     const en = read(sharedEnPath);
-    expect(panel.includes("list-count")).toBe(true);
-    expect(panel.includes("map.places") || panel.includes("places")).toBe(true);
+    expect(page.includes("list-count")).toBe(true);
+    expect(page.includes("map.places") || page.includes("places")).toBe(true);
     expect(en.includes("places")).toBe(true);
-    expect(panel.includes("list-empty")).toBe(true);
-    expect(panel.includes("map.listEmpty")).toBe(true);
+    expect(page.includes("list-empty")).toBe(true);
+    expect(page.includes("map.listEmpty")).toBe(true);
     expect(en.includes("No places match")).toBe(true);
-    expect(panel.includes("poi-list")).toBe(true);
-    expect(panel.includes("list-row-")).toBe(true);
-    expect(panel.includes("haversineMeters")).toBe(true);
-    expect(panel.includes("map.mAway")).toBe(true);
+    expect(page.includes("poi-list")).toBe(true);
+    expect(page.includes("list-row-")).toBe(true);
+    expect(page.includes("haversineMeters")).toBe(true);
+    expect(page.includes("map.mAway")).toBe(true);
     expect(en.includes("m away")).toBe(true);
-    expect(panel.includes("toFixed")).toBe(true);
+    expect(page.includes("toFixed")).toBe(true);
     expect(page.includes("handleSelect")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("selected")).toBe(true);
   });
 
   it("rows show name plus category plus collected state plus distance plus coords", () => {
-    const panel = read(listPanelPath);
+    const page = read(mapPagePath);
     const en = read(sharedEnPath);
-    expect(panel.includes("poi.properties.name") || panel.includes("properties.name")).toBe(true);
-    expect(panel.includes("category_slug")).toBe(true);
-    expect(panel.includes("collected")).toBe(true);
-    expect(panel.includes("filter.notCollected")).toBe(true);
+    expect(page.includes("poi.properties.name") || page.includes("properties.name")).toBe(true);
+    expect(page.includes("category_slug")).toBe(true);
+    expect(page.includes("collected")).toBe(true);
+    expect(page.includes("filter.notCollected")).toBe(true);
     expect(en.includes("Not collected")).toBe(true);
-    expect(panel.includes("haversineMeters")).toBe(true);
-    expect(panel.includes("map.mAway")).toBe(true);
-    expect(panel.includes("toFixed")).toBe(true);
+    expect(page.includes("haversineMeters")).toBe(true);
+    expect(page.includes("map.mAway")).toBe(true);
+    expect(page.includes("toFixed")).toBe(true);
   });
 });
 
@@ -460,7 +458,7 @@ describe("existing map clustering plus filters plus detail plus locate still cov
     const page = read(mapPagePath);
     expect(page.includes("filterPoisByCategory")).toBe(true);
     expect(page.includes("filterPoisByCollected")).toBe(true);
-    expect(page.includes("FilterSheet")).toBe(true);
+    expect(page.includes("FilterBar")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("onSelect") || page.includes("handleSelect")).toBe(true);
     expect(page.includes("selected")).toBe(true);
@@ -475,13 +473,10 @@ describe("existing map clustering plus filters plus detail plus locate still cov
     expect(view.includes("user-accuracy") || view.includes("user-dot")).toBe(true);
     expect(view.includes("flyTo")).toBe(true);
     const sheet = read(bottomSheetPath);
-    expect(sheet.includes('from "./Sheet"')).toBe(true);
-    expect(sheet.includes("<Sheet")).toBe(true);
-    expect(sheet.includes("poi-sheet")).toBe(true);
-    const filterSheet = read(filterSheetPath);
-    expect(filterSheet.includes("categories")).toBe(true);
-    expect(filterSheet.includes("chip-${")).toBe(true);
-    expect(filterSheet.includes("filter-search")).toBe(true);
+    expect(sheet.includes("bottom-sheet")).toBe(true);
+    const filterBar = read(filterBarPath);
+    expect(filterBar.includes("chip-soutok")).toBe(true);
+    expect(filterBar.includes("chip-pramen")).toBe(true);
     const geo = read(geolocationPath);
     expect(geo.includes("getCurrentPosition")).toBe(true);
     expect(geo.includes("locate")).toBe(true);

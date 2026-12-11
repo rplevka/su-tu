@@ -10,6 +10,7 @@ import "./styles/shell.css";
 import "./styles/map.css";
 import "./styles/profile.css";
 import "./styles/admin.css";
+import "./styles/landing.css";
 import { LanguageProvider } from "./i18n/LanguageContext";
 
 const queryClient = new QueryClient();

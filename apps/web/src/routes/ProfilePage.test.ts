@@ -14,10 +14,9 @@ const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterSheetPath = path.join(webRoot, "src", "components", "FilterControls.tsx");
+const loginFormPath = path.join(webRoot, "src", "components", "LoginForm.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
-const mainPath = path.join(webRoot, "src", "main.tsx");
-const profileCssPath = path.join(webRoot, "src", "styles", "profile.css");
 const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
 function read(p: string): string {
@@ -471,10 +470,12 @@ describe("stats plus login plus share plus export plus delete plus map still wor
 
   it("keeps login form plus logout", () => {
     const t = read(profilePath);
-    expect(t.includes("login-hint")).toBe(true);
-    expect(t.includes("login-email")).toBe(true);
-    expect(t.includes("login-password")).toBe(true);
-    expect(t.includes("login-submit")).toBe(true);
+    const login = read(loginFormPath);
+    expect(t.includes("<LoginForm")).toBe(true);
+    expect(login.includes("login-hint")).toBe(true);
+    expect(login.includes("login-email")).toBe(true);
+    expect(login.includes("login-password")).toBe(true);
+    expect(login.includes("login-submit")).toBe(true);
     expect(t.includes("logout-button")).toBe(true);
   });
 
@@ -496,20 +497,18 @@ describe("stats plus login plus share plus export plus delete plus map still wor
     expect(page.includes("usePois")).toBe(true);
     expect(page.includes("filterPoisByCategory")).toBe(true);
     expect(page.includes("filterPoisByCollected")).toBe(true);
-    expect(page.includes("FilterSheet")).toBe(true);
+    expect(page.includes("FilterBar")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("locate-btn")).toBe(true);
     expect(page.includes("useGeolocation")).toBe(true);
-    const filterBar = read(filterSheetPath);
-    expect(filterBar.includes("categories")).toBe(true);
-    expect(filterBar.includes("chip-${")).toBe(true);
+    const filterBar = read(filterBarPath);
+    expect(filterBar.includes("chip-soutok")).toBe(true);
+    expect(filterBar.includes("chip-pramen")).toBe(true);
     const view = read(mapViewPath);
     expect(view.includes("visitedIds")).toBe(true);
     expect(view.includes("poi-marker--collected")).toBe(true);
     const sheet = read(bottomSheetPath);
-    expect(sheet.includes('from "./Sheet"')).toBe(true);
-    expect(sheet.includes("<Sheet")).toBe(true);
-    expect(sheet.includes("poi-sheet")).toBe(true);
+    expect(sheet.includes("bottom-sheet")).toBe(true);
     const geo = read(geolocationPath);
     expect(geo.includes("getCurrentPosition")).toBe(true);
     expect(geo.includes("locate")).toBe(true);
@@ -648,33 +647,46 @@ describe("undo button in profile history rows", () => {
   });
 });
 
-describe("profile and auth redesign", () => {
-  it("uses the new profile cards and controls", () => {
-    const pageSrc = read(profilePath);
-    expect(pageSrc).toContain("profile-screen");
-    expect(pageSrc).toContain("profile-card");
-    expect(pageSrc).toContain("profile-back");
-    expect(pageSrc).toContain("profile-edit-icon");
-    expect(pageSrc).toContain("profile-avatar");
-    expect(pageSrc).toContain("Icon");
+describe("profile points card", () => {
+  it("shows total points plus rank plus poi count plus first finds before stats", () => {
+    const t = read(profilePath);
+    expect(t).toContain("profile-points-card");
+    expect(t).toContain("profile-points");
+    expect(t).toContain("profile-rank");
+    expect(t).toContain("profile-poi-count");
+    expect(t).toContain("profile-first-finds");
+    expect(t).toContain("profile.points");
+    expect(t).toContain("profile.rank");
+    expect(t).toContain("profile.poiCount");
+    expect(t).toContain("profile.firstFinds");
+    expect(t.indexOf("profile-points-card")).toBeLessThan(t.indexOf("stats-card"));
   });
 
-  it("loads profile css after base primitives and keeps danger plus touch targets", () => {
-    const main = read(mainPath);
-    const baseIdx = main.indexOf('"./styles/base.css"');
-    const shellIdx = main.indexOf('"./styles/shell.css"');
-    const profileIdx = main.indexOf('"./styles/profile.css"');
-    expect(baseIdx).toBeGreaterThan(-1);
-    expect(shellIdx).toBeGreaterThan(baseIdx);
-    expect(profileIdx).toBeGreaterThan(shellIdx);
-    expect(read(profilePath)).not.toContain('"../styles/profile.css"');
+  it("loads the points card with fetchMyLeaderboard via useQuery", () => {
+    const t = read(profilePath);
+    expect(t).toContain("fetchMyLeaderboard");
+    expect(t).toContain("useQuery");
+    expect(t).toContain("pointsQ");
+    expect(t).toContain("leaderboard");
+    expect(t).toContain('"me"');
+  });
 
-    const css = read(profileCssPath);
-    expect(css).toContain(".btn--danger");
-    expect(css).toMatch(/\.history-item__poi\s*\{[^}]*min-height:\s*var\(--control-size\)/);
-    expect(css).toMatch(/\.profile-footer a\s*\{[^}]*min-height:\s*var\(--control-size\)/);
-    expect(css).toMatch(
-      /\.profile-topbar \.lang-toggle \.chip\s*\{[^}]*min-width:\s*var\(--control-size\)/,
+  it("shows unranked label when the user has no rank yet", () => {
+    const t = read(profilePath);
+    const en = read(sharedEnPath);
+    expect(t).toContain("profile.unranked");
+    expect(en).toContain("Unranked");
+  });
+
+  it("links the rules page from the points card beside the leaderboard link", () => {
+    const t = read(profilePath);
+    expect(t).toContain('to="/rules"');
+    expect(t).toContain("nav.rules");
+    const card = t.slice(
+      t.indexOf("profile-points-card"),
+      t.indexOf("stats-card"),
     );
+    expect(card).toContain('to="/leaderboard"');
+    expect(card).toContain('to="/rules"');
   });
 });

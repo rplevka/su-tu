@@ -79,6 +79,22 @@ export function SettingsSheet({
           >
             {authed ? t("nav.profile") : t("nav.login")}
           </Link>
+          <Link
+            to="/leaderboard"
+            className="settings-sheet__link"
+            onClick={onClose}
+            data-testid="settings-leaderboard"
+          >
+            {t("nav.leaderboard")}
+          </Link>
+          <Link
+            to="/rules"
+            className="settings-sheet__link"
+            onClick={onClose}
+            data-testid="settings-rules"
+          >
+            {t("nav.rules")}
+          </Link>
           <Link to="/about" className="settings-sheet__link" onClick={onClose}>
             {t("nav.about")}
           </Link>
