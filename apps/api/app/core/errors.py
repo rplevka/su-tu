@@ -18,6 +18,7 @@ def problem_response(
     type_url: str | None = None,
     request_id: str | None = None,
     headers: dict[str, str] | None = None,
+    extra: dict[str, object] | None = None,
 ) -> JSONResponse:
     content: dict[str, object] = {
         "type": type_url or f"https://su-tu.cz/errors/{code.lower()}",
@@ -27,6 +28,8 @@ def problem_response(
     }
     if isinstance(request_id, str) and request_id.strip():
         content["request_id"] = request_id.strip()
+    if extra:
+        content.update(extra)
     return JSONResponse(
         status_code=status,
         content=content,

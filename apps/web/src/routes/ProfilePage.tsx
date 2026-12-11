@@ -5,6 +5,7 @@ import {
   fetchMe,
   fetchStats,
   fetchMyVisits,
+  fetchMyLeaderboard,
   fetchExport,
   deleteMe,
   deleteVisit,
@@ -174,6 +175,16 @@ export function ProfilePage() {
   });
 
   const statsQ = useStats();
+
+  // Leaderboard row powers the points card: total points, rank, places, and
+  // first finds, all from one GET /leaderboard/me request.
+  const pointsQ = useQuery({
+    queryKey: ["leaderboard", "me", "all", null],
+    queryFn: () => fetchMyLeaderboard({ period: "all" }),
+    enabled: authed,
+    staleTime: 30 * 1000,
+    retry: false,
+  });
 
   // Already fetched visits via useVisits (wraps fetchMyVisits) - single
   // GET /visits/me, reused for history with no extra request per visit.
@@ -384,6 +395,53 @@ export function ProfilePage() {
             </div>
           </div>
         )}
+
+        <div className="profile-card" data-testid="profile-points-card">
+          <h2>{t("profile.points")}</h2>
+          <div className="hint--muted">{t("profile.pointsHint")}</div>
+          {pointsQ.isLoading && <div>{t("common.loading")}</div>}
+          {pointsQ.error && (
+            <div className="profile-error">
+              {t("profile.pointsFailed", { message: (pointsQ.error as Error).message })}
+            </div>
+          )}
+          {pointsQ.data && (
+            <div className="points-grid">
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-points">
+                  {pointsQ.data.points}
+                </div>
+                <div className="points-stat__label">{t("profile.points")}</div>
+              </div>
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-rank">
+                  {pointsQ.data.rank ?? t("profile.unranked")}
+                </div>
+                <div className="points-stat__label">{t("profile.rank")}</div>
+              </div>
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-poi-count">
+                  {pointsQ.data.poi_count}
+                </div>
+                <div className="points-stat__label">{t("profile.poiCount")}</div>
+              </div>
+              <div className="points-stat">
+                <div className="points-stat__value" data-testid="profile-first-finds">
+                  {pointsQ.data.first_finds}
+                </div>
+                <div className="points-stat__label">{t("profile.firstFinds")}</div>
+              </div>
+            </div>
+          )}
+          <div className="points-links">
+            <Link to="/leaderboard" className="btn btn--ghost btn--small">
+              {t("nav.leaderboard")}
+            </Link>
+            <Link to="/rules" className="btn btn--ghost btn--small">
+              {t("nav.rules")}
+            </Link>
+          </div>
+        </div>
 
         <div className="profile-card" data-testid="stats-card">
           <h2>{t("profile.stats")}</h2>

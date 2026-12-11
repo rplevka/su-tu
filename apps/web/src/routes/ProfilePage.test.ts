@@ -643,3 +643,47 @@ describe("undo button in profile history rows", () => {
     expect(t).toContain("history-empty");
   });
 });
+
+describe("profile points card", () => {
+  it("shows total points plus rank plus poi count plus first finds before stats", () => {
+    const t = read(profilePath);
+    expect(t).toContain("profile-points-card");
+    expect(t).toContain("profile-points");
+    expect(t).toContain("profile-rank");
+    expect(t).toContain("profile-poi-count");
+    expect(t).toContain("profile-first-finds");
+    expect(t).toContain("profile.points");
+    expect(t).toContain("profile.rank");
+    expect(t).toContain("profile.poiCount");
+    expect(t).toContain("profile.firstFinds");
+    expect(t.indexOf("profile-points-card")).toBeLessThan(t.indexOf("stats-card"));
+  });
+
+  it("loads the points card with fetchMyLeaderboard via useQuery", () => {
+    const t = read(profilePath);
+    expect(t).toContain("fetchMyLeaderboard");
+    expect(t).toContain("useQuery");
+    expect(t).toContain("pointsQ");
+    expect(t).toContain("leaderboard");
+    expect(t).toContain('"me"');
+  });
+
+  it("shows unranked label when the user has no rank yet", () => {
+    const t = read(profilePath);
+    const en = read(sharedEnPath);
+    expect(t).toContain("profile.unranked");
+    expect(en).toContain("Unranked");
+  });
+
+  it("links the rules page from the points card beside the leaderboard link", () => {
+    const t = read(profilePath);
+    expect(t).toContain('to="/rules"');
+    expect(t).toContain("nav.rules");
+    const card = t.slice(
+      t.indexOf("profile-points-card"),
+      t.indexOf("stats-card"),
+    );
+    expect(card).toContain('to="/leaderboard"');
+    expect(card).toContain('to="/rules"');
+  });
+});

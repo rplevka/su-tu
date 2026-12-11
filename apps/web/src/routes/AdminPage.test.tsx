@@ -141,3 +141,39 @@ describe("AdminPage", () => {
     expect(String(calls[0].init?.body)).toContain("reject");
   });
 });
+
+describe("AdminPage gamification category config", () => {
+  it("renders the four gamification config inputs", () => {
+    for (const id of [
+      "category-base-points",
+      "category-cooldown-days",
+      "category-revisit-pct",
+      "category-revisit-cap",
+    ]) {
+      expect(pageSrc).toContain(id);
+    }
+    expect(pageSrc).toContain("admin.basePoints");
+    expect(pageSrc).toContain("admin.cooldownDays");
+    expect(pageSrc).toContain("admin.revisitPct");
+    expect(pageSrc).toContain("admin.revisitCap");
+  });
+
+  it("loads gamification values from category config and patches them back", () => {
+    expect(pageSrc).toContain('cfg["base_points"]');
+    expect(pageSrc).toContain('cfg["revisit_cooldown_days"]');
+    expect(pageSrc).toContain('cfg["revisit_points_pct"]');
+    expect(pageSrc).toContain('cfg["max_paid_revisits_per_year"]');
+    expect(pageSrc).toContain('config["base_points"] = ');
+    expect(pageSrc).toContain('config["revisit_cooldown_days"] = ');
+    expect(pageSrc).toContain('config["revisit_points_pct"] = ');
+    expect(pageSrc).toContain('config["max_paid_revisits_per_year"] = ');
+    expect(pageSrc).toContain("patchCategoryConfig");
+  });
+
+  it("keeps the existing radius and accuracy fields working", () => {
+    expect(pageSrc).toContain("category-radius");
+    expect(pageSrc).toContain("category-accuracy");
+    expect(pageSrc).toContain('config["default_radius_m"]');
+    expect(pageSrc).toContain('config["max_accuracy_m"]');
+  });
+});
