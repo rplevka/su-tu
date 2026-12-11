@@ -525,14 +525,14 @@ export function MapView({
         el.style.borderRadius = "50%";
         el.style.background = badge.background;
         el.style.border = "2px solid white";
-        el.style.overflow = "hidden";
+        // No overflow clip: the collected check badge sits outside the circle.
         if (isSelected) {
           el.style.boxShadow = "0 0 0 3px rgba(245,158,11,0.65), 0 2px 8px rgba(0,0,0,0.3)";
           el.style.opacity = "1";
           el.style.zIndex = "2";
         } else if (isCollected) {
           el.style.boxShadow = "0 0 0 3px #16a34a, 0 2px 6px rgba(0,0,0,0.3)";
-          el.style.opacity = "1";
+          // No inline opacity here: map.css mutes the generic badge variant.
         } else {
           el.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
           el.style.opacity = "0.9";

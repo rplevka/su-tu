@@ -4,11 +4,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   closeMapSheets,
+  mapSheetsOpen,
   onlyMapSheet,
 } from "../components/sheetStack";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const page = fs.readFileSync(path.join(here, "MapPage.tsx"), "utf8");
+const main = fs.readFileSync(path.join(here, "..", "main.tsx"), "utf8");
 const mapView = fs.readFileSync(path.join(here, "..", "components", "MapView.tsx"), "utf8");
 const mapCss = fs.readFileSync(path.join(here, "..", "styles", "map.css"), "utf8");
 const shellCss = fs.readFileSync(path.join(here, "..", "styles", "shell.css"), "utf8");
@@ -116,5 +118,64 @@ describe("sheet touch targets", () => {
     expect(mapCss).toContain(".settings-sheet .chip--small");
     expect(mapCss).toContain(".list-panel .chip--small");
     expect(mapCss).toContain("min-height: var(--control-size)");
+  });
+
+  it("gives the short CS and EN chips a 44 px minimum width", () => {
+    const chipRule =
+      mapCss.match(/\.filter-sheet \.chip--small,[\s\S]*?\}/)?.[0] ?? "";
+    expect(chipRule).toContain("min-height: var(--control-size)");
+    expect(chipRule).toContain("min-width: var(--control-size)");
+  });
+});
+
+describe("style load order", () => {
+  it("loads map css from main after shell css", () => {
+    const indexIdx = main.indexOf('"./index.css"');
+    const baseIdx = main.indexOf('"./styles/base.css"');
+    const shellIdx = main.indexOf('"./styles/shell.css"');
+    const mapIdx = main.indexOf('"./styles/map.css"');
+    expect(baseIdx).toBeGreaterThan(indexIdx);
+    expect(shellIdx).toBeGreaterThan(baseIdx);
+    expect(mapIdx).toBeGreaterThan(shellIdx);
+    expect(page).not.toContain("styles/map.css");
+  });
+});
+
+describe("collected marker treatment", () => {
+  it("does not clip the collected check badge", () => {
+    expect(mapView).not.toContain("el.style.overflow");
+    const badgeRule = mapCss.match(/\.brand-badge \{[^}]*\}/)?.[0] ?? "";
+    expect(badgeRule).toContain("overflow: visible");
+  });
+
+  it("targets the marker element that carries the brand badge class", () => {
+    expect(mapCss).toContain(".poi-marker--collected.brand-badge svg");
+    expect(mapCss).not.toContain(".poi-marker--collected .brand-badge svg");
+    expect(mapCss).toContain(".poi-marker--collected.brand-badge--generic");
+  });
+
+  it("keeps the green check badge in the marker markup", () => {
+    expect(mapView).toContain("poi-marker--collected");
+    expect(mapView).toContain('badge.textContent = "✓"');
+    expect(mapView).toMatch(/badge\.style\.top = "-5px"/);
+    expect(mapView).toMatch(/badge\.style\.right = "-5px"/);
+  });
+});
+
+describe("poi deep link guard", () => {
+  it("detects an open map sheet", () => {
+    expect(mapSheetsOpen(closeMapSheets())).toBe(false);
+    expect(mapSheetsOpen(onlyMapSheet("filters"))).toBe(true);
+    expect(mapSheetsOpen(onlyMapSheet("settings"))).toBe(true);
+    expect(mapSheetsOpen(onlyMapSheet("list"))).toBe(true);
+  });
+
+  it("closes the open sheet before selecting the deep-linked POI", () => {
+    const effect = page.slice(page.indexOf("const found = allFeatures.find"));
+    expect(page).toContain(
+      "setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));",
+    );
+    expect(effect.indexOf("setSheets(")).toBeGreaterThan(-1);
+    expect(effect.indexOf("setSheets(")).toBeLessThan(effect.indexOf("setSelected("));
   });
 });

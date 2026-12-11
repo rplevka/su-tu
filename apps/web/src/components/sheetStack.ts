@@ -23,3 +23,8 @@ export function onlyMapSheet(sheet: MapSheetName): MapSheets {
 export function closeMapSheets(): MapSheets {
   return { ...CLOSED_MAP_SHEETS };
 }
+
+/** True when any map sheet (filters, settings, list) is open. */
+export function mapSheetsOpen(sheets: MapSheets): boolean {
+  return sheets.filters || sheets.settings || sheets.list;
+}

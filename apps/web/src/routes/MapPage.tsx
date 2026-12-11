@@ -7,7 +7,7 @@ import { FilterSheet, type CollectedFilter } from "../components/FilterSheet";
 import { SettingsSheet } from "../components/SettingsSheet";
 import { ListPanel } from "../components/ListPanel";
 import { FloatingControl } from "../components/FloatingControl";
-import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS } from "../components/sheetStack";
+import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS, mapSheetsOpen } from "../components/sheetStack";
 import { useI18n } from "../i18n/LanguageContext";
 import { usePois } from "../hooks/usePois";
 import { useCategories } from "../hooks/useCategories";
@@ -22,7 +22,6 @@ import {
   sortPoisForList,
 } from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
-import "../styles/map.css";
 
 export function MapPage() {
   const { t, locale, setLocale } = useI18n();
@@ -116,15 +115,17 @@ export function MapPage() {
   const total = poisData?.total ?? allFeatures.length;
   const hasActiveFilter = Boolean(category || collected !== "all" || search.trim());
 
-  // Handle poi param deep link: fetch and select if needed
+  // Handle poi param deep link: fetch and select if needed. The POI sheet is
+  // never stacked on a filter, settings, or list sheet, so close that sheet
+  // first and let the deep link win.
   useEffect(() => {
-    if (poiParam && allFeatures.length > 0) {
-      const id = Number(poiParam);
-      if (!Number.isNaN(id)) {
-        const found = allFeatures.find((f) => f.properties.id === id);
-        if (found) setSelected(found);
-      }
-    }
+    if (!poiParam || allFeatures.length === 0) return;
+    const id = Number(poiParam);
+    if (Number.isNaN(id)) return;
+    const found = allFeatures.find((f) => f.properties.id === id);
+    if (!found) return;
+    setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
+    setSelected(found);
   }, [poiParam, allFeatures]);
 
   const handleBoundsChange = useCallback(
