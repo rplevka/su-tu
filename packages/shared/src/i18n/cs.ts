@@ -132,6 +132,8 @@ export const cs: Record<keyof typeof en, string> = {
   "profile.unranked": "Bez poradi",
   "profile.poiCount": "Sebrana mista",
   "profile.firstFinds": "Prvni objevy",
+  "profile.leaderboardTop": "Top 10",
+  "profile.you": "Vy",
   "profile.pointsFailed": "Nepodarilo se nacist body: {message}",
   "profile.pointsHint": "Body, poradi, mista a prvni objevy ze zebricku.",
   "profile.loadingStats": "Nacitam statistiky...",
