@@ -14,7 +14,7 @@ const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const filterSheetPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
@@ -494,13 +494,13 @@ describe("stats plus login plus share plus export plus delete plus map still wor
     expect(page.includes("usePois")).toBe(true);
     expect(page.includes("filterPoisByCategory")).toBe(true);
     expect(page.includes("filterPoisByCollected")).toBe(true);
-    expect(page.includes("FilterBar")).toBe(true);
+    expect(page.includes("FilterSheet")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("locate-btn")).toBe(true);
     expect(page.includes("useGeolocation")).toBe(true);
-    const filterBar = read(filterBarPath);
-    expect(filterBar.includes("chip-soutok")).toBe(true);
-    expect(filterBar.includes("chip-pramen")).toBe(true);
+    const filterBar = read(filterSheetPath);
+    expect(filterBar.includes("categories")).toBe(true);
+    expect(filterBar.includes("chip-${")).toBe(true);
     const view = read(mapViewPath);
     expect(view.includes("visitedIds")).toBe(true);
     expect(view.includes("poi-marker--collected")).toBe(true);

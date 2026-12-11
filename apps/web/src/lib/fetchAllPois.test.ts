@@ -11,7 +11,7 @@ const usePoisPath = path.join(webRoot, "src", "hooks", "usePois.ts");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const filterSheetPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 
 function read(p: string): string {
@@ -245,10 +245,10 @@ describe("paged full-dataset loading through existing POI endpoint", () => {
 
     const pageSrc = read(mapPagePath);
     expect(pageSrc).toContain("filterPoisByCategory");
-    expect(pageSrc).toContain("FilterBar");
-    const filterBar = read(filterBarPath);
-    expect(filterBar).toContain("chip-soutok");
-    expect(filterBar).toContain("chip-pramen");
+    expect(pageSrc).toContain("FilterSheet");
+    const filterBar = read(filterSheetPath);
+    expect(filterBar).toContain("categories");
+    expect(filterBar).toContain("chip-${");
   });
 
   it("paged clusters keep collected versus not styling info", async () => {

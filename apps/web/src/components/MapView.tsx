@@ -11,7 +11,7 @@ import {
 import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
-import { SOUTOK_SPRING_SVG } from "../assets/soutokSpring";
+import { markerBadge } from "../lib/markerBadge";
 
 type MapViewProps = {
   pois: PoiFeature[];
@@ -22,6 +22,7 @@ type MapViewProps = {
   initialCenter?: [number, number];
   initialZoom?: number;
   visitedIds?: Set<number>;
+  categoryColors: Record<string, string>;
 };
 
 /**
@@ -62,6 +63,7 @@ export function MapView({
   initialCenter = CZ_CENTER,
   initialZoom = CZ_ZOOM,
   visitedIds,
+  categoryColors,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -80,6 +82,7 @@ export function MapView({
   const prevZoomRef = useRef<number | null>(null);
   const visitedIdsRef = useRef<Set<number> | undefined>(visitedIds);
   const selectedIdRef = useRef<number | null>(selectedId);
+  const categoryColorsRef = useRef<Record<string, string>>(categoryColors);
   const onBoundsChangeRef = useRef(onBoundsChange);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
   const [styleReady, setStyleReady] = useState(false);
@@ -91,6 +94,9 @@ export function MapView({
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+  useEffect(() => {
+    categoryColorsRef.current = categoryColors;
+  }, [categoryColors]);
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
   }, [onBoundsChange]);
@@ -379,7 +385,7 @@ export function MapView({
     const z = Math.floor(mapRef.current.getZoom());
     updateClustersRef.current(z);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, visitedIds]);
+  }, [selectedId, visitedIds, categoryColors]);
 
   // Center on user when userPosition changes externally should fly
   useEffect(() => {
@@ -425,7 +431,10 @@ export function MapView({
           const el = existing.getElement();
           const hasCollected = el.classList.contains("poi-marker--collected");
           const hasSelected = el.classList.contains("poi-marker--selected");
-          if (hasCollected !== isCollected || hasSelected !== isSelected) {
+          const desiredColor =
+            categoryColorsRef.current[props.category_slug] ?? "#1e40af";
+          const hasColor = el.dataset.categoryColor === desiredColor;
+          if (hasCollected !== isCollected || hasSelected !== isSelected || !hasColor) {
             // style changed, recreate marker to update colors/badge
             existing.remove();
             markersMapRef.current.delete(key);
@@ -505,31 +514,34 @@ export function MapView({
         const el = document.createElement("div");
         const isSelected = selectedIdRef.current === props.id;
         const isCollected = visitedIdsRef.current?.has(props.id) ?? false;
-        const token = (categoryTokens as Record<string, { color: string; label: string }>)[cat];
-        const baseColor = token?.color ?? (cat === "soutok" ? "#1e40af" : "#0e7490");
-        const bg = isSelected ? "#f59e0b" : baseColor;
-        // Keep same category shape/color from tokens, differentiate collected via green ring + check badge + opacity per §9.4
-        el.className = `poi-marker poi-marker--${cat}${isSelected ? " poi-marker--selected" : ""}${isCollected ? " poi-marker--collected" : " poi-marker--not-collected"}`;
-        el.style.width = "28px";
-        el.style.height = "28px";
+        const baseColor = categoryColorsRef.current[cat] ?? "#1e40af";
+        const badge = markerBadge(cat, baseColor);
+        // Circular brand badge with a white ring. Selected uses an amber ring,
+        // collected keeps a green ring plus a check badge per §9.4.
+        el.className = `poi-marker poi-marker--${cat} ${badge.className}${isSelected ? " poi-marker--selected" : ""}${isCollected ? " poi-marker--collected" : " poi-marker--not-collected"}`;
+        el.dataset.categoryColor = baseColor;
+        el.style.width = "40px";
+        el.style.height = "40px";
         el.style.borderRadius = "50%";
-        el.style.background = bg;
+        el.style.background = badge.background;
         el.style.border = "2px solid white";
+        el.style.overflow = "hidden";
         if (isSelected) {
-          el.style.boxShadow = "0 0 0 3px rgba(245,158,11,0.5), 0 2px 8px rgba(0,0,0,0.3)";
+          el.style.boxShadow = "0 0 0 3px rgba(245,158,11,0.65), 0 2px 8px rgba(0,0,0,0.3)";
           el.style.opacity = "1";
+          el.style.zIndex = "2";
         } else if (isCollected) {
           el.style.boxShadow = "0 0 0 3px #16a34a, 0 2px 6px rgba(0,0,0,0.3)";
           el.style.opacity = "1";
         } else {
           el.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
-          el.style.opacity = "0.88";
+          el.style.opacity = "0.9";
         }
         el.style.display = "flex";
         el.style.alignItems = "center";
         el.style.justifyContent = "center";
         el.style.cursor = "pointer";
-        el.style.fontSize = "14px";
+        el.style.fontSize = "16px";
         el.style.color = "white";
         el.title = poi?.properties.name ?? props.name;
         if (isCollected) {
@@ -537,25 +549,7 @@ export function MapView({
         } else {
           el.setAttribute("aria-label", `${poi?.properties.name ?? props.name} - not collected`);
         }
-        // icon text: soutok merging arrows, pramen uses the spring badge artwork.
-        if (cat === "soutok") {
-          el.textContent = "≋";
-        } else if (cat === "pramen") {
-          el.style.width = "30px";
-          el.style.height = "30px";
-          el.style.background = "transparent";
-          el.style.border = "none";
-          el.innerHTML = SOUTOK_SPRING_SVG;
-          const svg = el.querySelector("svg");
-          if (svg) {
-            svg.style.width = "100%";
-            svg.style.height = "100%";
-            svg.style.display = "block";
-            if (isCollected) svg.style.filter = "grayscale(1)";
-          }
-        } else {
-          el.textContent = "•";
-        }
+        el.innerHTML = badge.html;
         if (isCollected) {
           const badge = document.createElement("div");
           badge.textContent = "✓";
@@ -617,7 +611,7 @@ export function MapView({
     <div
       ref={containerRef}
       className="map-container"
-      style={{ width: "100%", height: "100%", minHeight: 400 }}
+      style={{ width: "100%", height: "100%" }}
       data-testid="map-container"
     />
   );

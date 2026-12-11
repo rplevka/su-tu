@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
-import { FilterBar, type CollectedFilter } from "../components/FilterBar";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { FilterSheet, type CollectedFilter } from "../components/FilterSheet";
+import { SettingsSheet } from "../components/SettingsSheet";
+import { ListPanel } from "../components/ListPanel";
+import { FloatingControl } from "../components/FloatingControl";
+import { useI18n } from "../i18n/LanguageContext";
 import { usePois } from "../hooks/usePois";
+import { useCategories } from "../hooks/useCategories";
 import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
 import type { PoiFeature, VisitSuccess } from "../lib/api";
-import { haversineMeters, isAuthenticated } from "../lib/api";
+import { fetchMe, isAuthenticated } from "../lib/api";
 import {
   filterPoisByCategory,
   filterPoisByCollected,
@@ -16,11 +21,12 @@ import {
   sortPoisForList,
 } from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
+import "../styles/map.css";
 
 export function MapPage() {
-  const { t } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
-  const category = searchParams.get("category"); // soutok | pramen | null
+  const category = searchParams.get("category");
   const collectedParam = (searchParams.get("collected") as CollectedFilter | null) ?? "all";
   const search = searchParams.get("q") ?? searchParams.get("search") ?? "";
   const poiParam = searchParams.get("poi");
@@ -28,7 +34,9 @@ export function MapPage() {
   const [bbox, setBbox] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(7);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
-  const [view, setView] = useState<"map" | "list">("map");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
     ? collectedParam
@@ -44,10 +52,36 @@ export function MapPage() {
     status: "published",
   });
 
+  // Data-driven categories: chips, labels, and marker colors all come from
+  // the API. An unknown slug still gets a chip and a generic marker fallback.
+  const categoriesQuery = useCategories();
+  const categories = useMemo(
+    () =>
+      (categoriesQuery.data ?? [])
+        .filter((item) => item.is_enabled)
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [categoriesQuery.data],
+  );
+  const categoryColors = useMemo(() => {
+    const colors: Record<string, string> = {};
+    for (const item of categories) {
+      colors[item.slug] = item.color;
+    }
+    return colors;
+  }, [categories]);
+
   const visitsQuery = useVisits();
   const invalidateVisits = useInvalidateVisits();
   const { position: userPos, error: geoError, loading: geoLoading, locate } = useGeolocation();
   const authed = isAuthenticated();
+  const meQuery = useQuery({
+    queryKey: ["me"],
+    queryFn: fetchMe,
+    enabled: authed,
+    retry: false,
+  });
+  const isAdmin = meQuery.data?.role === "admin";
   const activeProvider = getActiveProvider();
 
   const handleCollected = useCallback(
@@ -74,17 +108,14 @@ export function MapPage() {
     const byCollected = filterPoisByCollected(byCategory, collected, authed ? visitedIds : null);
     return filterPoisBySearch(byCollected, search);
   }, [allFeatures, category, collected, authed, visitedIds, search]);
-  // Keep legacy name for shared filtered state.
-  const filteredFeatures = filteredPois;
 
   const sortedPois = useMemo(() => {
     // List ordering: nearest-first when a position exists, by name otherwise.
-    // Map clustering uses filteredPois directly - same filtered set, order
-    // only matters for the list.
     return sortPoisForList(filteredPois, userPos);
   }, [filteredPois, userPos]);
 
   const total = poisData?.total ?? allFeatures.length;
+  const hasActiveFilter = Boolean(category || collected !== "all" || search.trim());
 
   // Handle poi param deep link: fetch and select if needed
   useEffect(() => {
@@ -105,22 +136,30 @@ export function MapPage() {
     [],
   );
 
-  const handleSelect = useCallback(
-    (poi: PoiFeature) => {
-      setSelected(poi);
-      const next = new URLSearchParams(searchParams);
-      next.set("poi", String(poi.properties.id));
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
-
   const handleClose = useCallback(() => {
     setSelected(null);
     const next = new URLSearchParams(searchParams);
     next.delete("poi");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+
+  const closeSheets = useCallback(() => {
+    setFilterOpen(false);
+    setSettingsOpen(false);
+    setListOpen(false);
+  }, []);
+
+  const handleSelect = useCallback(
+    (poi: PoiFeature) => {
+      // Only one sheet may be open at a time.
+      closeSheets();
+      setSelected(poi);
+      const next = new URLSearchParams(searchParams);
+      next.set("poi", String(poi.properties.id));
+      setSearchParams(next, { replace: true });
+    },
+    [closeSheets, searchParams, setSearchParams],
+  );
 
   const handleCategoryChange = useCallback(
     (c: string | null) => {
@@ -157,201 +196,154 @@ export function MapPage() {
     [searchParams, setSearchParams],
   );
 
-  return (
-    <div className="map-page" data-testid="map-page">
-      <header className="map-header">
-        <h1 className="map-header__title">su-tu</h1>
-        <span className="map-header__subtitle">{t("app.tagline")}</span>
-        <nav className="map-header__nav">
-          <Link to="/profile" className="map-header__link" data-testid="nav-profile">
-            {t("nav.profile")}
-          </Link>
-          <Link to="/about" className="map-header__link">
-            {t("nav.about")}
-          </Link>
-          <LanguageToggle />
-        </nav>
-      </header>
+  // Opening any sheet closes the POI sheet and the other sheets.
+  const openFilters = useCallback(() => {
+    if (selected) handleClose();
+    setSettingsOpen(false);
+    setListOpen(false);
+    setFilterOpen(true);
+  }, [selected, handleClose]);
 
-      <FilterBar
-        category={category}
-        collected={collected}
-        search={search}
-        onCategoryChange={handleCategoryChange}
-        onCollectedChange={handleCollectedChange}
-        onSearchChange={handleSearchChange}
-        total={total}
-        visibleCount={filteredFeatures.length}
-        isAuthed={authed}
+  const openSettings = useCallback(() => {
+    if (selected) handleClose();
+    setFilterOpen(false);
+    setListOpen(false);
+    setSettingsOpen(true);
+  }, [selected, handleClose]);
+
+  const openList = useCallback(() => {
+    if (selected) handleClose();
+    setFilterOpen(false);
+    setSettingsOpen(false);
+    setListOpen(true);
+  }, [selected, handleClose]);
+
+  return (
+    <div className="map-page map-shell" data-testid="map-page">
+      <MapView
+        pois={filteredPois}
+        selectedId={selected?.properties.id ?? null}
+        onSelect={handleSelect}
+        userPosition={userPos}
+        onBoundsChange={handleBoundsChange}
+        visitedIds={visitedIds}
+        categoryColors={categoryColors}
       />
 
-      <div className="view-toggle" data-testid="view-toggle" role="tablist" aria-label="Map or list">
-        <button
-          className={`view-toggle__btn ${view === "map" ? "view-toggle__btn--active" : ""}`}
-          onClick={() => setView("map")}
-          data-testid="tab-map"
-          role="tab"
-          aria-selected={view === "map"}
-        >
-          {t("nav.map")}
-        </button>
-        <button
-          className={`view-toggle__btn ${view === "list" ? "view-toggle__btn--active" : ""}`}
-          onClick={() => setView("list")}
-          data-testid="tab-list"
-          role="tab"
-          aria-selected={view === "list"}
-        >
-          {t("nav.list")}
-        </button>
+      <div className="map-floating map-floating--top-left">
+        <FloatingControl
+          label={t("filter.title")}
+          icon="funnel"
+          onClick={openFilters}
+          active={hasActiveFilter}
+          testId="open-filters"
+        />
       </div>
 
-      {view === "map" && (
-        <div className="map-wrapper">
-          <MapView
-            pois={filteredPois}
-            selectedId={selected?.properties.id ?? null}
-            onSelect={handleSelect}
-            userPosition={userPos}
-            onBoundsChange={handleBoundsChange}
-            visitedIds={visitedIds}
+      <div className="map-floating map-floating--top-right">
+        <FloatingControl
+          label={t("settings.title")}
+          icon="gear"
+          onClick={openSettings}
+          testId="open-settings"
+        />
+      </div>
+
+      {!selected && (
+        <div className="map-floating map-floating--bottom-right">
+          <FloatingControl
+            label={geoLoading ? t("map.locating") : t("map.locateMe")}
+            icon="locate"
+            onClick={locate}
+            active={geoLoading}
+            className={geoLoading ? "floating-control--busy" : undefined}
+            testId="locate-btn"
           />
+          <FloatingControl
+            label={t("nav.list")}
+            icon="list"
+            onClick={openList}
+            active={listOpen}
+            testId="open-list"
+          />
+        </div>
+      )}
 
-          <div className="map-controls">
-            <button
-              className="locate-btn"
-              onClick={locate}
-              disabled={geoLoading}
-              title={geoError ?? t("map.locateMe")}
-              data-testid="locate-btn"
-            >
-              {geoLoading ? t("map.locating") : `◎ ${t("map.locate")}`}
-            </button>
-            {geoError && <span className="locate-error">{geoError}</span>}
-            {userPos && (
-              <span className="locate-accuracy">
-                ±{userPos.accuracy.toFixed(0)} m
-              </span>
-            )}
-          </div>
-
-          {isLoading && <div className="map-loading">{t("map.loadingPois")}</div>}
+      {(isLoading || error || geoError || userPos || (!isLoading && !error && zoom <= 8 && total > 0)) && (
+        <div className="map-pills">
+          {isLoading && (
+            <div className="map-pill" data-testid="map-loading">
+              {t("map.loadingPois")}
+            </div>
+          )}
           {error && (
-            <div className="map-error">
+            <div className="map-pill map-pill--error" data-testid="map-error">
               {t("map.loadFailed", { message: (error as Error).message })}
             </div>
           )}
+          {geoError && (
+            <div className="map-pill map-pill--error" data-testid="geo-error">
+              {geoError}
+            </div>
+          )}
+          {userPos && (
+            <div className="map-pill" data-testid="gps-accuracy">
+              {t("map.gpsAccuracy", { count: userPos.accuracy.toFixed(0) })}
+            </div>
+          )}
           {!isLoading && !error && zoom <= 8 && total > 0 && (
-            <div className="map-cluster-hint" data-testid="cluster-hint">
+            <div className="map-pill" data-testid="cluster-hint">
               {t("map.clusterHint", { count: total })}
             </div>
           )}
-
-          <BottomSheet
-            poi={selected}
-            onClose={handleClose}
-            userPosition={userPos}
-            isCollected={selected ? visitedIds.has(selected.properties.id) : false}
-            onCollected={handleCollected}
-          />
         </div>
       )}
 
-      {view === "list" && (
-        <div className="poi-list-wrap">
-          <div className="map-controls">
-            <button
-              className="locate-btn"
-              onClick={locate}
-              disabled={geoLoading}
-              title={geoError ?? t("map.locateMe")}
-              data-testid="locate-btn"
-            >
-              {geoLoading ? t("map.locating") : `◎ ${t("map.locate")}`}
-            </button>
-            {geoError && <span className="locate-error">{geoError}</span>}
-            {userPos && (
-              <span className="locate-accuracy">
-                ±{userPos.accuracy.toFixed(0)} m
-              </span>
-            )}
-          </div>
-          <div className="poi-list__header" data-testid="list-count">
-            {isLoading
-              ? t("map.loading")
-              : `${t("map.places", { count: sortedPois.length })} ${t("map.visibleSuffix", { count: filteredPois.length })}`}
-          </div>
-          {sortedPois.length === 0 && !isLoading ? (
-            <div className="poi-list__empty" data-testid="list-empty">
-              {t("map.listEmpty")}
-            </div>
-          ) : (
-            <ul className="poi-list" data-testid="poi-list">
-              {sortedPois.map((poi) => {
-                const [lon, lat] = poi.geometry.coordinates;
-                const isCollected = visitedIds.has(poi.properties.id);
-                const distance =
-                  userPos != null
-                    ? haversineMeters(
-                        { lat: userPos.lat, lon: userPos.lon },
-                        { lat, lon },
-                      )
-                    : null;
-                return (
-                  <li
-                    key={poi.properties.id}
-                    className={`poi-row${isCollected ? " poi-row--collected" : ""}`}
-                    data-testid={`list-row-${poi.properties.id}`}
-                    onClick={() => handleSelect(poi)}
-                  >
-                    <div className="poi-row__main">
-                      <span className="poi-row__name">{poi.properties.name}</span>
-                      <span className="poi-row__meta">
-                        {poi.properties.category_slug === "soutok"
-                          ? t("filter.soutok")
-                          : poi.properties.category_slug === "pramen"
-                            ? t("filter.pramen")
-                            : poi.properties.category_slug}
-                      </span>
-                      <span className="poi-row__meta">
-                        {lat.toFixed(5)}, {lon.toFixed(5)}
-                        {distance != null
-                          ? ` - ${t("map.mAway", { count: Math.round(distance) })}`
-                          : ""}
-                      </span>
-                      {isCollected ? (
-                        <span className="poi-row__badge">{t("filter.collected")}</span>
-                      ) : (
-                        <span className="poi-row__badge poi-row__badge--muted">
-                          {t("filter.notCollected")}
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <BottomSheet
-            poi={selected}
-            onClose={handleClose}
-            userPosition={userPos}
-            isCollected={selected ? visitedIds.has(selected.properties.id) : false}
-            onCollected={handleCollected}
-          />
-        </div>
+      <div className="map-attribution" data-testid="tiles-attribution">
+        {t("map.orbitAttribution", { provider: activeProvider.attribution })}
+      </div>
+
+      <FilterSheet
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        categories={categories}
+        category={category}
+        collected={collected}
+        search={search}
+        total={total}
+        visibleCount={filteredPois.length}
+        isAuthed={authed}
+        onCategoryChange={handleCategoryChange}
+        onCollectedChange={handleCollectedChange}
+        onSearchChange={handleSearchChange}
+      />
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        authed={authed}
+        isAdmin={isAdmin}
+        locale={locale}
+        onLocaleChange={setLocale}
+      />
+
+      {listOpen && (
+        <ListPanel
+          pois={sortedPois}
+          visitedIds={visitedIds}
+          userPos={userPos}
+          onSelect={handleSelect}
+          onClose={() => setListOpen(false)}
+        />
       )}
 
-      <footer className="map-footer">
-        <span data-testid="tiles-attribution">
-          {t("map.orbitAttribution", { provider: activeProvider.attribution })}
-        </span>
-        <span>
-          {t("map.footerNote").split("GET /pois?bbox=")[0]}
-          <code>GET /pois?bbox=</code>
-          {t("map.footerNote").split("GET /pois?bbox=")[1] ?? ""}
-        </span>
-      </footer>
+      <BottomSheet
+        poi={selected}
+        onClose={handleClose}
+        userPosition={userPos}
+        isCollected={selected ? visitedIds.has(selected.properties.id) : false}
+        onCollected={handleCollected}
+      />
     </div>
   );
 }

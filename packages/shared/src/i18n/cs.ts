@@ -41,6 +41,7 @@ export const cs: Record<keyof typeof en, string> = {
   "settings.units": "Jednotky",
   "settings.metric": "Metricke",
   "settings.imperial": "Imperialni",
+  "settings.version": "Verze",
 
   "map.locate": "Lokalizovat",
   "map.locating": "Lokalizuji...",

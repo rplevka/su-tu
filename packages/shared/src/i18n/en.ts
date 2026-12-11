@@ -39,6 +39,7 @@ export const en = {
   "settings.units": "Units",
   "settings.metric": "Metric",
   "settings.imperial": "Imperial",
+  "settings.version": "Version",
 
   "map.locate": "Locate",
   "map.locating": "Locating...",
