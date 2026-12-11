@@ -271,22 +271,20 @@ Admin page:
 
 ## CI vulnerability scanning
 
-Add a `security-report` job to `.github/workflows/ci.yml`:
+Add a blocking `security` job to `.github/workflows/ci.yml`:
 
 - `aquasecurity/trivy-action` filesystem scan of the repository, `vuln,secret`
   scanners, `ignore-unfixed: true`.
-- One step for severity `CRITICAL`, one step for severity `HIGH`.
-- Both steps run with `exit-code: "0"`, so they report in the job log and do
-  not block this slice.
+- One step scans severity `CRITICAL,HIGH` with `exit-code: "1"`, so any fixed
+  critical or high finding fails the job.
+- The action pins Trivy `v0.77.0`.
 - OSV-Scanner runs from `.github/workflows/osv-scanner.yml` via the official
   reusable workflow over `pnpm-lock.yaml` and `apps/api/uv.lock` with
-  `fail-on-vuln: false`, so it is report-only too.
+  `fail-on-vuln: false`, so it stays report-only.
 - Trivy and OSV are free and need no token.
 
-Blocking returns once the dependency remediation follow-up clears the CRITICAL
-and HIGH findings currently present in the lockfiles. Flip the Trivy steps to
-`exit-code: "1"` and OSV to `fail-on-vuln: true` then, and rename the job back
-to `security`.
+The dependency remediation in the same change cleared every CRITICAL and HIGH
+finding, so the gate can block from day one.
 
 Do not add Snyk without a `SNYK_TOKEN` secret.
 

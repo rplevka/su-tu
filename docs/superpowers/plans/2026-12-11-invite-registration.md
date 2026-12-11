@@ -26,7 +26,7 @@
 - Migration is `007_invitations`, down revision `006_merge_avatar_gamification`.
 - Reports plan migration becomes `008_poi_reports`.
 - CI scanners are free: Trivy and OSV-Scanner. No Snyk token.
-- Trivy reports CRITICAL and HIGH without blocking in this slice (advisory, as shipped in Task 6). OSV reports without blocking until triage.
+- Trivy blocks CRITICAL and HIGH findings after the dependency remediation. OSV reports without blocking.
 
 ## Review Focus
 
@@ -357,38 +357,27 @@ git commit -m "feat(auth): add mobile invite code registration"
 - Create: `.github/workflows/osv-scanner.yml`
 
 **Interfaces:**
-- Trivy filesystem scan reports CRITICAL and HIGH vulnerabilities without blocking in this slice.
+- Trivy filesystem scan blocks CRITICAL and HIGH vulnerabilities.
 - OSV-Scanner reports all findings without blocking.
-- Advisory was shipped in Task 6: the current lockfiles carry known findings, so blocking returns after dependency remediation.
 
 - [ ] **Step 1: Add Trivy steps to the CI workflow**
 
 Use `aquasecurity/trivy-action` pinned by SHA
 `ed142fd0673e97e23eac54620cfb913e5ce36c25` (v0.36.0).
 
-Let the severity CRITICAL step be advisory too (`exit-code: '0'`) so it matches the
-shipped job; set it to `'1'` once dependency remediation clears current findings.
+The remediation commit cleared every CRITICAL and HIGH finding, so the step
+blocks from the start.
 
 ```yaml
-- name: Trivy critical report (advisory)
+- name: Trivy CRITICAL and HIGH
   uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
   with:
     scan-type: fs
     scan-ref: .
     scanners: vuln,secret
-    severity: CRITICAL
+    severity: CRITICAL,HIGH
     ignore-unfixed: true
-    exit-code: '0'
-
-- name: Trivy high report
-  uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-  with:
-    scan-type: fs
-    scan-ref: .
-    scanners: vuln,secret
-    severity: HIGH
-    ignore-unfixed: true
-    exit-code: '0'
+    exit-code: '1'
 ```
 
 - [ ] **Step 2: Add the OSV reusable workflow**
