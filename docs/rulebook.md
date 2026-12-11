@@ -15,7 +15,7 @@ even. For example, `39.5` becomes `40` and `38.5` becomes `38`.
   and is capped at `2.0`. Without elevation, stream order is used and capped at
   `1.6`. Without either, the value stays at the base.
 - The first finder of a POI gets a `+100%` bonus. The second gets `+90%`, and the
-  bonus drops by 10 points per place down to `+10%` for the tenth visitor. From
+  bonus drops by 10 percentage points per place down to `+10%` for the tenth visitor. From
   the eleventh visit on there is no discovery bonus.
 - A POI can be revisited after 30 days for 25% of its value. Up to 4 paid
   revisits per user and POI are allowed in a rolling 365-day window. A later
@@ -70,9 +70,10 @@ When a POI has `metadata.elevation_m`, the difficulty multiplier is:
 difficulty = 1 + elevation_m / (elevation_m + 1000)
 ```
 
-Negative elevations are clamped to `0` before the formula. The result is bounded
-by `2.0`. The curve rises quickly at low elevations and then flattens, so a very
-high POI can never award more than twice its base value.
+Negative elevations are clamped to `0` before the formula. The difficulty
+multiplier is bounded by `2.0`, so elevation alone never raises the base value
+above twice `base_points`; discovery bonuses apply on top. The curve rises quickly
+at low elevations and then flattens.
 
 | Elevation | Difficulty | Value at 100 base |
 |---:|---:|---:|
@@ -107,8 +108,8 @@ difficulty = min(1.6, 1 + 0.08 * max(0, strahler_order - 1))
 | 8 | 1.56 |
 | 9 and higher | 1.60 |
 
-If a POI has neither elevation nor stream order, or if the stored value cannot be
-read as a number, difficulty is `1.00` and the value equals the base points.
+Malformed elevation is treated as missing. If no usable elevation or stream order
+remains, difficulty is `1.00` and the value equals the base points.
 
 ## First finder and top-10 bonus
 
