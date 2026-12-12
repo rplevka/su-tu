@@ -67,6 +67,10 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
 
 ## Source selection
 
+Status 2026-12-12: suspended. All inferred stream-source POIs are hidden
+because 1,473 published pins sat within 1 km of a same-name confluence and the
+rest were not verified. Rebuild the upstream trace before publishing again.
+
 - Parse relations with `type=waterway` or `waterway` present.
 - Keep only `waterway in ('river', 'stream')`.
 - Use `name:cs` first, then `name`. Skip empty names.

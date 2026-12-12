@@ -265,6 +265,14 @@ empty-role members and skips side-stream first members.
 `etl/load_pbf_stream_sources.py` publishes them as low-confidence `pramen`
 POIs with `requires_review=true`.
 
+Status 2026-12-12: the inferred stream-source layer is suspended. All
+`osm:relation:*` prameny are hidden. 1,473 published pins sat within 1 km of a
+same-name confluence, including Moštenica, and the remaining pins were not
+verified. Do not republish the layer until upstream selection is rebuilt and
+audited. Rollback snapshots:
+`/workspace/su-tu/tmp/backups/su-tu-confluence-pins-20261212.json` and
+`/workspace/su-tu/tmp/backups/su-tu-all-stream-sources-20261212.json`.
+
 ```
 cd apps/api
 uv run python -m etl.pbf_stream_sources \
