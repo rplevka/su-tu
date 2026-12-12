@@ -79,6 +79,9 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
   handles side branches and reversed relation order.
 - Fall back to the first main-stream member's first node when there are no
   reliable source or mouth leaves.
+- Skip a stream source when a published spring with a matching normalized
+  name is within 5 km. This catches lakes and relation gaps where the real
+  spring is not a relation member.
 - Skip if that node has no coordinate or falls outside the committed Czech
   boundary polygon.
 - Store relation id, source node id, way id, member role, and source method
@@ -166,7 +169,8 @@ row is touched.
 - Source selection: Nížkovický potok resolves to
   `16.9086683,49.1006935`, not a mid-stream way endpoint.
 - Mapping: slug, source id, metadata, low confidence, requires review.
-- Loader: 100 m dedup against existing prameny, seed guard, idempotent rerun.
+- Loader: 100 m dedup against existing prameny, seed guard, named-spring
+  guard, idempotent rerun.
 - Fixture counts and a known sample.
 - Full API suite, ruff, mypy.
 
