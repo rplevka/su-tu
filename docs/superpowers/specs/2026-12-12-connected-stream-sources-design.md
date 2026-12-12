@@ -247,10 +247,18 @@ These came out of the builder review and are fixed for v1.
   `confidence='low'`, and `reason='low_confidence_stream_source'`.
 - Keep the existing spring-name guard and river radius rules as a second line of
   defense.
-- Hide published stream rows that are absent from the new fixture or drop to
-  low confidence.
+- Refresh existing stream rows by `source_id`: update geometry, name,
+  confidence, metadata, and set `status='published'` when the new candidate is
+  high or medium. This unhides rows that previously failed and updates rows
+  from the old relation method.
+- Hide any existing published stream row whose `source_id` is now low
+  confidence.
+- Hide published stream rows absent from the new fixture. Stale hiding covers
+  all `point_type=stream_source` rows, not only the new method, and can be
+  disabled with `--no-hide-stale` for partial fixtures.
 - Keep `source_id` stable so existing hidden rows can be updated in place.
-- Add stats: `staged_low_confidence`, `hidden_stale`, `skipped_no_anchor`,
+- Add stats: `staged_low_confidence`, `refreshed_existing`,
+  `hidden_low_existing`, `hidden_stale`, `skipped_no_anchor`,
   `skipped_confluence_endpoint`.
 
 `etl/pbf_stream_sources.py`:
