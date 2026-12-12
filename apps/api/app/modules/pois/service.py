@@ -160,6 +160,23 @@ def _collected_filter(collected: str, user_id: int | None) -> Any | None:
 
 
 # ---------------------------------------------------------------------------
+# Search - diacritic-insensitive ILIKE with literal wildcards (§13.3)
+# ---------------------------------------------------------------------------
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _search_filter(search: str) -> Any:
+    pattern = f"%{_escape_like(search.strip())}%"
+    return or_(
+        func.unaccent(Poi.name).ilike(func.unaccent(pattern), escape="\\"),
+        func.unaccent(func.array_to_string(Poi.alt_names, ",")).ilike(
+            func.unaccent(pattern), escape="\\"
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
 # POI listing - filtering, search (ILIKE/pg_trgm), pagination (§13.3)
 # ---------------------------------------------------------------------------
 async def list_pois(
@@ -196,20 +213,9 @@ async def list_pois(
         categories_by_id[cat.id] = cat
         filters.append(Poi.category_id == category_id)
 
-    # Search ILIKE on name / alt_names (§13.3 server caps search to trigram or ILIKE)
+    # Search on name / alt_names, unaccented (§13.3)
     if search is not None and search.strip():
-        s = search.strip()
-        # use % pattern; escape % and _? keep simple for v1
-        pattern = f"%{s}%"
-        # alt_names is TEXT[] -> array_to_string for ILIKE
-        # Use text for array search to avoid SQLAlchemy typing issues
-        # We'll use or_ with ilike on name + alt_names text
-        filters.append(
-            or_(
-                Poi.name.ilike(pattern),
-                func.array_to_string(Poi.alt_names, ",").ilike(pattern),
-            )
-        )
+        filters.append(_search_filter(search))
 
     # BBox filter via PostGIS geography ST_Intersects - uses GIST (§14 ix_pois_geom)
     bbox_params: tuple[float, float, float, float] | None = None
@@ -443,14 +449,7 @@ async def list_pois_near(
         filters.append(Poi.category_id == cat.id)
 
     if search is not None and search.strip():
-        s = search.strip()
-        pattern = f"%{s}%"
-        filters.append(
-            or_(
-                Poi.name.ilike(pattern),
-                func.array_to_string(Poi.alt_names, ",").ilike(pattern),
-            )
-        )
+        filters.append(_search_filter(search))
 
     # Geography point for query
     # ST_MakePoint(:lon, :lat)::geography

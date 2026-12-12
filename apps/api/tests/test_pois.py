@@ -293,6 +293,20 @@ async def test_pois_search_name(client: AsyncClient):
     assert r.json()["total"] == 0
 
 
+async def test_pois_search_is_diacritic_insensitive(client: AsyncClient):
+    await clear_cache()
+    r = await client.get("/api/v1/pois?search=Melnicky")
+    names = {f["properties"]["name"] for f in r.json()["features"]}
+    assert "Soutok Labe a Vltavy" in names
+
+
+async def test_pois_search_treats_wildcards_literally(client: AsyncClient):
+    await clear_cache()
+    assert (await client.get("/api/v1/pois?search=%25")).json()["total"] == 0
+    assert (await client.get("/api/v1/pois?search=_")).json()["total"] == 0
+    assert (await client.get("/api/v1/pois?search=%5C")).json()["total"] == 0
+
+
 async def test_pois_search_with_category_and_bbox(client: AsyncClient):
     # search + category + bbox combo
     r = await client.get("/api/v1/pois?category=pramen&search=Labe")

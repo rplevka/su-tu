@@ -232,6 +232,7 @@ async def main() -> None:
         try:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
         except Exception:
             pass
         await conn.run_sync(Base.metadata.create_all)
