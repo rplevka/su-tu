@@ -448,7 +448,7 @@ git commit -m "feat(etl): select relation mouth for stream anchors"
 **Interfaces:**
 - Consumes: Tasks 1-4, `read_bank_inputs`, `read_node_coords`, `read_waterway_relations`, `read_way_refs`.
 - Produces:
-  - `build_candidates(relations, ways, coords, polygons, confluences, springs, refs_by, source_version) -> tuple[list[dict], dict[str, int]]`
+  - `build_candidates(relations, ways, coords, polygons, confluences, springs, refs_by_way, source_version) -> tuple[list[dict], dict[str, int]]`
   - CLI `python -m etl.build_connected_stream_sources --pbf PATH [--pbf PATH] --database-url URL --out PATH`
 
 - [ ] **Step 1: Write the failing test**
@@ -512,7 +512,7 @@ Expected: FAIL with `ModuleNotFoundError`.
 
 - [ ] **Step 3: Implement the builder**
 
-`build_candidates` builds one graph per call, adds gap and lake bridges, selects each relation's mouth with `select_mouth_node(relation, refs_by, coords, confluence_points)`, chooses the anchor, walks upstream, snaps to a spring, classifies confidence, and emits a candidate dict in the existing fixture shape plus:
+`build_candidates` builds one graph per call, adds gap and lake bridges, selects each relation's mouth with `select_mouth_node(relation, refs_by_way, coords, confluence_points)`, chooses the anchor, walks upstream, snaps to a spring, classifies confidence, and emits a candidate dict in the existing fixture shape plus:
 
 ```python
 {
