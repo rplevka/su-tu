@@ -1,0 +1,349 @@
+"""Build connected named watercourse source candidates.
+
+The builder joins every named river and stream way into one in-memory graph per
+normalized primary name, anchors each relation at a published confluence or its
+relation mouth, walks upstream, and scores the result. The CLI reads the CZ and
+SK PBF files plus published confluences and springs, then writes one JSON
+fixture for the loader.
+
+No database writes happen here. The output keeps
+``source_id=osm:relation:<relation_id>`` stable through ``relation_id``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from etl.pbf_confluences import (
+    WaterPolygon,
+    read_bank_inputs,
+    read_node_coords,
+    read_way_refs,
+)
+from etl.pbf_stream_sources import WaterwayRelation, read_waterway_relations, select_mouth_node
+from etl.stream_network import (
+    Anchor,
+    ConfluenceAnchor,
+    NetworkWay,
+    SpringAnchor,
+    UpstreamResult,
+    add_gap_bridges,
+    add_lake_bridges,
+    build_stream_graph,
+    choose_anchor,
+    classify_confidence,
+    normalize_name,
+    snap_to_spring,
+    walk_upstream,
+)
+
+_MOUTH_ROLES = ("main_stream", "")
+
+
+def _endpoint_way(
+    ways: Sequence[NetworkWay],
+    name: str,
+    node_id: int,
+) -> NetworkWay | None:
+    """Return the named way that carries ``node_id``, with a name-group fallback."""
+    key = normalize_name(name)
+    fallback: NetworkWay | None = None
+    for way in ways:
+        if normalize_name(way.name) != key:
+            continue
+        if fallback is None:
+            fallback = way
+        if node_id in way.node_refs:
+            return way
+    return fallback
+
+
+def _candidate(
+    relation: WaterwayRelation,
+    ways: Sequence[NetworkWay],
+    anchor: Anchor,
+    confidence: str,
+    result: UpstreamResult,
+    source_version: str,
+) -> dict[str, Any]:
+    """Map one resolved relation to the fixture candidate shape."""
+    way = _endpoint_way(ways, relation.name, result.node_id)
+    roles = dict(zip(relation.member_way_ids, relation.member_roles, strict=False))
+    way_id = way.way_id if way is not None else 0
+    return {
+        "relation_id": relation.relation_id,
+        "name": relation.name,
+        "waterway": relation.waterway,
+        "way_id": way_id,
+        "member_role": roles.get(way_id, ""),
+        "node_id": result.node_id,
+        "lon": result.lon,
+        "lat": result.lat,
+        "tags": dict(sorted(relation.tags.items())),
+        "source_version": source_version,
+        "source_confidence": confidence,
+        "anchor_confluence_id": anchor.confluence_id,
+        "gap_snapped_m": result.max_gap_m,
+        "lake_bridge_m": result.max_lake_bridge_m,
+        "branch_count": result.branch_count,
+    }
+
+
+def build_candidates(
+    relations: Sequence[WaterwayRelation],
+    ways: Sequence[NetworkWay],
+    coords: Mapping[int, tuple[float, float]],
+    polygons: Sequence[WaterPolygon],
+    confluences: Sequence[ConfluenceAnchor],
+    springs: Sequence[SpringAnchor],
+    refs_by_way: Mapping[int, tuple[int, ...]],
+    source_version: str,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Resolve one upstream candidate per named waterway relation.
+
+    A relation without a mouth leaf or without a graph anchor is counted in
+    ``skipped_no_anchor``. A relation whose endpoint snaps to a published
+    spring is counted in ``skipped_spring_endpoint`` because the spring stays
+    the visible pin.
+    """
+    graph = build_stream_graph(ways, coords, polygons)
+    add_gap_bridges(graph)
+    add_lake_bridges(graph)
+
+    confluence_points = [(item.lon, item.lat) for item in confluences]
+    candidates: list[dict[str, Any]] = []
+    stats = {
+        "relations": len(relations),
+        "candidates": 0,
+        "skipped_no_anchor": 0,
+        "skipped_spring_endpoint": 0,
+    }
+    for relation in relations:
+        if not normalize_name(relation.name) or not relation.member_way_ids:
+            stats["skipped_no_anchor"] += 1
+            continue
+        mouth = select_mouth_node(relation, refs_by_way, coords, confluence_points)
+        if mouth is None:
+            stats["skipped_no_anchor"] += 1
+            continue
+        mouth_lon, mouth_lat = coords[mouth]
+        anchor = choose_anchor(graph, relation.name, mouth_lon, mouth_lat, confluences)
+        if anchor is None:
+            stats["skipped_no_anchor"] += 1
+            continue
+        result = walk_upstream(graph, relation.name, anchor.node_id)
+        if snap_to_spring(graph, result, relation.name, springs) is not None:
+            stats["skipped_spring_endpoint"] += 1
+            continue
+        confidence = classify_confidence(anchor, result, None, confluences, relation.name)
+        candidates.append(_candidate(relation, ways, anchor, confidence, result, source_version))
+    stats["candidates"] = len(candidates)
+    return candidates, stats
+
+
+def _anchor_names(metadata: object, fallback: str) -> tuple[str, ...]:
+    """Read confluence member names from POI metadata, falling back to its name."""
+    payload: object = metadata
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError:
+            payload = None
+    if isinstance(payload, Mapping):
+        raw = payload.get("names")
+        if isinstance(raw, list):
+            names = tuple(str(item).strip() for item in raw if str(item).strip())
+            if names:
+                return names
+    return (fallback,) if fallback else ()
+
+
+async def _read_confluences(session: AsyncSession) -> list[ConfluenceAnchor]:
+    """Read published ``soutok`` rows as confluence anchors."""
+    result = await session.execute(
+        text(
+            "SELECT id, name, ST_X(geom::geometry), ST_Y(geom::geometry), metadata->'names' "
+            "FROM pois "
+            "WHERE category_id = (SELECT id FROM categories WHERE slug='soutok') "
+            "AND status='published'"
+        )
+    )
+    anchors: list[ConfluenceAnchor] = []
+    for row in result.all():
+        name = str(row[1] or "").strip()
+        anchors.append(
+            ConfluenceAnchor(
+                id=int(row[0]),
+                name=name,
+                lon=float(row[2]),
+                lat=float(row[3]),
+                names=_anchor_names(row[4], name),
+            )
+        )
+    return anchors
+
+
+async def _read_springs(session: AsyncSession) -> list[SpringAnchor]:
+    """Read published ``pramen`` rows, excluding inferred stream sources."""
+    result = await session.execute(
+        text(
+            "SELECT id, name, ST_X(geom::geometry), ST_Y(geom::geometry) "
+            "FROM pois "
+            "WHERE category_id = (SELECT id FROM categories WHERE slug='pramen') "
+            "AND status='published' "
+            "AND COALESCE(metadata->>'point_type', 'spring') <> 'stream_source'"
+        )
+    )
+    return [
+        SpringAnchor(id=int(row[0]), name=str(row[1] or ""), lon=float(row[2]), lat=float(row[3]))
+        for row in result.all()
+    ]
+
+
+async def _load_anchor_rows(
+    database_url: str,
+) -> tuple[list[ConfluenceAnchor], list[SpringAnchor]]:
+    """Open one async session and read the anchor rows the builder needs."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    engine = create_async_engine(database_url, future=True)
+    try:
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            return await _read_confluences(session), await _read_springs(session)
+    finally:
+        await engine.dispose()
+
+
+def _database_url(explicit: str | None) -> str:
+    """Return the explicit URL, the ``DATABASE_URL`` env value, or app settings."""
+    if explicit:
+        return explicit
+    url = os.getenv("DATABASE_URL", "")
+    if url:
+        return url
+    from app.core.config import settings
+
+    return settings.database_url
+
+
+def _read_pbf_inputs(
+    pbf_paths: Sequence[Path],
+) -> tuple[
+    list[WaterwayRelation],
+    list[NetworkWay],
+    dict[int, tuple[float, float]],
+    list[WaterPolygon],
+    dict[int, tuple[int, ...]],
+]:
+    """Read relations, named ways, coordinates, polygons, and way refs."""
+    relations: list[WaterwayRelation] = []
+    for path in pbf_paths:
+        relations.extend(read_waterway_relations(path))
+    used_names = {normalize_name(relation.name) for relation in relations}
+    used_names.discard("")
+
+    ways_by_id: dict[int, NetworkWay] = {}
+    polygons: list[WaterPolygon] = []
+    refs_by_way: dict[int, tuple[int, ...]] = {}
+    member_ids = {way_id for relation in relations for way_id in relation.member_way_ids}
+    for path in pbf_paths:
+        file_ways, _infra_nodes, file_polygons = read_bank_inputs(path)
+        polygons.extend(file_polygons)
+        for way in file_ways:
+            if normalize_name(way.name) not in used_names:
+                continue
+            ways_by_id.setdefault(
+                way.way_id,
+                NetworkWay(way.way_id, way.name, way.node_refs, way.waterway),
+            )
+        refs_by_way.update(read_way_refs(path, member_ids))
+
+    requested: set[int] = {ref for way in ways_by_id.values() for ref in way.node_refs}
+    for polygon in polygons:
+        requested.update(polygon.node_refs)
+    for relation in relations:
+        for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
+            if role not in _MOUTH_ROLES:
+                continue
+            refs = refs_by_way.get(way_id)
+            if refs:
+                requested.add(refs[-1])
+
+    coords: dict[int, tuple[float, float]] = {}
+    for path in pbf_paths:
+        coords.update(read_node_coords(path, requested))
+
+    return (
+        relations,
+        [ways_by_id[way_id] for way_id in sorted(ways_by_id)],
+        coords,
+        polygons,
+        refs_by_way,
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Build connected stream source candidates for the given PBF files."""
+    parser = argparse.ArgumentParser(
+        description="Build connected named watercourse source candidates"
+    )
+    parser.add_argument(
+        "--pbf",
+        action="append",
+        required=True,
+        help="Path to an .osm.pbf file, repeat for several countries",
+    )
+    parser.add_argument("--database-url", default=None, help="Override DATABASE_URL")
+    parser.add_argument("--out", required=True, help="Write JSON to this path")
+    parser.add_argument(
+        "--source-version",
+        default="osm-pbf",
+        help="Source version recorded on candidates",
+    )
+    args = parser.parse_args(argv)
+
+    pbf_paths = [Path(value) for value in args.pbf]
+    for path in pbf_paths:
+        if not path.is_file():
+            print(f"PBF not found: {path}", file=sys.stderr)
+            return 2
+
+    relations, ways, coords, polygons, refs_by_way = _read_pbf_inputs(pbf_paths)
+    confluences, springs = asyncio.run(_load_anchor_rows(_database_url(args.database_url)))
+    candidates, stats = build_candidates(
+        relations,
+        ways,
+        coords,
+        polygons,
+        confluences,
+        springs,
+        refs_by_way,
+        args.source_version,
+    )
+
+    payload = {
+        "generated_at": datetime.now(UTC).isoformat(),
+        "source_version": args.source_version,
+        "candidates": candidates,
+    }
+    Path(args.out).write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(json.dumps(stats, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

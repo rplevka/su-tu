@@ -1,0 +1,276 @@
+"""Tests for the connected stream source candidate builder."""
+
+from __future__ import annotations
+
+import json
+import struct
+import zlib
+from pathlib import Path
+
+import pytest
+
+from etl import build_connected_stream_sources
+from etl.build_connected_stream_sources import build_candidates, main
+from etl.pbf_stream_sources import WaterwayRelation
+from etl.stream_network import ConfluenceAnchor, NetworkWay, SpringAnchor
+
+
+def _varint(value: int) -> bytes:
+    out = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        if value:
+            out.append(byte | 0x80)
+        else:
+            out.append(byte)
+            return bytes(out)
+
+
+def _zigzag(value: int) -> int:
+    return (value << 1) ^ (value >> 63)
+
+
+def _key(field: int, wire: int) -> bytes:
+    return _varint((field << 3) | wire)
+
+
+def _field_varint(field: int, value: int) -> bytes:
+    return _key(field, 0) + _varint(value)
+
+
+def _field_bytes(field: int, value: bytes) -> bytes:
+    return _key(field, 2) + _varint(len(value)) + value
+
+
+def _packed(field: int, values: list[int]) -> bytes:
+    return _field_bytes(field, b"".join(_varint(value) for value in values))
+
+
+def _packed_signed(field: int, values: list[int]) -> bytes:
+    return _field_bytes(field, b"".join(_varint(_zigzag(value)) for value in values))
+
+
+def _node(node_id: int, lon: float, lat: float) -> bytes:
+    scale = 10_000_000
+    return (
+        _field_varint(1, _zigzag(node_id))
+        + _field_varint(8, _zigzag(int(lat * scale)))
+        + _field_varint(9, _zigzag(int(lon * scale)))
+    )
+
+
+def _way(way_id: int, keys: list[int], vals: list[int], refs: list[int]) -> bytes:
+    deltas: list[int] = []
+    previous = 0
+    for ref in refs:
+        deltas.append(ref - previous)
+        previous = ref
+    return (
+        _field_varint(1, way_id) + _packed(2, keys) + _packed(3, vals) + _packed_signed(8, deltas)
+    )
+
+
+def _relation_msg(
+    relation_id: int, keys: list[int], vals: list[int], member_way_ids: list[int]
+) -> bytes:
+    deltas: list[int] = []
+    previous = 0
+    for way_id in member_way_ids:
+        deltas.append(way_id - previous)
+        previous = way_id
+    return (
+        _field_varint(1, relation_id)
+        + _packed(2, keys)
+        + _packed(3, vals)
+        + _packed(8, [0] * len(member_way_ids))
+        + _packed_signed(9, deltas)
+        + _packed(10, [1] * len(member_way_ids))
+    )
+
+
+def _tiny_pbf(path: Path) -> None:
+    strings = ["", "waterway", "stream", "name", "Test"]
+    stringtable = b"".join(_field_bytes(1, value.encode()) for value in strings)
+    nodes = b"".join(
+        _field_bytes(1, _node(node_id, lon, lat))
+        for node_id, lon, lat in ((20, 12.50, 49.50), (21, 12.51, 49.50), (22, 12.52, 49.50))
+    )
+    way = _field_bytes(3, _way(10, keys=[1, 3], vals=[2, 4], refs=[20, 21, 22]))
+    relation = _field_bytes(4, _relation_msg(100, keys=[1, 3], vals=[2, 4], member_way_ids=[10]))
+    block = (
+        _field_bytes(1, stringtable)
+        + _field_bytes(2, nodes + way + relation)
+        + _field_varint(17, 100)
+        + _field_varint(19, 0)
+        + _field_varint(20, 0)
+    )
+    body = _field_varint(2, len(block)) + _field_bytes(3, zlib.compress(block))
+    header = _field_bytes(1, b"OSMData") + _field_varint(3, len(body))
+    path.write_bytes(struct.pack(">I", len(header)) + header + body)
+
+
+def _relation(
+    relation_id: int,
+    member_way_ids: tuple[int, ...],
+    member_roles: tuple[str, ...],
+) -> WaterwayRelation:
+    return WaterwayRelation(
+        relation_id=relation_id,
+        name="Test",
+        waterway="stream",
+        tags={"name": "Test", "waterway": "stream"},
+        member_way_ids=member_way_ids,
+        member_roles=member_roles,
+    )
+
+
+def test_build_candidates_publishes_high_confidence_source():
+    relation = WaterwayRelation(
+        relation_id=100,
+        name="Test",
+        waterway="stream",
+        tags={"name": "Test", "waterway": "stream"},
+        member_way_ids=(10,),
+        member_roles=("main_stream",),
+    )
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
+
+    candidates, stats = build_candidates(
+        [relation], ways, coords, [], confluences, [], {10: (1, 2, 3)}, "test"
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0]["relation_id"] == 100
+    assert candidates[0]["source_confidence"] == "high"
+    assert candidates[0]["anchor_confluence_id"] == 7
+    assert stats["skipped_no_anchor"] == 0
+
+
+def test_build_candidates_skips_source_at_published_spring():
+    relation = WaterwayRelation(
+        relation_id=101,
+        name="Test",
+        waterway="stream",
+        tags={"name": "Test", "waterway": "stream"},
+        member_way_ids=(10,),
+        member_roles=("main_stream",),
+    )
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
+    springs = [SpringAnchor(99, "Prameň Testu", 12.5201, 49.5001)]
+
+    candidates, stats = build_candidates(
+        [relation], ways, coords, [], confluences, springs, {10: (1, 2, 3)}, "test"
+    )
+
+    assert candidates == []
+    assert stats["skipped_spring_endpoint"] == 1
+
+
+def test_build_candidates_emits_head_node_in_fixture_shape():
+    relation = _relation(102, (10,), ("main_stream",))
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
+
+    candidates, _stats = build_candidates(
+        [relation], ways, coords, [], confluences, [], {10: (1, 2, 3)}, "test-version"
+    )
+
+    candidate = candidates[0]
+    assert candidate["node_id"] == 3
+    assert candidate["lon"] == 12.52
+    assert candidate["lat"] == 49.50
+    assert candidate["way_id"] == 10
+    assert candidate["member_role"] == "main_stream"
+    assert candidate["tags"] == {"name": "Test", "waterway": "stream"}
+    assert candidate["source_version"] == "test-version"
+    assert candidate["gap_snapped_m"] == 0.0
+    assert candidate["lake_bridge_m"] == 0.0
+    assert candidate["branch_count"] == 0
+
+
+def test_build_candidates_falls_back_to_relation_mouth():
+    relation = _relation(103, (10,), ("main_stream",))
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+
+    candidates, stats = build_candidates(
+        [relation], ways, coords, [], [], [], {10: (1, 2, 3)}, "test"
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0]["node_id"] == 1
+    assert candidates[0]["source_confidence"] == "medium"
+    assert candidates[0]["anchor_confluence_id"] is None
+    assert stats["skipped_no_anchor"] == 0
+
+
+def test_build_candidates_skips_relation_without_anchor():
+    relation = _relation(104, (10,), ("main_stream",))
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+
+    candidates, stats = build_candidates([relation], ways, {}, [], [], [], {}, "test")
+
+    assert candidates == []
+    assert stats["skipped_no_anchor"] == 1
+
+
+def test_build_candidates_records_gap_bridge_and_endpoint_way():
+    relation = _relation(105, (10, 11), ("main_stream", "main_stream"))
+    ways = [
+        NetworkWay(10, "Test", (1, 2)),
+        NetworkWay(11, "Test", (3, 4)),
+    ]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.5102, 49.50), 4: (12.53, 49.50)}
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.51, 49.50, ("Test", "Other"))]
+
+    candidates, _stats = build_candidates(
+        [relation], ways, coords, [], confluences, [], {10: (1, 2), 11: (3, 4)}, "test"
+    )
+
+    candidate = candidates[0]
+    assert candidate["node_id"] == 4
+    assert candidate["way_id"] == 11
+    assert candidate["gap_snapped_m"] > 0
+    assert candidate["source_confidence"] == "medium"
+
+
+def test_cli_writes_candidates_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pbf = tmp_path / "tiny.osm.pbf"
+    out = tmp_path / "candidates.json"
+    _tiny_pbf(pbf)
+
+    async def _no_anchors(_url: str) -> tuple[list[ConfluenceAnchor], list[SpringAnchor]]:
+        return [], []
+
+    monkeypatch.setattr(build_connected_stream_sources, "_load_anchor_rows", _no_anchors)
+
+    code = main(
+        [
+            "--pbf",
+            str(pbf),
+            "--database-url",
+            "postgresql+asyncpg://unused",
+            "--out",
+            str(out),
+            "--source-version",
+            "test-version",
+        ]
+    )
+
+    assert code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["source_version"] == "test-version"
+    assert len(payload["candidates"]) == 1
+    candidate = payload["candidates"][0]
+    assert candidate["relation_id"] == 100
+    assert candidate["name"] == "Test"
+    assert candidate["node_id"] == 20
+    assert candidate["way_id"] == 10
+    assert candidate["member_role"] == ""
+    assert candidate["source_confidence"] == "medium"
