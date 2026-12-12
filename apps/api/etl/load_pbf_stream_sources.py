@@ -167,14 +167,54 @@ def spring_marks_river_source(name: str) -> bool:
     return bool(set(_name_tokens(name)) & _RIVER_NAME_TOKENS)
 
 
+def _normalize_source_confidence(value: object) -> str:
+    """Return high, medium, or low; missing and unknown values are low."""
+    normalized = str(value or "").strip().lower()
+    return normalized if normalized in {"high", "medium"} else "low"
+
+
+def _int_or_none(value: object) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) else None
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _int_or_zero(value: object) -> int:
+    parsed = _int_or_none(value)
+    return parsed if parsed is not None else 0
+
+
+def _float_or_zero(value: object) -> float:
+    if isinstance(value, bool):
+        return float(value)
+    if isinstance(value, int | float):
+        parsed = float(value)
+    elif isinstance(value, str):
+        try:
+            parsed = float(value)
+        except ValueError:
+            return 0.0
+    else:
+        return 0.0
+    return parsed if math.isfinite(parsed) else 0.0
+
+
 def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
     """Build the pramen metadata for an inferred stream source."""
     tags = source.get("tags") or {}
     if not isinstance(tags, Mapping):
         tags = {}
-    anchor_confluence_id = source.get("anchor_confluence_id")
-    if anchor_confluence_id is not None:
-        anchor_confluence_id = int(anchor_confluence_id)
     metadata: dict[str, Any] = {
         "point_type": "stream_source",
         "spring_type": "stream_source",
@@ -186,11 +226,11 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
         "member_role": str(source.get("member_role") or ""),
         "name": str(tags.get("name") or source.get("name") or "").strip(),
         "source_method": "connected_named_network",
-        "source_confidence": str(source.get("source_confidence") or "low"),
-        "anchor_confluence_id": anchor_confluence_id,
-        "gap_snapped_m": float(source.get("gap_snapped_m") or 0.0),
-        "lake_bridge_m": float(source.get("lake_bridge_m") or 0.0),
-        "branch_count": int(source.get("branch_count") or 0),
+        "source_confidence": _normalize_source_confidence(source.get("source_confidence")),
+        "anchor_confluence_id": _int_or_none(source.get("anchor_confluence_id")),
+        "gap_snapped_m": _float_or_zero(source.get("gap_snapped_m")),
+        "lake_bridge_m": _float_or_zero(source.get("lake_bridge_m")),
+        "branch_count": _int_or_zero(source.get("branch_count")),
     }
     czech_name = str(tags.get("name:cs") or "").strip()
     if czech_name and czech_name != metadata["name"]:
@@ -224,7 +264,7 @@ def stream_source_to_row(
     name = stream_source_name(tags, str(item.get("name") or ""))
     if not name:
         return None
-    source_confidence = str(item.get("source_confidence") or "low")
+    source_confidence = _normalize_source_confidence(item.get("source_confidence"))
     confidence = "medium" if source_confidence == "high" else "low"
     source = {**item, "relation_id": relation_id, "node_id": node_id, "way_id": way_id}
     return LaunchCandidate(
@@ -355,17 +395,66 @@ async def _stage_low_confidence_rows(
     return len(rows)
 
 
-async def _hide_stale_connected_rows(
+async def _refresh_publishable_rows(
+    session: AsyncSession,
+    rows: list[LaunchCandidate],
+) -> int:
+    """Refresh existing stream rows and republish them with new metadata."""
+    refreshed = 0
+    for row in rows:
+        result = await session.execute(
+            text(
+                "UPDATE pois SET name=:name, geom=ST_GeogFromText(:wkt), "
+                "source_version=:source_version, confidence=:confidence, "
+                "metadata=CAST(:metadata AS jsonb), status='published', "
+                "updated_at=now() "
+                "WHERE source=:source AND source_id=:source_id "
+                "AND metadata->>'point_type'='stream_source'"
+            ),
+            {
+                "name": row.name,
+                "wkt": f"SRID=4326;POINT({row.lon} {row.lat})",
+                "source_version": row.source_version,
+                "confidence": row.confidence,
+                "metadata": json.dumps(row.metadata),
+                "source": row.source,
+                "source_id": row.source_id,
+            },
+        )
+        refreshed += int(getattr(result, "rowcount", 0) or 0)
+    return refreshed
+
+
+async def _hide_existing_stream_rows(
+    session: AsyncSession,
+    source_ids: set[str],
+) -> int:
+    """Hide published stream rows for source ids that dropped to low confidence."""
+    if not source_ids:
+        return 0
+    result = await session.execute(
+        text(
+            "UPDATE pois SET status='hidden', updated_at=now() "
+            "WHERE status='published' "
+            "AND metadata->>'point_type'='stream_source' "
+            "AND source_id = ANY(:source_ids)"
+        ),
+        {"source_ids": sorted(source_ids)},
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def _hide_stale_stream_rows(
     session: AsyncSession,
     publishable_ids: set[str],
 ) -> int:
-    """Hide published connected stream rows absent from the new fixture."""
+    """Hide published stream rows absent from the new fixture."""
     result = await session.execute(
         text(
-            "UPDATE pois SET status='hidden' "
+            "UPDATE pois SET status='hidden', updated_at=now() "
             "WHERE status='published' "
-            "AND metadata->>'source_method'='connected_named_network' "
-            "AND NOT (source_id = ANY(:source_ids))"
+            "AND metadata->>'point_type'='stream_source' "
+            "AND (source_id IS NULL OR NOT (source_id = ANY(:source_ids)))"
         ),
         {"source_ids": sorted(publishable_ids)},
     )
@@ -377,13 +466,16 @@ async def load_stream_rows(
     session: AsyncSession,
     rows: list[LaunchCandidate],
     *,
+    hide_stale: bool = True,
     spring_radius_m: float = _RIVER_SOURCE_RADIUS_M,
     stream_spring_radius_m: float = _STREAM_SPRING_RADIUS_M,
 ) -> dict[str, int]:
     """Load stream sources, skipping ones already represented by a named spring.
 
-    High and medium source-confidence rows are published. Low rows are staged
-    for review, and published connected rows absent from this batch are hidden.
+    High and medium source-confidence rows are published and existing rows are
+    refreshed. Low rows are staged for review and their existing rows hidden.
+    Published stream rows absent from this batch are hidden unless
+    ``hide_stale`` is false.
     """
     springs = await _existing_springs(session)
     stem_counts: Counter[str] = Counter()
@@ -406,13 +498,26 @@ async def load_stream_rows(
             skipped_spring_match += 1
             continue
         kept.append(row)
-    low_rows = [row for row in kept if row.metadata.get("source_confidence") == "low"]
-    publishable = [row for row in kept if row.metadata.get("source_confidence") != "low"]
+    low_rows: list[LaunchCandidate] = []
+    publishable: list[LaunchCandidate] = []
+    for row in kept:
+        if _normalize_source_confidence(row.metadata.get("source_confidence")) == "low":
+            low_rows.append(row)
+        else:
+            publishable.append(row)
+    refreshed_existing = await _refresh_publishable_rows(session, publishable)
     staged_low_confidence = await _stage_low_confidence_rows(session, low_rows)
+    hidden_low_existing = await _hide_existing_stream_rows(
+        session, {row.source_id for row in low_rows}
+    )
     stats = await load_rows(session, publishable)
+    stats["refreshed_existing"] = refreshed_existing
+    stats["hidden_low_existing"] = hidden_low_existing
     stats["staged_low_confidence"] = staged_low_confidence
-    stats["hidden_stale"] = await _hide_stale_connected_rows(
-        session, {row.source_id for row in publishable}
+    stats["hidden_stale"] = (
+        await _hide_stale_stream_rows(session, {row.source_id for row in publishable})
+        if hide_stale
+        else 0
     )
     stats["skipped_spring_match"] = skipped_spring_match
     stats["total"] = len(rows)
@@ -453,6 +558,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--database-url", default=None, help="Override DATABASE_URL")
     parser.add_argument("--dry-run", action="store_true", help="Read and validate only")
+    parser.add_argument(
+        "--no-hide-stale",
+        action="store_true",
+        help="Keep published stream rows absent from a partial fixture",
+    )
     args = parser.parse_args(argv)
 
     path = Path(args.json)
@@ -472,7 +582,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             factory = async_sessionmaker(engine, expire_on_commit=False)
             async with factory() as session:
-                return await load_stream_rows(session, rows)
+                return await load_stream_rows(session, rows, hide_stale=not args.no_hide_stale)
         finally:
             await engine.dispose()
 
@@ -484,6 +594,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"skipped_seed_nearby={result['skipped_seed_nearby']} "
         f"skipped_spring_match={result['skipped_spring_match']} "
         f"staged_low_confidence={result['staged_low_confidence']} "
+        f"refreshed_existing={result['refreshed_existing']} "
+        f"hidden_low_existing={result['hidden_low_existing']} "
         f"hidden_stale={result['hidden_stale']} "
         f"updated={result['updated']} total={result['total']}"
     )
