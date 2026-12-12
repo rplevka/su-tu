@@ -194,6 +194,20 @@ async def test_pois_bbox_too_large(client: AsyncClient):
     assert r.status_code == 422
 
 
+async def test_parse_bbox_optional_cap():
+    from app.modules.pois.service import parse_bbox
+
+    with pytest.raises(ValueError, match="too large"):
+        parse_bbox("12.0,48.5,19.0,51.2")
+
+    assert parse_bbox("12.0,48.5,19.0,51.2", max_deg=None) == (
+        12.0, 48.5, 19.0, 51.2,
+    )
+
+    with pytest.raises(ValueError, match="minLon"):
+        parse_bbox("19.0,48.5,12.0,51.2", max_deg=None)
+
+
 # ---------------------------------------------------------------------------
 # Category filter (§13.1, §5.2)
 # ---------------------------------------------------------------------------

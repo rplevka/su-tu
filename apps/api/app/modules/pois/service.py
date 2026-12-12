@@ -35,7 +35,9 @@ async def get_category_by_id(session: AsyncSession, category_id: int) -> Categor
 # ---------------------------------------------------------------------------
 # BBox validation (§8.5, §13.3: minLon,minLat,maxLon,maxLat, max ~2deg)
 # ---------------------------------------------------------------------------
-def parse_bbox(bbox: str) -> tuple[float, float, float, float]:
+def parse_bbox(
+    bbox: str, *, max_deg: float | None = 2.0
+) -> tuple[float, float, float, float]:
     """Parse and validate bbox string. Raises ValueError with detail if invalid."""
     parts = bbox.split(",")
     if len(parts) != 4:
@@ -61,10 +63,11 @@ def parse_bbox(bbox: str) -> tuple[float, float, float, float]:
         raise ValueError("bbox minLat must be < maxLat")
 
     # max ~2deg per §13.3 to avoid full-table scans
-    width = max_lon - min_lon
-    height = max_lat - min_lat
-    if width > 2.0 or height > 2.0:
-        raise ValueError("bbox too large: max 2 degrees width/height (per §13.3)")
+    if max_deg is not None:
+        width = max_lon - min_lon
+        height = max_lat - min_lat
+        if width > max_deg or height > max_deg:
+            raise ValueError("bbox too large: max 2 degrees width/height (per §13.3)")
 
     return min_lon, min_lat, max_lon, max_lat
 
