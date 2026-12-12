@@ -396,7 +396,7 @@ git commit -m "feat(etl): score stream source confidence"
 
 **Interfaces:**
 - Consumes: `WaterwayRelation`, `read_way_refs`, `read_node_coords`.
-- Produces: `select_mouth_node(relation: WaterwayRelation, refs_by: Mapping[int, tuple[int, ...]], coords: Mapping[int, tuple[float, float]], anchor_points: Sequence[tuple[float, float]] = ()) -> int | None`
+- Produces: `select_mouth_node(relation: WaterwayRelation, refs_by_way: Mapping[int, tuple[int, ...]], coords: Mapping[int, tuple[float, float]], anchor_points: Sequence[tuple[float, float]] = ()) -> int | None`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -423,7 +423,7 @@ Expected: FAIL with `ImportError`.
 
 - [ ] **Step 3: Implement the helper**
 
-Collect the last node of each main-stream or empty-role member. If `anchor_points` is non-empty, return the leaf nearest to any anchor point. Otherwise return the last node of the first main-stream member. Return `None` when no member has coordinates.
+Collect the last located node of each main-stream or empty-role member. Empty-role is treated as main stream, consistent with `select_source_node`. If `anchor_points` is non-empty, return the leaf nearest to any anchor point. Otherwise return the last located node of the first main-stream or empty-role member. Return `None` when no member has coordinates.
 
 - [ ] **Step 4: Run test to verify it passes**
 
