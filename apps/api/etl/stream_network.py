@@ -2,7 +2,8 @@
 
 The graph is a pure in-memory structure keyed by normalized primary name.
 Each name group can hold several disconnected components; the caller selects
-one component by anchor node. This module does no database or geometry work.
+one component by anchor node. This module does no database work; lake bridges
+use Shapely on the in-memory water polygon coordinates.
 """
 
 from __future__ import annotations
@@ -13,6 +14,9 @@ import unicodedata
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+
+from shapely import STRtree
+from shapely.geometry import LineString, Polygon
 
 from etl.pbf_confluences import WaterPolygon
 
@@ -89,6 +93,64 @@ def _degree(edges: Sequence[GraphEdge]) -> int:
     return len({edge.other for edge in edges})
 
 
+def _find_root(roots: dict[int, int], node: int) -> int:
+    """Return the component root of ``node`` with path compression."""
+    root = node
+    while roots[root] != root:
+        root = roots[root]
+    while roots[node] != root:
+        parent = roots[node]
+        roots[node] = root
+        node = parent
+    return root
+
+
+def _merge(roots: dict[int, int], first: int, second: int) -> bool:
+    """Merge two components and report whether they were separate."""
+    first_root = _find_root(roots, first)
+    second_root = _find_root(roots, second)
+    if first_root == second_root:
+        return False
+    roots[second_root] = first_root
+    return True
+
+
+def _add_bridge_edge(
+    graph: StreamGraph,
+    key: str,
+    first: int,
+    second: int,
+    distance_m: float,
+    bridge: str,
+) -> None:
+    """Add one synthetic undirected bridge edge to a name group.
+
+    The bridge is not part of any OSM way, so its ``way_id`` is zero.
+    """
+    nodes = graph.adjacency[key]
+    nodes[first].append(GraphEdge(second, 0, distance_m, distance_m, bridge))
+    nodes[second].append(GraphEdge(first, 0, distance_m, distance_m, bridge))
+
+
+def _bridge_endpoints(graph: StreamGraph, key: str) -> list[int]:
+    """Return endpoints of a name group that have coordinates."""
+    return [node_id for node_id in graph.endpoints.get(key, ()) if node_id in graph.coords]
+
+
+def _water_shapes(graph: StreamGraph) -> list[Polygon]:
+    """Return valid polygons built from known water area node coordinates."""
+    shapes: list[Polygon] = []
+    for water in graph.polygons:
+        ring = [graph.coords[node] for node in water.node_refs if node in graph.coords]
+        if len(ring) < 3:
+            continue
+        shape = Polygon(ring)
+        if shape.is_empty or not shape.is_valid:
+            continue
+        shapes.append(shape)
+    return shapes
+
+
 def build_stream_graph(
     ways: Sequence[NetworkWay],
     coords: Mapping[int, tuple[float, float]],
@@ -131,6 +193,57 @@ def build_stream_graph(
     )
 
 
+def add_gap_bridges(graph: StreamGraph, max_gap_m: float = 30.0) -> None:
+    """Join same-name endpoints that sit within ``max_gap_m`` of each other.
+
+    Candidates are tried shortest first, so a long bridge never blocks a
+    shorter one. Endpoints without coordinates are skipped.
+    """
+    for key, nodes in graph.adjacency.items():
+        endpoints = _bridge_endpoints(graph, key)
+        candidates: list[tuple[float, int, int]] = []
+        for index, first in enumerate(endpoints):
+            first_coord = graph.coords[first]
+            for second in endpoints[index + 1 :]:
+                distance = _distance_m(first_coord, graph.coords[second])
+                if distance <= max_gap_m:
+                    candidates.append((distance, first, second))
+        roots = {node_id: node_id for node_id in nodes}
+        for distance, first, second in sorted(candidates):
+            if _merge(roots, first, second):
+                _add_bridge_edge(graph, key, first, second, distance, "gap")
+
+
+def add_lake_bridges(graph: StreamGraph, max_bridge_m: float = 2000.0) -> None:
+    """Join same-name endpoints across a water polygon within ``max_bridge_m``.
+
+    Polygons are built from the water area node coordinates already present in
+    ``graph.coords``. A bridge needs a water polygon on the straight line
+    between the two endpoints, so unrelated branches stay unconnected.
+    """
+    shapes = _water_shapes(graph)
+    if not shapes:
+        return
+    index = STRtree(shapes)
+    for key, nodes in graph.adjacency.items():
+        endpoints = _bridge_endpoints(graph, key)
+        candidates: list[tuple[float, int, int]] = []
+        for position, first in enumerate(endpoints):
+            first_coord = graph.coords[first]
+            for second in endpoints[position + 1 :]:
+                second_coord = graph.coords[second]
+                distance = _distance_m(first_coord, second_coord)
+                if distance > max_bridge_m:
+                    continue
+                line = LineString([first_coord, second_coord])
+                if len(index.query(line, predicate="intersects")) > 0:
+                    candidates.append((distance, first, second))
+        roots = {node_id: node_id for node_id in nodes}
+        for distance, first, second in sorted(candidates):
+            if _merge(roots, first, second):
+                _add_bridge_edge(graph, key, first, second, distance, "lake")
+
+
 def walk_upstream(graph: StreamGraph, name: str, anchor_node: int) -> UpstreamResult:
     """Walk the named graph undirected from the anchor and keep the farthest node.
 
@@ -162,7 +275,7 @@ def walk_upstream(graph: StreamGraph, name: str, anchor_node: int) -> UpstreamRe
                 continue
             visited.add(other)
             distances[other] = distances[node] + edge.distance_m
-            gaps[other] = max(gaps[node], edge.gap_m)
+            gaps[other] = max(gaps[node], edge.gap_m if edge.bridge == "gap" else 0.0)
             lakes[other] = max(lakes[node], edge.gap_m if edge.bridge == "lake" else 0.0)
             queue.append(other)
             if distances[other] > farthest_distance:
