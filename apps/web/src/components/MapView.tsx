@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { PoiFeature } from "../lib/api";
 import { CZ_CENTER, CZ_ZOOM, bboxFromMapBounds, circlePolygon } from "../lib/map";
 import { nextZoomForCluster } from "../lib/clustering";
-import type { MapItem } from "../lib/mapItems";
+import type { MapClusterItem, MapItem } from "../lib/mapItems";
 import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
@@ -69,6 +69,10 @@ export function MapView({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const markersMapRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  // Latest cluster item per marker key. Server cell_id is viewport-relative
+  // (gx:gy), so a reused key can identify a different cell after a pan.
+  // Click handlers must read this, never creation-time closure data.
+  const clusterItemsRef = useRef<Map<string, MapClusterItem>>(new Map());
   const visitedIdsRef = useRef<Set<number> | undefined>(visitedIds);
   const selectedIdRef = useRef<number | null>(selectedPoi?.properties.id ?? null);
   const onSelectRef = useRef(onSelect);
@@ -182,6 +186,7 @@ export function MapView({
       // cleanup markers
       for (const m of markersMapRef.current.values()) m.remove();
       markersMapRef.current.clear();
+      clusterItemsRef.current.clear();
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
       styleReadyRef.current = false;
@@ -377,6 +382,9 @@ export function MapView({
     for (const item of nextItems) {
       const key = itemKey(item);
       newKeys.add(key);
+      // Keep the latest cluster data for click handlers even when the marker
+      // itself is only moved in place below.
+      if (item.kind === "cluster") clusterItemsRef.current.set(key, item);
       const existing = markersMapRef.current.get(key);
       if (!existing) {
         toCreate.push(item);
@@ -413,6 +421,7 @@ export function MapView({
       if (!newKeys.has(key)) {
         marker.remove();
         markersMapRef.current.delete(key);
+        clusterItemsRef.current.delete(key);
       }
     }
 
@@ -440,8 +449,13 @@ export function MapView({
         el.style.cursor = "pointer";
         el.addEventListener("click", () => {
           // Click on a cluster zooms in centered on the cluster.
+          // Read the latest item for this key: server cell_id is
+          // viewport-relative (gx:gy), so the marker may have been reused for
+          // a different cell since this element was created.
+          const latest = clusterItemsRef.current.get(key);
+          if (!latest) return;
           mapRef.current?.easeTo({
-            center: [item.lon, item.lat],
+            center: [latest.lon, latest.lat],
             zoom: nextZoomForCluster(mapRef.current?.getZoom() ?? initialZoom),
             duration: 400,
           });

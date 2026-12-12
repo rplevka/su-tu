@@ -441,6 +441,10 @@ describe("existing map clustering plus filters plus detail plus locate still cov
     expect(view.includes("nextZoomForCluster")).toBe(true);
     expect(view.includes("easeTo")).toBe(true);
     expect(view.includes("poi-marker--collected")).toBe(true);
+    // Cluster click handlers must read the latest item per marker key, because
+    // server cell_id is viewport-relative and reused across pans.
+    expect(view.includes("clusterItemsRef")).toBe(true);
+    expect(view.includes("clusterItemsRef.current.get(key)")).toBe(true);
   });
 
   it("keeps filters plus detail plus locate", () => {
