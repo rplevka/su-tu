@@ -285,9 +285,11 @@ Rules:
 - Every row uses `source_id=osm:relation:<id>`.
 - Skip a stream source when an existing published spring with a matching
   significant name root is within 5 km. Stream-type words must also match, so
-  `Suchý potok` does not match `Suchý jarok`. This removes downstream
-  duplicates caused by lakes or relation gaps. 335 such duplicates were
-  hidden on 2026-12-12.
+  `Suchý potok` does not match `Suchý jarok`. For `waterway=river` sources the
+  radius is 15 km and every significant name stem must match, which catches
+  rivers such as Nitra whose spring is 7.7 km from the relation source. This
+  removes downstream duplicates caused by lakes or relation gaps. 340 such
+  duplicates were hidden on 2026-12-12.
 
 Snapshot 2026-12-12: 6,417 named river/stream relations, 6,156 source
 candidates inside the Czech boundary polygon, 6,010 published after 100 m

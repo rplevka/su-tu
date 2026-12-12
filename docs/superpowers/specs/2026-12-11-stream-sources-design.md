@@ -82,6 +82,9 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
 - Skip a stream source when a published spring with a matching significant
   name root and compatible stream type is within 5 km. This catches lakes and
   relation gaps where the real spring is not a relation member.
+- For `waterway=river` sources use a 15 km radius and require every
+  significant name stem to match. Nitra's spring is 7.7 km from the relation
+  source, and generic stream names stay on the 5 km rule.
 - Skip if that node has no coordinate or falls outside the committed Czech
   boundary polygon.
 - Store relation id, source node id, way id, member role, and source method
