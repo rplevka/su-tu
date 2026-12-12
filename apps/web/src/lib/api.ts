@@ -225,11 +225,45 @@ export async function patchCategoryConfig(
   return data;
 }
 
+export type CollectedFilter = "all" | "collected" | "not_collected";
+export type PoiMapMode = "points" | "clusters";
+export type PoiClusterProperties = {
+  cell_id: string;
+  cluster: true;
+  count: number;
+  category_counts: Record<string, number>;
+};
+export type PoiClusterFeature = {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: [number, number] };
+  properties: PoiClusterProperties;
+};
+export type PoiMapResponse =
+  | {
+      type: "FeatureCollection";
+      mode: "points";
+      features: PoiFeature[];
+      total: number;
+      bbox: string;
+      zoom: number;
+      truncated: boolean;
+    }
+  | {
+      type: "FeatureCollection";
+      mode: "clusters";
+      features: PoiClusterFeature[];
+      total: number;
+      bbox: string;
+      zoom: number;
+      truncated: boolean;
+    };
+
 export type FetchPoisParams = {
   bbox?: string | null;
   category?: string | null;
   status?: string;
   search?: string | null;
+  collected?: CollectedFilter;
   limit?: number;
   offset?: number;
 };
@@ -241,6 +275,7 @@ export async function fetchPois(params: FetchPoisParams): Promise<PoiFeatureColl
   if (params.status) q.set("status", params.status);
   else q.set("status", "published");
   if (params.search) q.set("search", params.search);
+  if (params.collected && params.collected !== "all") q.set("collected", params.collected);
   if (params.limit != null) q.set("limit", String(params.limit));
   if (params.offset != null) q.set("offset", String(params.offset));
   const suffix = q.toString() ? `?${q.toString()}` : "";
@@ -251,6 +286,61 @@ export async function fetchPois(params: FetchPoisParams): Promise<PoiFeatureColl
   }
   const data = (await res.json()) as PoiFeatureCollection;
   return data;
+}
+
+export type FetchPoiMapParams = {
+  bbox: string;
+  zoom: number;
+  category?: string | null;
+  collected?: CollectedFilter | null;
+};
+
+/** GET /pois/map - viewport points or grid clusters per §13.1. */
+export async function fetchPoiMap(params: FetchPoiMapParams): Promise<PoiMapResponse> {
+  const q = new URLSearchParams();
+  q.set("bbox", params.bbox);
+  q.set("zoom", String(params.zoom));
+  q.set("status", "published");
+  if (params.category) q.set("category", params.category);
+  if (params.collected && params.collected !== "all") q.set("collected", params.collected);
+  const res = await apiFetch(`/pois/map?${q.toString()}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`GET /pois/map failed ${res.status}: ${text.slice(0, 200)}`);
+  }
+  return (await res.json()) as PoiMapResponse;
+}
+
+export type FetchPoisNearParams = {
+  lat: number;
+  lon: number;
+  radiusM?: number;
+  category?: string | null;
+  status?: string;
+  collected?: CollectedFilter | null;
+  limit?: number;
+  offset?: number;
+};
+
+/** GET /pois/near - POIs ordered by distance from a point per §13.1. */
+export async function fetchPoisNear(
+  params: FetchPoisNearParams,
+): Promise<PoiFeatureCollection> {
+  const q = new URLSearchParams();
+  q.set("lat", String(params.lat));
+  q.set("lon", String(params.lon));
+  q.set("radius_m", String(params.radiusM ?? 500000));
+  if (params.category) q.set("category", params.category);
+  q.set("status", params.status ?? "published");
+  if (params.collected && params.collected !== "all") q.set("collected", params.collected);
+  if (params.limit != null) q.set("limit", String(params.limit));
+  if (params.offset != null) q.set("offset", String(params.offset));
+  const res = await apiFetch(`/pois/near?${q.toString()}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`GET /pois/near failed ${res.status}: ${text.slice(0, 200)}`);
+  }
+  return (await res.json()) as PoiFeatureCollection;
 }
 
 export async function fetchPoiById(id: number): Promise<PoiFeature> {
@@ -348,7 +438,15 @@ export async function fetchAllPois(
 
 /** Visits /me - for collected filter. Returns set of visited poi_ids. */
 export async function fetchMyVisits(): Promise<
-  { id: number; poi_id: number; visited_at?: string; distance_m?: number; client_uuid?: string }[]
+  {
+    id: number;
+    poi_id: number;
+    visited_at?: string;
+    distance_m?: number;
+    client_uuid?: string;
+    poi_name?: string | null;
+    poi_category_slug?: string | null;
+  }[]
 > {
   const res = await apiFetch("/visits/me");
   if (res.status === 401) {
