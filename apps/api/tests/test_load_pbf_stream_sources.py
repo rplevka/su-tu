@@ -11,6 +11,7 @@ from etl.load_pbf_stream_sources import (
     normalize_water_name,
     river_names_match,
     rows_from_payload,
+    spring_marks_river_source,
     stream_source_metadata,
     stream_source_name,
     stream_source_to_row,
@@ -258,6 +259,8 @@ def test_river_names_match_requires_all_significant_stems() -> None:
     assert river_names_match("Ipoltica", "Ipoltica") is True
     assert river_names_match("Orava", "Prameň rieky Biela Orava") is False
     assert river_names_match("Suchý potok", "Suchý jarok") is False
+    assert spring_marks_river_source("Prameň rieky Nitra") is True
+    assert spring_marks_river_source("Zlatý pramen") is False
 
 
 @pytest.mark.asyncio
@@ -339,6 +342,64 @@ async def test_load_stream_rows_keeps_distant_stream_without_river_tag(db_sessio
         stats = await load_stream_rows(
             db_session,
             [row_for(stream_id, 12.5, 49.64, "Hlboký potok", {"waterway": "stream"})],
+        )
+
+        assert stats["inserted"] == 1
+        assert stats["skipped_spring_match"] == 0
+    finally:
+        await _delete_rows(db_session, [spring_id, stream_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_skips_explicit_river_source_within_30km(db_session) -> None:
+    spring_id = "test:revuca-spring"
+    stream_id = "osm:relation:test-revuca-stream"
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO pois (category_id, slug, name, geom, source, "
+                "source_id, source_version, confidence, status, metadata) "
+                "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+                "'test-revuca-spring', 'prameň rieky Revúca', "
+                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
+            ),
+            {"spring_id": spring_id},
+        )
+        await db_session.commit()
+
+        stats = await load_stream_rows(
+            db_session,
+            [row_for(stream_id, 12.5, 49.725, "Revúca", {"waterway": "river"})],
+        )
+
+        assert stats["inserted"] == 0
+        assert stats["skipped_spring_match"] == 1
+    finally:
+        await _delete_rows(db_session, [spring_id, stream_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_keeps_river_spring_beyond_15km_without_marker(db_session) -> None:
+    spring_id = "test:zlaty-spring"
+    stream_id = "osm:relation:test-zlaty-stream"
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO pois (category_id, slug, name, geom, source, "
+                "source_id, source_version, confidence, status, metadata) "
+                "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+                "'test-zlaty-spring', 'Zlatý pramen', "
+                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
+            ),
+            {"spring_id": spring_id},
+        )
+        await db_session.commit()
+
+        stats = await load_stream_rows(
+            db_session,
+            [row_for(stream_id, 12.5, 49.666, "Zlatý potok", {"waterway": "river"})],
         )
 
         assert stats["inserted"] == 1

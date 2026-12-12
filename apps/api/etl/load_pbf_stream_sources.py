@@ -84,6 +84,7 @@ _GRID_CELL_DEG = 0.1
 _GRID_CELL_M = 7000.0
 _STREAM_SPRING_RADIUS_M = 5000.0
 _RIVER_SPRING_RADIUS_M = 15000.0
+_RIVER_SOURCE_RADIUS_M = 30000.0
 _NAME_SUFFIXES = (
     "eho",
     "oveho",
@@ -159,6 +160,11 @@ def river_names_match(first: str, second: str) -> bool:
         return False
     first_stems = _significant_stems(first)
     return bool(first_stems) and first_stems == _significant_stems(second)
+
+
+def spring_marks_river_source(name: str) -> bool:
+    """True when the spring name explicitly says it is the source of a river."""
+    return bool(set(_name_tokens(name)) & _RIVER_NAME_TOKENS)
 
 
 def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
@@ -279,7 +285,13 @@ def _spring_match(
                     if water_names_match(row.name, spring_name):
                         return True
                 elif waterway == "river" and river_names_match(row.name, spring_name):
-                    return True
+                    limit = (
+                        _RIVER_SOURCE_RADIUS_M
+                        if spring_marks_river_source(spring_name)
+                        else _RIVER_SPRING_RADIUS_M
+                    )
+                    if distance <= limit:
+                        return True
     return False
 
 
@@ -287,7 +299,7 @@ async def load_stream_rows(
     session: AsyncSession,
     rows: list[LaunchCandidate],
     *,
-    spring_radius_m: float = _RIVER_SPRING_RADIUS_M,
+    spring_radius_m: float = _RIVER_SOURCE_RADIUS_M,
     stream_spring_radius_m: float = _STREAM_SPRING_RADIUS_M,
 ) -> dict[str, int]:
     """Load stream sources, skipping ones already represented by a named spring."""
