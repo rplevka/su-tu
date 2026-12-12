@@ -161,6 +161,38 @@ def _distance_m(
     )
 
 
+def select_mouth_node(
+    relation: WaterwayRelation,
+    refs_by_way: Mapping[int, tuple[int, ...]],
+    coords: Mapping[int, tuple[float, float]],
+    anchor_points: Sequence[tuple[float, float]] = (),
+) -> int | None:
+    """Pick the downstream leaf nearest an anchor point.
+
+    Every main-stream or empty-role member contributes its last node. Without
+    anchor points the leaf of the first such member wins, which keeps the
+    choice stable. Return None when no candidate leaf has coordinates.
+    """
+    leaves: list[int] = []
+    for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
+        if role not in ("main_stream", ""):
+            continue
+        refs = refs_by_way.get(way_id)
+        if not refs or refs[-1] not in coords:
+            continue
+        leaves.append(refs[-1])
+    if not leaves:
+        return None
+    if not anchor_points:
+        return leaves[0]
+
+    def score(node_id: int) -> float:
+        point = coords[node_id]
+        return min(_distance_m(point, anchor) for anchor in anchor_points)
+
+    return min(leaves, key=score)
+
+
 def select_source_node(
     relation: WaterwayRelation,
     refs_by_way: Mapping[int, tuple[int, ...]],

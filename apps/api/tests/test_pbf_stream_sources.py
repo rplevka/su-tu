@@ -16,6 +16,7 @@ from etl.pbf_stream_sources import (
     first_main_stream_member,
     load_country_boundary,
     read_waterway_relations,
+    select_mouth_node,
     select_source_node,
 )
 
@@ -285,6 +286,64 @@ def test_select_source_node_prefers_farthest_source_in_branched_network() -> Non
     }
 
     assert select_source_node(relation, refs_by_way, coords) == (70, 21, "main_stream")
+
+
+def test_select_mouth_node_prefers_leaf_nearest_anchor():
+    relation = WaterwayRelation(
+        relation_id=1,
+        name="Test",
+        waterway="stream",
+        tags={},
+        member_way_ids=(10, 11),
+        member_roles=("main_stream", "main_stream"),
+    )
+    refs_by = {10: (1, 2), 11: (3, 4)}
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.60, 49.50), 4: (12.61, 49.50)}
+
+    assert select_mouth_node(relation, refs_by, coords, [(12.61, 49.50)]) == 4
+
+
+def test_select_mouth_node_falls_back_to_first_member_leaf():
+    relation = WaterwayRelation(
+        relation_id=1,
+        name="Test",
+        waterway="stream",
+        tags={},
+        member_way_ids=(10, 11),
+        member_roles=("", "main_stream"),
+    )
+    refs_by = {10: (1, 2), 11: (3, 4)}
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.60, 49.50), 4: (12.61, 49.50)}
+
+    assert select_mouth_node(relation, refs_by, coords) == 2
+
+
+def test_select_mouth_node_ignores_side_stream_leaf():
+    relation = WaterwayRelation(
+        relation_id=1,
+        name="Test",
+        waterway="stream",
+        tags={},
+        member_way_ids=(10, 11),
+        member_roles=("main_stream", "side_stream"),
+    )
+    refs_by = {10: (1, 2), 11: (3, 4)}
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.60, 49.50), 4: (12.61, 49.50)}
+
+    assert select_mouth_node(relation, refs_by, coords, [(12.61, 49.50)]) == 2
+
+
+def test_select_mouth_node_returns_none_without_coordinates():
+    relation = WaterwayRelation(
+        relation_id=1,
+        name="Test",
+        waterway="stream",
+        tags={},
+        member_way_ids=(10,),
+        member_roles=("main_stream",),
+    )
+
+    assert select_mouth_node(relation, {10: (1, 2)}, {}, [(12.61, 49.50)]) is None
 
 
 def test_build_stream_sources_uses_first_main_stream_node(tmp_path: Path) -> None:
