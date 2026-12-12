@@ -330,7 +330,9 @@ relation at a published `soutok` or its own mouth, walks upstream, and scores
 the result. Named ways only: an unnamed continuation is not traced.
 
 One combined CZ+SK fixture keeps the loader command unchanged. Build it and
-load it:
+load it. The CZ and SK extracts overlap on border rivers, so a border relation
+can appear twice with identical coordinates. The loader keys rows on
+`(source, source_id)` and collapses the duplicate.
 
 ```
 cd apps/api
