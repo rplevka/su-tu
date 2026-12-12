@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildVisitHistory } from "./clustering";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -267,6 +268,16 @@ describe("client-side clustering over full dataset", () => {
     expect(view.includes("supercluster") || view.includes("Supercluster")).toBe(true);
     expect(view.includes("getClusters")).toBe(true);
     expect(view.includes("resolveMapStyle")).toBe(true);
+  });
+});
+
+describe("visit history name resolution", () => {
+  it("prefers poi_name from the visits payload", () => {
+    const entries = buildVisitHistory([
+      { id: 1, poi_id: 42, visited_at: "2026-12-01T10:00:00Z",
+        poi_name: "Pramen X", poi_category_slug: "pramen" },
+    ]);
+    expect(entries[0].name).toBe("Pramen X");
   });
 });
 

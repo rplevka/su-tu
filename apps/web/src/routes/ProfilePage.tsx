@@ -18,7 +18,6 @@ import {
 import { useStats } from "../hooks/useStats";
 import { useAuthConfig } from "../hooks/useAuthConfig";
 import { registrationGate } from "../lib/registrationMode";
-import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
@@ -201,20 +200,14 @@ export function ProfilePage() {
   void fetchMyVisits;
   void fetchStats;
 
-  // Already loaded POI set via usePois - single paged full load through
-  // GET /pois, reused for history name resolution in memory.
-  const poisQ = usePois({ status: "published", limit: 100 });
-
   const visits = visitsQ.data ?? [];
-  const pois = poisQ.data?.features ?? [];
 
   const visitHistory = useMemo(() => {
-    // In-memory only - joins already fetched visits with the already loaded
-    // POI set, no extra network request to render history. Names resolve
-    // from the in-memory POI set first with a POI id fallback, ordered
-    // newest-first by visited_at.
-    return buildVisitHistory(visits, pois);
-  }, [visits, pois]);
+    // In-memory only - joins already fetched visits with no extra network request to render history.
+    // Names resolve from visit.poi_name in the GET /visits/me payload first,
+    // then a POI id fallback, ordered newest-first by visited_at.
+    return buildVisitHistory(visits);
+  }, [visits]);
 
   const patchMut = useMutation({
     mutationFn: (name: string) => patchMe(name),
@@ -301,6 +294,7 @@ export function ProfilePage() {
       await deleteVisit(visitId);
       await qc.invalidateQueries({ queryKey: ["visits", "me"] });
       await qc.invalidateQueries({ queryKey: ["me", "stats"] });
+      await qc.invalidateQueries({ queryKey: ["pois"] });
     } catch (e) {
       setUndoErrors((prev) => ({ ...prev, [visitId]: (e as Error).message }));
     } finally {
@@ -509,7 +503,7 @@ export function ProfilePage() {
                 </div>
                 <div className="hint--muted" data-testid="stats-local">
                   {t("profile.onThisMap", {
-                    loaded: pois.length,
+                    loaded: stats?.total_pois ?? 0,
                     collected: visitHistory.length,
                   })}
                 </div>

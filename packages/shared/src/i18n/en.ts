@@ -167,7 +167,7 @@ export const en = {
   "profile.shareStats": "Share stats",
   "profile.exportJson": "Export JSON",
   "profile.exporting": "Exporting...",
-  "profile.onThisMap": "On this map: {loaded} loaded, {collected} collected.",
+  "profile.onThisMap": "On this map: {loaded} published, {collected} collected.",
   "profile.history": "History - Visit history",
   "profile.historySimple": "Visit history",
   "profile.historyHint": "Your visits via GET /visits/me and GET /me/stats",

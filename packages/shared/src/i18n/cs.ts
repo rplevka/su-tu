@@ -169,7 +169,7 @@ export const cs: Record<keyof typeof en, string> = {
   "profile.shareStats": "Sdilet statistiky",
   "profile.exportJson": "Exportovat JSON",
   "profile.exporting": "Exportuji...",
-  "profile.onThisMap": "Na teto mape: {loaded} nacteno, {collected} sebrano.",
+  "profile.onThisMap": "Na teto mape: {loaded} zverejneno, {collected} sebrano.",
   "profile.history": "Historie - Historie navstev",
   "profile.historySimple": "Historie navstev",
   "profile.historyHint": "Vase navstevy pres GET /visits/me a GET /me/stats",

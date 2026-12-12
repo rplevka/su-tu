@@ -378,6 +378,8 @@ export type HistoryVisit = {
   poi_id: number;
   visited_at?: string | null;
   distance_m?: number | null;
+  poi_name?: string | null;
+  poi_category_slug?: string | null;
 };
 
 export type HistoryPoi = {
@@ -399,15 +401,15 @@ function historyTimeValue(visitedAt: string | null): number {
 }
 
 /**
- * Join already fetched visits with the already loaded POI set in memory.
- * Resolves each visit to its POI name from the in-memory POI set first and
- * falls back to a POI id label when the POI is not loaded. Orders
+ * Join already fetched visits with an optional in-memory POI set.
+ * Resolves each visit to the POI name embedded in the visits payload first,
+ * then to the in-memory POI set, and falls back to a POI id label. Orders
  * newest-first by visited_at with missing dates last. Pure and network-free
  * so rendering history never triggers a request.
  */
 export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends HistoryPoi>(
   visits: TVisit[] | null | undefined,
-  pois: TPoi[] | null | undefined,
+  pois?: TPoi[] | null,
 ): Array<HistoryEntry & { visit: TVisit }> {
   if (!visits || !Array.isArray(visits)) return [];
   const names = new Map<number, string>();
@@ -424,7 +426,11 @@ export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends Hist
   }
   const entries = visits.map((visit) => {
     const poiId = visit.poi_id;
-    const name = names.get(poiId) ?? `POI ${poiId}`;
+    const payloadName =
+      typeof visit.poi_name === "string" && visit.poi_name.length > 0
+        ? visit.poi_name
+        : null;
+    const name = payloadName ?? names.get(poiId) ?? `POI ${poiId}`;
     const visitedAt =
       typeof visit.visited_at === "string" && visit.visited_at.length > 0
         ? visit.visited_at
