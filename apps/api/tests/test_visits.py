@@ -408,6 +408,25 @@ async def test_visits_me_history_and_check(client: AsyncClient, db_session):
     assert j["visit"] is None
 
 
+async def test_visits_history_includes_poi_name_and_category(client: AsyncClient, db_session):
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    ids = await _get_poi_ids(client, db_session)
+    poi_id = ids["soutok-vltava-berounka"]
+    payload = {
+        "poi_id": poi_id,
+        "lat": 49.99528,
+        "lon": 14.40139,
+        "accuracy": 5,
+        "timestamp": _now_iso(),
+        "client_uuid": str(uuid.uuid4()),
+    }
+    assert (await client.post("/api/v1/visits", json=payload, headers=headers)).status_code == 200
+    row = (await client.get("/api/v1/visits/me", headers=headers)).json()[0]
+    assert row["poi_name"] == "Soutok Vltavy a Berounky"
+    assert row["poi_category_slug"] == "soutok"
+
+
 # ---------------------------------------------------------------------------
 # Keep existing tests passing - health + schema + pois
 # ---------------------------------------------------------------------------

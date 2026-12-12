@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +17,7 @@ from app.core.redis import redis_client
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
 from app.modules.gamification import service as gamification_service
+from app.modules.pois.models import Category, Poi
 from app.modules.visits import service
 from app.modules.visits.models import Visit
 from app.modules.visits.schemas import VisitCreateRequest
@@ -409,11 +411,21 @@ async def list_my_visits(
 
     # History - no poi_id filter: return list of non-deleted visits
     visits = await service.list_visits_for_user(session, current_user.id)
+    poi_info: dict[int, tuple[str, str]] = {}
+    if visits:
+        poi_rows = await session.execute(
+            select(Poi.id, Poi.name, Category.slug)
+            .join(Category, Poi.category_id == Category.id)
+            .where(Poi.id.in_({v.poi_id for v in visits}))
+        )
+        poi_info = {pid: (name, slug) for pid, name, slug in poi_rows.all()}
     # Shape: list of visits; keep compatibility with object wrapper
     payload = [
         {
             "id": v.id,
             "poi_id": v.poi_id,
+            "poi_name": poi_info.get(v.poi_id, (None, None))[0],
+            "poi_category_slug": poi_info.get(v.poi_id, (None, None))[1],
             "distance_m": v.distance_m,
             "visited_at": v.visited_at.isoformat() if v.visited_at else None,
             "client_uuid": v.client_uuid,
