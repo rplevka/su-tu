@@ -321,6 +321,92 @@ DROP TABLE stream_pois;
 
 ODbL attribution: stream sources are derived from OpenStreetMap contributors.
 
+## Connected named-network stream sources - PBF
+
+`etl/build_connected_stream_sources.py` is the rebuild of the suspended
+inferred stream-source layer. It joins every named `waterway=river|stream` way
+into one in-memory graph per normalized primary name, anchors each waterway
+relation at a published `soutok` or its own mouth, walks upstream, and scores
+the result. Named ways only: an unnamed continuation is not traced.
+
+One combined CZ+SK fixture keeps the loader command unchanged. Build it and
+load it:
+
+```
+cd apps/api
+uv run python -m etl.build_connected_stream_sources \
+  --pbf /workspace/su-tu/tmp/pbf/czech-republic-latest.osm.pbf \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --database-url postgresql+asyncpg://su_tu:su_tu_dev_password@nas.lan:15432/su_tu \
+  --out etl/fixtures/osm_stream_sources_connected.json
+
+uv run python -m etl.load_pbf_stream_sources \
+  --json etl/fixtures/osm_stream_sources_connected.json \
+  --source-version connected-2026-12-12 --dry-run
+```
+
+The builder prints relation, candidate, `skipped_no_anchor`, and
+`skipped_spring_endpoint` counts and writes no database rows. The output has
+`generated_at`, `source_version`, and a `candidates` list. Each candidate
+carries `relation_id`, `node_id`, `lon`/`lat`, `source_confidence`,
+`anchor_confluence_id`, `gap_snapped_m`, `lake_bridge_m`, and `branch_count`.
+The loader writes `metadata.source_method=connected_named_network`, keeps
+`source_id=osm:relation:<id>` stable, and copies those fields into metadata.
+The builder `--source-version` (default `osm-pbf`) labels the scan. The loader
+`--source-version` sets `pois.source_version` on published rows, so pass the
+label you want stored.
+
+Confidence rules, first match wins:
+
+1. `low`: the endpoint is within 100 m of a same-name published confluence and
+   no spring marks it.
+2. `low`: the endpoint is a junction itself, so it is not a source.
+3. `medium`: the anchor is the relation-mouth fallback, not a published
+   confluence.
+4. `medium`: the walk crossed a gap bridge (30 m), a lake bridge, or a branch
+   point.
+5. `medium`: a same-name confluence sits within 1 km of the endpoint.
+6. `high`: otherwise, a connected path with no bridge or branch and no
+   same-name confluence nearby.
+
+Spring handling: when the farthest endpoint snaps to a published spring with a
+matching name (within 200 m), the builder skips the relation. The real spring
+stays the visible pin and no duplicate stream row is emitted.
+
+Loader behavior:
+
+- `source_confidence=high` publishes with `pois.confidence=medium`.
+- `source_confidence=medium` publishes with `pois.confidence=low`.
+- `source_confidence=low` never enters `pois`. It is written to
+  `staging_pois` with `status='pending'`, `confidence='low'`, and
+  `reason='low_confidence_stream_source'`. Staging rows are replaced by
+  `source_id` on each run.
+- An existing published stream row matched by `source_id` is refreshed (name,
+  geometry, version, confidence, metadata) and set to `published`.
+- An existing published stream row whose new candidate is `low` is set to
+  `hidden`.
+- The 5/15/30 km spring-name guard still runs before any of this.
+- Stale cleanup is on by default: every published `point_type=stream_source`
+  row whose `source_id` is absent from the publishable batch is hidden. Use
+  `--no-hide-stale` for a partial fixture or a country slice; without it a
+  partial fixture would hide the rest of the layer.
+
+The fixture has no country field. As with the other OSM layers,
+`metadata.country` is assigned after publishing by `etl.assign_country`.
+
+Lakes are off by default. `--lake-bridges` reads every water polygon ring in
+CZ and SK, about 2 km maximum bridge, and downgrades a bridged result to
+`medium`. The full polygon coordinate load is not memory-safe on the target
+box, so the default path loads no polygons. A stream whose named network is
+split by a lake stays lower confidence or absent until the opt-in path is made
+memory-safe.
+
+Status 2026-12-12: the relation-only layer below remains hidden in production.
+The connected builder and loader are documented here. The combined fixture is
+regenerated and audited before any live rollout.
+
+ODbL attribution: stream sources are derived from OpenStreetMap contributors.
+
 ## Slovakia import
 
 Slovakia uses the same local Geofabrik pipeline as Czechia.
