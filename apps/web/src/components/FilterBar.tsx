@@ -1,6 +1,7 @@
 import { useI18n } from "../i18n/LanguageContext";
+import type { CollectedFilter } from "../lib/api";
 
-export type CollectedFilter = "all" | "collected" | "not_collected";
+export type { CollectedFilter };
 
 type FilterBarProps = {
   category: string | null; // soutok | pramen | null (all)

@@ -359,27 +359,25 @@ describe("mocked typing keeps loader call count stable while visible set narrows
 
   it("map page excludes search text from network loader params", () => {
     const page = read(mapPagePath);
-    expect(page.includes("usePois")).toBe(true);
-    expect(page.includes("filterPoisBySearch")).toBe(true);
+    expect(page.includes("useMapPois")).toBe(true);
+    expect(page.includes("usePoiSearch")).toBe(true);
+    expect(page.includes("usePoiList")).toBe(true);
+    expect(page.includes("mapResponseToItems")).toBe(true);
     expect(page.includes("sortPoisForList")).toBe(true);
-    expect(page.includes("filteredPois")).toBe(true);
     expect(page.includes("sortedPois")).toBe(true);
-    expect(page.includes("no extra network request per keystroke")).toBe(true);
     expect(page.includes("handleSearchChange")).toBe(true);
-    // Loader block must not carry search text - keystrokes never refetch.
-    const useIdx = page.indexOf("usePois({");
-    expect(useIdx >= 0).toBe(true);
-    const loaderSlice = page.slice(useIdx, useIdx + 400);
+    // The map loader carries viewport plus filters, never search text.
+    const mapStart = page.indexOf("useMapPois({");
+    expect(mapStart >= 0).toBe(true);
+    const mapEnd = page.indexOf("});", mapStart);
+    const loaderSlice = page.slice(mapStart, mapEnd);
     expect(loaderSlice.includes("bbox")).toBe(true);
     expect(loaderSlice.includes("category")).toBe(true);
-    expect(loaderSlice.includes("search")).toBe(false);
-    // Shared filtered set in order: category then collected then search.
-    const catIdx = page.indexOf("filterPoisByCategory");
-    const collIdx = page.indexOf("filterPoisByCollected");
-    const searchIdx = page.indexOf("filterPoisBySearch");
-    expect(catIdx >= 0 && collIdx >= 0 && searchIdx >= 0).toBe(true);
-    expect(catIdx < collIdx && collIdx < searchIdx).toBe(true);
-    expect(page.includes("pois={filteredPois}")).toBe(true);
+    expect(loaderSlice.includes("search:")).toBe(false);
+    // Search has its own debounced hook, gated on a non-empty query.
+    const searchStart = page.indexOf("usePoiSearch({");
+    expect(searchStart >= 0).toBe(true);
+    expect(page.includes("search.trim()")).toBe(true);
   });
 });
 
@@ -391,7 +389,7 @@ describe("map plus list toggle sharing same filter state", () => {
     expect(page.includes("tab-list")).toBe(true);
     expect(page.includes(">Map<") || page.includes('"map"')).toBe(true);
     expect(page.includes(">List<") || page.includes('"list"')).toBe(true);
-    expect(page.includes("filteredPois")).toBe(true);
+    expect(page.includes("mapItems")).toBe(true);
     expect(page.includes("sortedPois")).toBe(true);
   });
 
@@ -447,10 +445,24 @@ describe("existing map clustering plus filters plus detail plus locate still cov
     expect(view.includes("clusterItemsRef.current.get(key)")).toBe(true);
   });
 
+  it("map page uses server map data and no full POI load", () => {
+    const page = read(mapPagePath);
+    expect(page.includes("usePois")).toBe(false);
+    expect(page.includes("fetchAllPois")).toBe(false);
+    expect(page.includes("useMapPois")).toBe(true);
+    expect(page.includes("usePoiSearch")).toBe(true);
+    expect(page.includes("usePoiList")).toBe(true);
+    expect(page.includes("usePoiById")).toBe(true);
+    expect(page.includes("mapResponseToItems")).toBe(true);
+    expect(page.includes("selectedPoi")).toBe(true);
+    expect(page.includes("filterPoisBySearch")).toBe(false);
+    expect(page.includes("filterPoisByCollected")).toBe(false);
+  });
+
   it("keeps filters plus detail plus locate", () => {
     const page = read(mapPagePath);
-    expect(page.includes("filterPoisByCategory")).toBe(true);
-    expect(page.includes("filterPoisByCollected")).toBe(true);
+    expect(page.includes("mapItems")).toBe(true);
+    expect(page.includes("sortedPois")).toBe(true);
     expect(page.includes("FilterBar")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("onSelect") || page.includes("handleSelect")).toBe(true);

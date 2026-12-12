@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
-import { FilterBar, type CollectedFilter } from "../components/FilterBar";
+import { FilterBar } from "../components/FilterBar";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
-import { usePois } from "../hooks/usePois";
+import { useMapPois } from "../hooks/useMapPois";
+import { usePoiSearch } from "../hooks/usePoiSearch";
+import { usePoiList } from "../hooks/usePoiList";
+import { usePoiById } from "../hooks/usePoiById";
 import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
-import type { PoiFeature, VisitSuccess } from "../lib/api";
+import type { CollectedFilter, PoiFeature, VisitSuccess } from "../lib/api";
 import { haversineMeters, isAuthenticated } from "../lib/api";
-import {
-  filterPoisByCategory,
-  filterPoisByCollected,
-  filterPoisBySearch,
-  sortPoisForList,
-} from "../lib/clustering";
+import { sortPoisForList } from "../lib/clustering";
+import { CZ_CENTER } from "../lib/map";
+import { mapResponseToItems, resolveSelectedPoi, type MapItem } from "../lib/mapItems";
 import { getActiveProvider } from "../lib/mapProviders";
 
 export function MapPage() {
@@ -27,34 +28,53 @@ export function MapPage() {
 
   const [bbox, setBbox] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(7);
+  const [mapCenter, setMapCenter] = useState<[number, number]>(CZ_CENTER);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
+  const [flyToPoi, setFlyToPoi] = useState<PoiFeature | null>(null);
   const [view, setView] = useState<"map" | "list">("map");
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
     ? collectedParam
     : "all";
-
-  // In-memory only: search keystrokes never trigger a network load.
-  // The loader depends only on bbox plus category, so typing stays
-  // network-free with no extra network request per keystroke.
-  const { data: poisData, isLoading, error } = usePois({
-    bbox,
-    category: category ?? undefined,
-    limit: 100,
-    status: "published",
-  });
+  const authed = isAuthenticated();
+  // Anonymous users have no collected set, so "not collected" means "all".
+  // "collected" stays as-is: the server answers an empty page for them.
+  const effectiveCollected: CollectedFilter =
+    !authed && collected === "not_collected" ? "all" : collected;
 
   const visitsQuery = useVisits();
   const invalidateVisits = useInvalidateVisits();
+  const queryClient = useQueryClient();
   const { position: userPos, error: geoError, loading: geoLoading, locate } = useGeolocation();
-  const authed = isAuthenticated();
   const activeProvider = getActiveProvider();
+
+  const mapQ = useMapPois({
+    bbox,
+    zoom,
+    category,
+    collected: effectiveCollected,
+    enabled: view === "map" && search.trim() === "",
+  });
+  const searchQ = usePoiSearch({
+    search,
+    category,
+    collected: effectiveCollected,
+    enabled: search.trim().length > 0,
+  });
+  const listQ = usePoiList({
+    lat: userPos?.lat ?? mapCenter[1],
+    lon: userPos?.lon ?? mapCenter[0],
+    category,
+    collected: effectiveCollected,
+    enabled: view === "list" && search.trim() === "",
+  });
 
   const handleCollected = useCallback(
     (_visit: VisitSuccess) => {
       void invalidateVisits();
+      void queryClient.invalidateQueries({ queryKey: ["pois"] });
     },
-    [invalidateVisits],
+    [invalidateVisits, queryClient],
   );
 
   const visitedIds = useMemo(() => {
@@ -62,44 +82,66 @@ export function MapPage() {
     return new Set(visitsQuery.data.map((v) => v.poi_id));
   }, [visitsQuery.data]);
 
-  // Filter client-side for category plus collected plus search via shared
-  // clustering helpers so launch-volume behavior is covered without network
-  // calls. Server already filters by category, client re-applies for safety.
-  // One shared filtered set for both map and list: category, then
-  // collected-state, then name search in that order. Pure and network-free
-  // so typing never triggers a request.
-  const allFeatures = poisData?.features ?? [];
-  const filteredPois = useMemo(() => {
-    const byCategory = filterPoisByCategory(allFeatures, category);
-    const byCollected = filterPoisByCollected(byCategory, collected, authed ? visitedIds : null);
-    return filterPoisBySearch(byCollected, search);
-  }, [allFeatures, category, collected, authed, visitedIds, search]);
-  // Keep legacy name for shared filtered state.
-  const filteredFeatures = filteredPois;
+  // Server views: map bbox plus zoom, list by distance, search by name.
+  // Search replaces the viewport data on both map and list so results are
+  // individual points regardless of the current zoom.
+  const searchActive = search.trim().length > 0;
+  const mapItems: MapItem[] = searchActive
+    ? (searchQ.data?.features ?? []).map((feature) => ({ kind: "poi" as const, feature }))
+    : mapQ.data
+      ? mapResponseToItems(mapQ.data)
+      : [];
+  const listPois = searchActive ? (searchQ.data?.features ?? []) : (listQ.data?.features ?? []);
+  const sortedPois = useMemo(() => sortPoisForList(listPois, userPos), [listPois, userPos]);
+  const mapMode = searchActive ? "points" : (mapQ.data?.mode ?? "clusters");
+  const total = searchActive
+    ? (searchQ.data?.total ?? 0)
+    : view === "map"
+      ? (mapQ.data?.total ?? 0)
+      : (listQ.data?.total ?? 0);
+  const visibleCount = searchActive
+    ? listPois.length
+    : view === "map"
+      ? mapMode === "clusters"
+        ? total
+        : mapItems.length
+      : sortedPois.length;
+  const isLoading = searchActive
+    ? searchQ.isLoading
+    : view === "map"
+      ? mapQ.isLoading
+      : listQ.isLoading;
+  const error = searchActive ? searchQ.error : view === "map" ? mapQ.error : listQ.error;
 
-  const sortedPois = useMemo(() => {
-    // List ordering: nearest-first when a position exists, by name otherwise.
-    // Map clustering uses filteredPois directly - same filtered set, order
-    // only matters for the list.
-    return sortPoisForList(filteredPois, userPos);
-  }, [filteredPois, userPos]);
+  // Deep link: only the ?poi= value captured at mount flies the map. Later
+  // marker or list clicks set the same param but must not move the viewport.
+  const initialPoiParamRef = useRef(poiParam);
+  const poiParamId = poiParam && !Number.isNaN(Number(poiParam)) ? Number(poiParam) : null;
+  const poiInCurrentData = [
+    ...mapItems,
+    ...listPois.map((feature) => ({ kind: "poi" as const, feature })),
+  ].some((item) => item.kind === "poi" && item.feature.properties.id === poiParamId);
+  const deepLinkQ = usePoiById(poiParamId, !poiInCurrentData);
+  const didInitialDeepLinkRef = useRef(false);
+  const selectedFromDeepLink = resolveSelectedPoi(poiParamId, mapItems, deepLinkQ.data);
 
-  const total = poisData?.total ?? allFeatures.length;
-
-  // Handle poi param deep link: fetch and select if needed
   useEffect(() => {
-    if (poiParam && allFeatures.length > 0) {
-      const id = Number(poiParam);
-      if (!Number.isNaN(id)) {
-        const found = allFeatures.find((f) => f.properties.id === id);
-        if (found) setSelected(found);
-      }
+    if (!selectedFromDeepLink) return;
+    setSelected(selectedFromDeepLink);
+    const isInitialDeepLink =
+      !didInitialDeepLinkRef.current &&
+      initialPoiParamRef.current != null &&
+      String(selectedFromDeepLink.properties.id) === initialPoiParamRef.current;
+    if (isInitialDeepLink) {
+      didInitialDeepLinkRef.current = true;
+      setFlyToPoi(selectedFromDeepLink);
     }
-  }, [poiParam, allFeatures]);
+  }, [selectedFromDeepLink]);
 
   const handleBoundsChange = useCallback(
-    (newBbox: string, _center: [number, number], newZoom: number) => {
+    (newBbox: string, center: [number, number], newZoom: number) => {
       setBbox(newBbox);
+      setMapCenter(center);
       if (Number.isFinite(newZoom)) setZoom(newZoom);
     },
     [],
@@ -134,7 +176,6 @@ export function MapPage() {
 
   const handleCollectedChange = useCallback(
     (v: CollectedFilter) => {
-      // In-memory only - no extra network request on selector change.
       const next = new URLSearchParams(searchParams);
       if (v === "all") next.delete("collected");
       else next.set("collected", v);
@@ -145,7 +186,6 @@ export function MapPage() {
 
   const handleSearchChange = useCallback(
     (s: string) => {
-      // In-memory only - no extra network request per keystroke.
       const next = new URLSearchParams(searchParams);
       if (s) next.set("q", s);
       else {
@@ -187,7 +227,7 @@ export function MapPage() {
         onCollectedChange={handleCollectedChange}
         onSearchChange={handleSearchChange}
         total={total}
-        visibleCount={filteredFeatures.length}
+        visibleCount={visibleCount}
         isAuthed={authed}
       />
 
@@ -215,8 +255,9 @@ export function MapPage() {
       {view === "map" && (
         <div className="map-wrapper">
           <MapView
-            items={filteredPois.map((feature) => ({ kind: "poi" as const, feature }))}
+            items={mapItems}
             selectedPoi={selected}
+            flyToPoi={flyToPoi}
             onSelect={handleSelect}
             userPosition={userPos}
             onBoundsChange={handleBoundsChange}
@@ -247,7 +288,7 @@ export function MapPage() {
               {t("map.loadFailed", { message: (error as Error).message })}
             </div>
           )}
-          {!isLoading && !error && zoom <= 8 && total > 0 && (
+          {!isLoading && !error && mapMode === "clusters" && total > 0 && (
             <div className="map-cluster-hint" data-testid="cluster-hint">
               {t("map.clusterHint", { count: total })}
             </div>
@@ -285,7 +326,7 @@ export function MapPage() {
           <div className="poi-list__header" data-testid="list-count">
             {isLoading
               ? t("map.loading")
-              : `${t("map.places", { count: sortedPois.length })} ${t("map.visibleSuffix", { count: filteredPois.length })}`}
+              : `${t("map.places", { count: sortedPois.length })} ${t("map.visibleSuffix", { count: visibleCount })}`}
           </div>
           {sortedPois.length === 0 && !isLoading ? (
             <div className="poi-list__empty" data-testid="list-empty">
