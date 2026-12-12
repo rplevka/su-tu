@@ -15,10 +15,8 @@ from app.modules.gamification.scoring import (
 from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
-# Map aggregation (§10, §13.1): a non-empty viewport with fewer than this
-# many POIs, or any viewport at/above this zoom, returns points; otherwise a
-# MAP_CLUSTER_CELLS x MAP_CLUSTER_CELLS grid of clusters. Empty filtered
-# viewports below MAP_POINT_ZOOM keep the cluster shape.
+# Map aggregation (§10, §13.1): points under this count or at/above this zoom,
+# otherwise a MAP_CLUSTER_CELLS x MAP_CLUSTER_CELLS grid of clusters.
 MAP_POINT_LIMIT = 1000
 MAP_CLUSTER_CELLS = 24
 MAP_POINT_ZOOM = 14
@@ -291,7 +289,7 @@ async def list_pois_map(
     def empty_payload() -> dict[str, Any]:
         return {
             "type": "FeatureCollection",
-            "mode": "points" if zoom >= MAP_POINT_ZOOM else "clusters",
+            "mode": "points",
             "features": [],
             "total": 0,
             "bbox": bbox,
@@ -323,7 +321,7 @@ async def list_pois_map(
     )
     total = int(total_result.scalar() or 0)
 
-    if zoom >= MAP_POINT_ZOOM or 0 < total < MAP_POINT_LIMIT:
+    if zoom >= MAP_POINT_ZOOM or total <= MAP_POINT_LIMIT:
         categories_by_id = {c.id: c for c in await list_categories(session)}
         stmt = select(Poi).where(and_(*filters)).order_by(Poi.id).limit(MAP_POINT_LIMIT)
         poi_result = await session.execute(stmt)

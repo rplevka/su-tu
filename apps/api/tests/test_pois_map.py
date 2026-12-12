@@ -135,7 +135,7 @@ async def test_map_cluster_merges_and_clamps_max_edge(
 # ---------------------------------------------------------------------------
 async def test_map_cluster_mode_category_filter(client: AsyncClient, monkeypatch):
     await clear_cache()
-    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 1)
+    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 0)
     r = await client.get(
         "/api/v1/pois/map",
         params={
@@ -153,25 +153,43 @@ async def test_map_cluster_mode_category_filter(client: AsyncClient, monkeypatch
         assert set(f["properties"]["category_counts"]) == {"pramen"}
 
 
-async def test_map_cluster_mode_status_filter(client: AsyncClient, monkeypatch):
+async def test_map_cluster_mode_status_filter(
+    client: AsyncClient, db_session, monkeypatch
+):
     await clear_cache()
-    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 1)
-    r = await client.get(
-        "/api/v1/pois/map",
-        params={"bbox": "12.0,48.5,19.0,51.2", "zoom": 7, "status": "hidden"},
+    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 0)
+    marker = f"hidden-map-{uuid.uuid4().hex[:8]}"
+    await db_session.execute(
+        text(
+            """
+        INSERT INTO pois (category_id, name, geom, source, confidence, status)
+        VALUES (1, :name, ST_SetSRID(ST_MakePoint(14.5, 50.0), 4326)::geography,
+                'test', 'high', 'hidden')
+    """
+        ),
+        {"name": marker},
     )
-    assert r.status_code == 200, r.text
-    j = r.json()
-    assert j["mode"] == "clusters"
-    assert j["total"] == 0
-    assert j["features"] == []
+    await db_session.commit()
+    try:
+        r = await client.get(
+            "/api/v1/pois/map",
+            params={"bbox": "12.0,48.5,19.0,51.2", "zoom": 7, "status": "hidden"},
+        )
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert j["mode"] == "clusters"
+        assert j["total"] == 1
+        assert sum(f["properties"]["count"] for f in j["features"]) == 1
+    finally:
+        await db_session.execute(text("DELETE FROM pois WHERE name = :name"), {"name": marker})
+        await db_session.commit()
 
 
 async def test_map_cluster_mode_collected_filter(
     client: AsyncClient, db_session, monkeypatch
 ):
     await clear_cache()
-    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 1)
+    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 0)
     access, email = await _register_and_login(client)
     await _insert_visit_for_first_poi(db_session, email)
     r = await client.get(
