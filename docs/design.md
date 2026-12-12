@@ -227,7 +227,7 @@ DIBAVOD gives river axes but not explicit confluence points. Algorithm:
 
 ### 6.5 Scale Estimate
 
-Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. The published set now exceeds 27,400 POIs after the bulk imports (§21). PostGIS handles this easily; map views above 10k POIs rely on server-side clustering (§10). Design supports 100k+ without change (partial indexes, tile caching).
+Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. The published set now exceeds 27,400 POIs after the bulk imports (§21). PostGIS handles this easily; the map engages server-side clustering once a viewport holds more than 1000 POIs (§10), so the full set never ships to the client. Design supports 100k+ without change (partial indexes, tile caching).
 
 ### 6.6 Attribution
 
@@ -368,7 +368,7 @@ Shared tokens (colors per category, radius, icon sets) in `packages/shared`. Web
 - **Base tiles:** OSM Standard raster for v1 velocity (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) with visible OSM attribution per OSMF tile policy. Web builds its MapLibre v8 raster style in code from a small provider registry that ships only `osm` for now and accepts new raster providers later without touching call sites, plus full style override via `VITE_MAP_STYLE`. Vector PMTiles self-host stays deferred until traffic or styling needs it.
 - **Style:** MapLibre v8 raster styles built in code from the active provider. No checked-in bright fork for v1. Custom water emphasis can return as a provider later.
 - **Client:** `maplibre-gl` on web with raster sources. On mobile render base tiles through URL templates so the same provider ids work there too. Avoid `mapbox-gl` (license).
-- **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois/map?bbox=&zoom=&category=&status=&collected=` → GeoJSON with server-side clustering. Points are returned at zoom 14+ or when the viewport holds 1000 or fewer POIs; otherwise the server returns a 24x24 grid of cluster features with counts. Web fetches one settled viewport at a time and does not cluster client-side. Cache in Redis keyed by bbox, zoom, and filters 5m (`X-Cache: HIT|MISS`).
+- **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois/map?bbox=&zoom=&category=&status=&collected=` → GeoJSON with server-side clustering. Points are returned at zoom 14+ or when the viewport holds 1000 or fewer POIs, capped at 1000 points (`truncated: true` when more match); otherwise the server returns a 24x24 grid of cluster features with counts. Web fetches one settled viewport at a time and does not cluster client-side. Cache in Redis keyed by bbox, zoom, and filters 5m (`X-Cache: HIT|MISS|BYPASS`, BYPASS for uncacheable collected-filtered requests).
 - **Shading/terrain:** optional hillshade via `dem` source (CUZK DEM) - nice but not v1.
 
 ---
@@ -447,7 +447,7 @@ POIs:
   GET  /pois/map?bbox=&zoom=&category=&status=published&collected=all
                                  (map payload: points or server clusters, §10)
   GET  /pois/{id}
-  GET  /pois/near?lat=&lon=&radius_m=&category=&status=published&collected=all
+  GET  /pois/near?lat=&lon=&radius_m=&category=&status=published&search=&collected=all
                                  (alternative to bbox for list view)
   collected=all|collected|not_collected; anonymous collected=collected returns
   an empty result, anonymous not_collected behaves as all
@@ -494,7 +494,7 @@ Admin (role=admin):
 
 ### 13.3 Filtering & Pagination
 
-- `bbox` is `minLon,minLat,maxLon,maxLat`. Raw POI queries (`/pois`, `/pois/near`) validate and cap area to avoid full-table scans (max ~2 deg). `/pois/map` does not apply the 2 deg cap; it validates bbox shape and bounds, and its response is capped at 1000 points or a 24x24 cluster grid. Enforce `GIST` usage.
+- `bbox` is `minLon,minLat,maxLon,maxLat`. The `bbox` parameter on `/pois` is capped at ~2 degrees width/height to avoid full-table scans. `/pois/near` takes no bbox; it validates `lat`/`lon` and caps `radius_m` at 500 km. `/pois/map` skips the bbox area cap but validates bbox shape and bounds, and its response is capped at 1000 points or a 24x24 cluster grid. Enforce `GIST` usage.
 - Pagination `limit<=100`, `offset` or cursor for list view.
 - Search is `ILIKE` with `pg_trgm` on `unaccent(name)` and `unaccent(alt_names)`, so unaccented queries match accented names. LIKE wildcards in user input are escaped. Avoid full-text complexity.
 
