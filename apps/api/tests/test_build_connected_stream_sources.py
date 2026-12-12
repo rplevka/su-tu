@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import struct
 import zlib
@@ -11,6 +12,8 @@ import pytest
 
 from etl import build_connected_stream_sources
 from etl.build_connected_stream_sources import (
+    _anchor_names,
+    _read_confluences,
     build_candidates,
     endpoint_way,
     main,
@@ -333,3 +336,48 @@ def test_endpoint_way_uses_normalized_name_index() -> None:
     assert endpoint_way(index, "MOSTENICA", 4) == ways[1]
     assert endpoint_way(index, "mostenica", 99) == ways[0]
     assert endpoint_way(index, "Other", 4) is None
+
+
+def test_anchor_names_accepts_names_list() -> None:
+    assert _anchor_names(["Lohbach", "Schwarzbach"], "Soutok Lohbach a Schwarzbach") == (
+        "Lohbach",
+        "Schwarzbach",
+    )
+    assert _anchor_names({"names": ["Lohbach", "Schwarzbach"]}, "fallback") == (
+        "Lohbach",
+        "Schwarzbach",
+    )
+    assert _anchor_names(None, "fallback") == ("fallback",)
+
+
+def test_read_confluences_list_payload_anchors_candidate() -> None:
+    class _Result:
+        def all(self) -> list[tuple[int, str, float, float, list[str]]]:
+            return [
+                (7, "Soutok Lohbach a Schwarzbach", 12.5001, 49.5001, ["Lohbach", "Schwarzbach"])
+            ]
+
+    class _Session:
+        async def execute(self, _statement: object) -> _Result:
+            return _Result()
+
+    anchors = asyncio.run(_read_confluences(_Session()))  # type: ignore[arg-type]
+
+    assert [anchor.names for anchor in anchors] == [("Lohbach", "Schwarzbach")]
+
+    relation = WaterwayRelation(
+        relation_id=110,
+        name="Lohbach",
+        waterway="stream",
+        tags={"name": "Lohbach", "waterway": "stream"},
+        member_way_ids=(10,),
+        member_roles=("main_stream",),
+    )
+    ways = [NetworkWay(10, "Lohbach", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+
+    candidates, _stats = build_candidates(
+        [relation], ways, coords, [], anchors, [], {10: (1, 2, 3)}, "test"
+    )
+
+    assert candidates[0]["anchor_confluence_id"] == 7

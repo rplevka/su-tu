@@ -160,7 +160,7 @@ def build_candidates(
 
 
 def _anchor_names(metadata: object, fallback: str) -> tuple[str, ...]:
-    """Read confluence member names from POI metadata, falling back to its name."""
+    """Read confluence member names from a metadata object or a names list."""
     payload: object = metadata
     if isinstance(payload, str):
         try:
@@ -168,11 +168,11 @@ def _anchor_names(metadata: object, fallback: str) -> tuple[str, ...]:
         except json.JSONDecodeError:
             payload = None
     if isinstance(payload, Mapping):
-        raw = payload.get("names")
-        if isinstance(raw, list):
-            names = tuple(str(item).strip() for item in raw if str(item).strip())
-            if names:
-                return names
+        payload = payload.get("names")
+    if isinstance(payload, (list, tuple)):
+        names = tuple(str(item).strip() for item in payload if str(item).strip())
+        if names:
+            return names
     return (fallback,) if fallback else ()
 
 
