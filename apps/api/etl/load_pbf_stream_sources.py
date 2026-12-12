@@ -11,14 +11,34 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from shapely.geometry import Point
+from shapely.geometry.base import BaseGeometry
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from etl.country_boundaries import load_boundary
 from etl.launch_volume import LaunchCandidate
 from etl.load_pbf_springs import load_rows
+
+_FIXTURES = Path(__file__).resolve().parent / "fixtures"
+_CZECH_BOUNDARY = _FIXTURES / "czechia_boundary.geojson"
+_SLOVAK_BOUNDARY = _FIXTURES / "slovakia_boundary.geojson"
+
+
+@lru_cache(maxsize=1)
+def _country_boundaries() -> tuple[BaseGeometry, BaseGeometry]:
+    """Load CZ and SK boundary polygons once per process."""
+    return load_boundary(_CZECH_BOUNDARY), load_boundary(_SLOVAK_BOUNDARY)
+
+
+def point_in_cz_sk(lon: float, lat: float) -> bool:
+    """Return true when the point is covered by Czechia or Slovakia."""
+    point = Point(lon, lat)
+    return any(boundary.covers(point) for boundary in _country_boundaries())
 
 
 def stream_source_name(tags: Mapping[str, str], fallback: str) -> str:
@@ -429,7 +449,7 @@ async def _hide_existing_stream_rows(
     session: AsyncSession,
     source_ids: set[str],
 ) -> int:
-    """Hide published stream rows for source ids that dropped to low confidence."""
+    """Hide published stream rows for source ids that no longer publish."""
     if not source_ids:
         return 0
     result = await session.execute(
@@ -472,10 +492,11 @@ async def load_stream_rows(
 ) -> dict[str, int]:
     """Load stream sources, skipping ones already represented by a named spring.
 
-    High and medium source-confidence rows are published and existing rows are
-    refreshed. Low rows are staged for review and their existing rows hidden.
-    Published stream rows absent from this batch are hidden unless
-    ``hide_stale`` is false.
+    High and medium source-confidence rows inside CZ or SK are published and
+    existing rows are refreshed. Low rows are staged for review and their
+    existing rows hidden. Candidates outside both countries are skipped and
+    their existing rows hidden. Published stream rows absent from this batch are
+    hidden unless ``hide_stale`` is false.
     """
     springs = await _existing_springs(session)
     stem_counts: Counter[str] = Counter()
@@ -492,10 +513,16 @@ async def load_stream_rows(
             )
         ].append(spring)
     kept: list[LaunchCandidate] = []
+    outside_rows: list[LaunchCandidate] = []
     skipped_spring_match = 0
+    skipped_outside_boundary = 0
     for row in rows:
         if _spring_match(row, grid, spring_radius_m, stream_spring_radius_m, stem_counts):
             skipped_spring_match += 1
+            continue
+        if not point_in_cz_sk(row.lon, row.lat):
+            outside_rows.append(row)
+            skipped_outside_boundary += 1
             continue
         kept.append(row)
     low_rows: list[LaunchCandidate] = []
@@ -510,10 +537,12 @@ async def load_stream_rows(
     hidden_low_existing = await _hide_existing_stream_rows(
         session, {row.source_id for row in low_rows}
     )
+    await _hide_existing_stream_rows(session, {row.source_id for row in outside_rows})
     stats = await load_rows(session, publishable)
     stats["refreshed_existing"] = refreshed_existing
     stats["hidden_low_existing"] = hidden_low_existing
     stats["staged_low_confidence"] = staged_low_confidence
+    stats["skipped_outside_boundary"] = skipped_outside_boundary
     stats["hidden_stale"] = (
         await _hide_stale_stream_rows(session, {row.source_id for row in publishable})
         if hide_stale
@@ -593,6 +622,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"skipped_nearby={result['skipped_nearby']} "
         f"skipped_seed_nearby={result['skipped_seed_nearby']} "
         f"skipped_spring_match={result['skipped_spring_match']} "
+        f"skipped_outside_boundary={result['skipped_outside_boundary']} "
         f"staged_low_confidence={result['staged_low_confidence']} "
         f"refreshed_existing={result['refreshed_existing']} "
         f"hidden_low_existing={result['hidden_low_existing']} "

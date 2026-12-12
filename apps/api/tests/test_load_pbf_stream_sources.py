@@ -11,6 +11,7 @@ from etl.launch_volume import LaunchCandidate
 from etl.load_pbf_stream_sources import (
     load_stream_rows,
     normalize_water_name,
+    point_in_cz_sk,
     river_names_match,
     rows_from_payload,
     spring_marks_river_source,
@@ -262,7 +263,7 @@ async def _insert_stream_stub(db_session, source_id: str, name: str) -> None:
             "INSERT INTO pois (category_id, slug, name, geom, source, "
             "source_id, source_version, confidence, status, metadata) "
             "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
-            ":slug, :name, ST_GeogFromText('SRID=4326;POINT(12.4 49.4)'), "
+            ":slug, :name, ST_GeogFromText('SRID=4326;POINT(13.4 49.6)'), "
             "'test', :source_id, 'test', 'low', 'hidden', "
             '\'{"point_type": "stream_source"}\'::jsonb)'
         ),
@@ -279,8 +280,8 @@ async def _insert_stream_poi(
     db_session,
     source_id: str,
     *,
-    lon: float = 12.5,
-    lat: float = 49.5,
+    lon: float = 13.5,
+    lat: float = 49.7,
     name: str = "Seed stream",
     status: str = "published",
     confidence: str = "low",
@@ -324,7 +325,7 @@ async def test_load_stream_rows_uses_normal_100m_dedup(db_session) -> None:
                 "source_id, source_version, confidence, status, metadata) "
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-stream-anchor', 'Anchor', "
-                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), "
                 "'test', :anchor_id, 'test', 'low', 'published', '{}'::jsonb)"
             ),
             {"anchor_id": anchor_id},
@@ -333,7 +334,7 @@ async def test_load_stream_rows_uses_normal_100m_dedup(db_session) -> None:
 
         stats = await load_stream_rows(
             db_session,
-            [row_for(source_id, 12.5005, 49.5)],
+            [row_for(source_id, 13.5005, 49.7)],
         )
 
         assert stats["inserted"] == 0
@@ -346,7 +347,7 @@ async def test_load_stream_rows_uses_normal_100m_dedup(db_session) -> None:
 @pytest.mark.asyncio
 async def test_load_stream_rows_inserts_and_is_idempotent(db_session) -> None:
     source_id = "osm:relation:test-stream-far"
-    rows = [row_for(source_id, 12.6, 49.6)]
+    rows = [row_for(source_id, 13.6, 49.6)]
     try:
         first = await load_stream_rows(db_session, rows)
         assert first["inserted"] == 1
@@ -388,7 +389,7 @@ async def test_load_stream_rows_skips_named_spring_within_5km(db_session) -> Non
                 "source_id, source_version, confidence, status, metadata) "
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-handlovka-spring', 'Prameň Handlovky', "
-                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), "
                 "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
             ),
             {"spring_id": spring_id},
@@ -397,7 +398,7 @@ async def test_load_stream_rows_skips_named_spring_within_5km(db_session) -> Non
 
         stats = await load_stream_rows(
             db_session,
-            [row_for(stream_id, 12.52, 49.5, "Handlovka")],
+            [row_for(stream_id, 13.52, 49.7, "Handlovka")],
         )
 
         assert stats["inserted"] == 0
@@ -417,7 +418,7 @@ async def test_load_stream_rows_skips_river_spring_within_20km(db_session) -> No
                 "source_id, source_version, confidence, status, metadata) "
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-nitra-spring', 'Prameň rieky Nitra', "
-                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), "
                 "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
             ),
             {"spring_id": spring_id},
@@ -426,7 +427,7 @@ async def test_load_stream_rows_skips_river_spring_within_20km(db_session) -> No
 
         stats = await load_stream_rows(
             db_session,
-            [row_for(stream_id, 12.5, 49.57, "Nitra", {"waterway": "river"})],
+            [row_for(stream_id, 13.5, 49.77, "Nitra", {"waterway": "river"})],
         )
 
         assert stats["inserted"] == 0
@@ -446,7 +447,7 @@ async def test_load_stream_rows_keeps_distant_stream_without_river_tag(db_sessio
                 "source_id, source_version, confidence, status, metadata) "
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-hlboky-spring', 'Hlboký potok', "
-                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), "
                 "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
             ),
             {"spring_id": spring_id},
@@ -455,7 +456,7 @@ async def test_load_stream_rows_keeps_distant_stream_without_river_tag(db_sessio
 
         stats = await load_stream_rows(
             db_session,
-            [row_for(stream_id, 12.5, 49.64, "Hlboký potok", {"waterway": "stream"})],
+            [row_for(stream_id, 13.5, 49.84, "Hlboký potok", {"waterway": "stream"})],
         )
 
         assert stats["inserted"] == 1
@@ -475,7 +476,7 @@ async def test_load_stream_rows_skips_explicit_river_source_within_30km(db_sessi
                 "source_id, source_version, confidence, status, metadata) "
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-revuca-spring', 'prameň rieky Revúca', "
-                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), "
                 "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
             ),
             {"spring_id": spring_id},
@@ -484,7 +485,7 @@ async def test_load_stream_rows_skips_explicit_river_source_within_30km(db_sessi
 
         stats = await load_stream_rows(
             db_session,
-            [row_for(stream_id, 12.5, 49.725, "Revúca", {"waterway": "river"})],
+            [row_for(stream_id, 13.5, 49.925, "Revúca", {"waterway": "river"})],
         )
 
         assert stats["inserted"] == 0
@@ -507,7 +508,7 @@ async def test_load_stream_rows_keeps_river_spring_beyond_15km_without_marker(db
                 "source_id, source_version, confidence, status, metadata) "
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-zlaty-spring', 'Zlatý pramen', "
-                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), "
                 "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
             ),
             {"spring_id": spring_id},
@@ -516,7 +517,7 @@ async def test_load_stream_rows_keeps_river_spring_beyond_15km_without_marker(db
 
         stats = await load_stream_rows(
             db_session,
-            [row_for(stream_id, 12.5, 49.666, "Zlatý potok", {"waterway": "river"})],
+            [row_for(stream_id, 13.5, 49.926, "Zlatý potok", {"waterway": "river"})],
         )
 
         assert stats["inserted"] == 1
@@ -528,7 +529,7 @@ async def test_load_stream_rows_keeps_river_spring_beyond_15km_without_marker(db
 @pytest.mark.asyncio
 async def test_load_stream_rows_stages_low_confidence(db_session) -> None:
     source_id = "osm:relation:test-low-confidence"
-    row = row_for(source_id, 12.5, 49.5, "Test")
+    row = row_for(source_id, 13.5, 49.7, "Test")
     row.metadata["source_confidence"] = "low"
 
     try:
@@ -558,7 +559,7 @@ async def test_load_stream_rows_stages_low_confidence(db_session) -> None:
 @pytest.mark.asyncio
 async def test_load_stream_rows_stages_low_confidence_idempotently(db_session) -> None:
     source_id = "osm:relation:test-low-confidence-again"
-    row = row_for(source_id, 12.51, 49.51, "Test again")
+    row = row_for(source_id, 13.51, 49.71, "Test again")
     row.metadata["source_confidence"] = "low"
 
     try:
@@ -582,7 +583,7 @@ async def test_load_stream_rows_stages_low_confidence_idempotently(db_session) -
 @pytest.mark.asyncio
 async def test_load_stream_rows_keeps_publishable_connected_row(db_session) -> None:
     source_id = "osm:relation:test-connected-publish"
-    row = row_for(source_id, 12.7, 49.7, "Test connected")
+    row = row_for(source_id, 13.7, 49.7, "Test connected")
     row.confidence = "medium"
     row.metadata.update(
         {
@@ -619,7 +620,7 @@ async def test_load_stream_rows_hides_stale_connected_row(db_session) -> None:
             "source_version, confidence, status, metadata) "
             "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
             "'test-stale-connected', 'Stale', "
-            "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), 'osm', :source_id, "
+            "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), 'osm', :source_id, "
             "'test', 'low', 'published', "
             '\'{"point_type":"stream_source","source_method":"connected_named_network"}\'::jsonb)'
         ),
@@ -680,7 +681,7 @@ async def test_load_stream_rows_refreshes_hidden_row(db_session) -> None:
             "branch_count": 0,
         },
     )
-    row = row_for(source_id, 12.75, 49.75, "New name")
+    row = row_for(source_id, 13.75, 49.75, "New name")
     row.confidence = "medium"
     row.source_version = "new-version"
     row.metadata.update(
@@ -709,7 +710,7 @@ async def test_load_stream_rows_refreshes_hidden_row(db_session) -> None:
         assert status == "published"
         assert confidence == "medium"
         assert version == "new-version"
-        assert lon == pytest.approx(12.75)
+        assert lon == pytest.approx(13.75)
         assert lat == pytest.approx(49.75)
         assert metadata["source_confidence"] == "high"
         assert metadata["branch_count"] == 2
@@ -728,7 +729,7 @@ async def test_load_stream_rows_refreshes_old_method_row(db_session) -> None:
             "source_confidence": "low",
         },
     )
-    row = row_for(source_id, 12.8, 49.8, "Refreshed stream")
+    row = row_for(source_id, 13.8, 49.8, "Refreshed stream")
     row.confidence = "medium"
     row.metadata.update(
         {
@@ -765,7 +766,7 @@ async def test_load_stream_rows_low_confidence_hides_existing_row(db_session) ->
             "source_confidence": "medium",
         },
     )
-    row = row_for(source_id, 12.9, 49.9, "Now low")
+    row = row_for(source_id, 13.9, 49.9, "Now low")
     row.metadata["source_confidence"] = "low"
 
     try:
@@ -791,7 +792,7 @@ async def test_load_stream_rows_low_confidence_hides_existing_row(db_session) ->
 @pytest.mark.asyncio
 async def test_load_stream_rows_stages_unknown_confidence(db_session) -> None:
     source_id = "osm:relation:test-unknown-confidence"
-    row = row_for(source_id, 12.6, 49.6, "Unknown confidence")
+    row = row_for(source_id, 13.6, 49.6, "Unknown confidence")
     row.metadata["source_confidence"] = "unexpected"
 
     try:
@@ -835,3 +836,64 @@ def test_stream_source_metadata_guards_malformed_numeric_fields() -> None:
     assert metadata["gap_snapped_m"] == 0.0
     assert metadata["lake_bridge_m"] == 0.0
     assert metadata["branch_count"] == 0
+
+
+def test_point_in_cz_sk_accepts_both_countries_and_rejects_hungary() -> None:
+    assert point_in_cz_sk(14.4378, 50.0755) is True
+    assert point_in_cz_sk(17.1077, 48.1486) is True
+    assert point_in_cz_sk(19.0402, 47.4979) is False
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_skips_outside_boundary(db_session) -> None:
+    source_id = "osm:relation:test-outside-boundary"
+    row = row_for(source_id, 19.0402, 47.4979, "Hungary stream")
+
+    try:
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["skipped_outside_boundary"] == 1
+        assert stats["inserted"] == 0
+        assert stats["staged_low_confidence"] == 0
+        count = await db_session.scalar(
+            text("SELECT count(*) FROM pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert count == 0
+    finally:
+        await db_session.execute(
+            text("DELETE FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        await db_session.commit()
+        await _delete_rows(db_session, [source_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_hides_existing_outside_boundary_row(db_session) -> None:
+    source_id = "osm:relation:test-outside-existing"
+    await _insert_stream_poi(
+        db_session,
+        source_id,
+        lon=19.0402,
+        lat=47.4979,
+        metadata={
+            "source_method": "connected_named_network",
+            "source_confidence": "high",
+        },
+    )
+    row = row_for(source_id, 19.0401, 47.4978, "Hungary stream refreshed")
+    row.confidence = "medium"
+
+    try:
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["skipped_outside_boundary"] == 1
+        assert stats["refreshed_existing"] == 0
+        status = await db_session.scalar(
+            text("SELECT status FROM pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert status == "hidden"
+    finally:
+        await _delete_rows(db_session, [source_id])

@@ -388,6 +388,9 @@ Loader behavior:
 - An existing published stream row whose new candidate is `low` is set to
   `hidden`.
 - The 5/15/30 km spring-name guard still runs before any of this.
+- Candidates outside Czechia and Slovakia are skipped and counted as
+  `skipped_outside_boundary`. Existing published rows for those source ids are
+  hidden, and outside candidates are never published, staged, or refreshed.
 - Stale cleanup is on by default: every published `point_type=stream_source`
   row whose `source_id` is absent from the publishable batch is hidden. Use
   `--no-hide-stale` for a partial fixture or a country slice; without it a
