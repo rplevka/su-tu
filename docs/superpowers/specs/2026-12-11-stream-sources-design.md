@@ -83,8 +83,9 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
   name root and compatible stream type is within 5 km. This catches lakes and
   relation gaps where the real spring is not a relation member.
 - For `waterway=river` sources use a 15 km radius and require every
-  significant name stem to match. A spring name with an explicit river marker
-  gets 30 km. This catches Nitra at 7.7 km and Revúca at 24.9 km; generic
+  significant name stem to match. A spring name with an explicit river marker,
+  or a river stem shared by at most two stream sources, gets 30 km. This
+  catches Nitra at 7.7 km, Revúca at 24.9 km, and Vltava at 27.5 km; generic
   stream names stay on the 5 km rule.
 - Skip if that node has no coordinate or falls outside the committed Czech
   boundary polygon.

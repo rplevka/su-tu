@@ -286,10 +286,11 @@ Rules:
 - Skip a stream source when an existing published spring with a matching
   significant name root is within 5 km. Stream-type words must also match, so
   `Suchý potok` does not match `Suchý jarok`. For `waterway=river` sources the
-  radius is 15 km and every significant name stem must match; a spring name
-  with an explicit river marker such as `Prameň rieky Nitra` gets 30 km. This
-  catches Nitra at 7.7 km and Revúca at 24.9 km while generic names such as
-  `Zlatý potok` stay on the short radius. 341 such duplicates were hidden on
+  radius is 15 km and every significant name stem must match. A spring name
+  with an explicit river marker such as `Prameň rieky Nitra`, or a river stem
+  shared by at most two stream sources, gets 30 km. This catches Nitra at
+  7.7 km, Revúca at 24.9 km, and Vltava at 27.5 km while generic names such as
+  `Zlatý potok` stay on the short radius. 343 such duplicates were hidden on
   2026-12-12.
 
 Snapshot 2026-12-12: 6,417 named river/stream relations, 6,156 source
