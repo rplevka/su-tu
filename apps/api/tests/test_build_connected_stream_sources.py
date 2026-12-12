@@ -10,7 +10,12 @@ from pathlib import Path
 import pytest
 
 from etl import build_connected_stream_sources
-from etl.build_connected_stream_sources import build_candidates, main
+from etl.build_connected_stream_sources import (
+    build_candidates,
+    endpoint_way,
+    main,
+    ways_by_name_index,
+)
 from etl.pbf_stream_sources import WaterwayRelation
 from etl.stream_network import ConfluenceAnchor, NetworkWay, SpringAnchor
 
@@ -90,17 +95,26 @@ def _relation_msg(
 
 
 def _tiny_pbf(path: Path) -> None:
-    strings = ["", "waterway", "stream", "name", "Test"]
+    strings = ["", "waterway", "stream", "name", "Test", "natural", "water"]
     stringtable = b"".join(_field_bytes(1, value.encode()) for value in strings)
     nodes = b"".join(
         _field_bytes(1, _node(node_id, lon, lat))
-        for node_id, lon, lat in ((20, 12.50, 49.50), (21, 12.51, 49.50), (22, 12.52, 49.50))
+        for node_id, lon, lat in (
+            (20, 12.50, 49.50),
+            (21, 12.51, 49.50),
+            (22, 12.52, 49.50),
+            (30, 12.60, 49.60),
+            (31, 12.61, 49.60),
+            (32, 12.61, 49.61),
+            (33, 12.60, 49.61),
+        )
     )
     way = _field_bytes(3, _way(10, keys=[1, 3], vals=[2, 4], refs=[20, 21, 22]))
+    pond = _field_bytes(3, _way(12, keys=[5], vals=[6], refs=[30, 31, 32, 33, 30]))
     relation = _field_bytes(4, _relation_msg(100, keys=[1, 3], vals=[2, 4], member_way_ids=[10]))
     block = (
         _field_bytes(1, stringtable)
-        + _field_bytes(2, nodes + way + relation)
+        + _field_bytes(2, nodes + way + pond + relation)
         + _field_varint(17, 100)
         + _field_varint(19, 0)
         + _field_varint(20, 0)
@@ -242,7 +256,7 @@ def test_build_candidates_records_gap_bridge_and_endpoint_way():
 
 def test_cli_writes_candidates_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pbf = tmp_path / "tiny.osm.pbf"
-    out = tmp_path / "candidates.json"
+    out = tmp_path / "nested" / "candidates.json"
     _tiny_pbf(pbf)
 
     async def _no_anchors(_url: str) -> tuple[list[ConfluenceAnchor], list[SpringAnchor]]:
@@ -274,3 +288,48 @@ def test_cli_writes_candidates_json(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert candidate["way_id"] == 10
     assert candidate["member_role"] == ""
     assert candidate["source_confidence"] == "medium"
+
+
+def test_read_pbf_inputs_default_skips_water_polygons(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pbf = tmp_path / "tiny.osm.pbf"
+    _tiny_pbf(pbf)
+
+    def _unexpected(_path: Path) -> None:
+        raise AssertionError("read_bank_inputs must not run without lake bridges")
+
+    monkeypatch.setattr(build_connected_stream_sources, "read_bank_inputs", _unexpected)
+
+    relations, ways, coords, polygons, _refs = build_connected_stream_sources._read_pbf_inputs(
+        [pbf]
+    )
+
+    assert polygons == []
+    assert [way.way_id for way in ways] == [10]
+    assert 30 not in coords
+    assert len(relations) == 1
+
+
+def test_read_pbf_inputs_lake_bridges_reads_water_polygons(tmp_path: Path) -> None:
+    pbf = tmp_path / "tiny.osm.pbf"
+    _tiny_pbf(pbf)
+
+    _relations, _ways, coords, polygons, _refs = build_connected_stream_sources._read_pbf_inputs(
+        [pbf], lake_bridges=True
+    )
+
+    assert [polygon.osm_id for polygon in polygons] == [12]
+    assert {30, 31, 32, 33} <= coords.keys()
+
+
+def test_endpoint_way_uses_normalized_name_index() -> None:
+    ways = [
+        NetworkWay(10, "Moštenica", (1, 2)),
+        NetworkWay(11, "Moštenica", (3, 4)),
+    ]
+    index = ways_by_name_index(ways)
+
+    assert endpoint_way(index, "MOSTENICA", 4) == ways[1]
+    assert endpoint_way(index, "mostenica", 99) == ways[0]
+    assert endpoint_way(index, "Other", 4) is None

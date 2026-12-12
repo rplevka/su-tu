@@ -29,6 +29,7 @@ from etl.pbf_confluences import (
     WaterPolygon,
     read_bank_inputs,
     read_node_coords,
+    read_waterway_ways,
     read_way_refs,
 )
 from etl.pbf_stream_sources import WaterwayRelation, read_waterway_relations, select_mouth_node
@@ -51,34 +52,39 @@ from etl.stream_network import (
 _MOUTH_ROLES = ("main_stream", "")
 
 
-def _endpoint_way(
-    ways: Sequence[NetworkWay],
+def ways_by_name_index(ways: Sequence[NetworkWay]) -> dict[str, list[NetworkWay]]:
+    """Index named ways by normalized primary name, keeping input order."""
+    index: dict[str, list[NetworkWay]] = {}
+    for way in ways:
+        index.setdefault(normalize_name(way.name), []).append(way)
+    return index
+
+
+def endpoint_way(
+    index: Mapping[str, Sequence[NetworkWay]],
     name: str,
     node_id: int,
 ) -> NetworkWay | None:
     """Return the named way that carries ``node_id``, with a name-group fallback."""
-    key = normalize_name(name)
-    fallback: NetworkWay | None = None
-    for way in ways:
-        if normalize_name(way.name) != key:
-            continue
-        if fallback is None:
-            fallback = way
+    group = index.get(normalize_name(name), ())
+    if not group:
+        return None
+    for way in group:
         if node_id in way.node_refs:
             return way
-    return fallback
+    return group[0]
 
 
 def _candidate(
     relation: WaterwayRelation,
-    ways: Sequence[NetworkWay],
+    index: Mapping[str, Sequence[NetworkWay]],
     anchor: Anchor,
     confidence: str,
     result: UpstreamResult,
     source_version: str,
 ) -> dict[str, Any]:
     """Map one resolved relation to the fixture candidate shape."""
-    way = _endpoint_way(ways, relation.name, result.node_id)
+    way = endpoint_way(index, relation.name, result.node_id)
     roles = dict(zip(relation.member_way_ids, relation.member_roles, strict=False))
     way_id = way.way_id if way is not None else 0
     return {
@@ -121,6 +127,7 @@ def build_candidates(
     add_gap_bridges(graph)
     add_lake_bridges(graph)
 
+    index = ways_by_name_index(ways)
     confluence_points = [(item.lon, item.lat) for item in confluences]
     candidates: list[dict[str, Any]] = []
     stats = {
@@ -147,7 +154,7 @@ def build_candidates(
             stats["skipped_spring_endpoint"] += 1
             continue
         confidence = classify_confidence(anchor, result, None, confluences, relation.name)
-        candidates.append(_candidate(relation, ways, anchor, confidence, result, source_version))
+        candidates.append(_candidate(relation, index, anchor, confidence, result, source_version))
     stats["candidates"] = len(candidates)
     return candidates, stats
 
@@ -240,6 +247,8 @@ def _database_url(explicit: str | None) -> str:
 
 def _read_pbf_inputs(
     pbf_paths: Sequence[Path],
+    *,
+    lake_bridges: bool = False,
 ) -> tuple[
     list[WaterwayRelation],
     list[NetworkWay],
@@ -247,7 +256,11 @@ def _read_pbf_inputs(
     list[WaterPolygon],
     dict[int, tuple[int, ...]],
 ]:
-    """Read relations, named ways, coordinates, polygons, and way refs."""
+    """Read relations, named ways, coordinates, and way refs.
+
+    Water polygons and their ring coordinates are read only when
+    ``lake_bridges`` is set, because the full CZ+SK ring set is large.
+    """
     relations: list[WaterwayRelation] = []
     for path in pbf_paths:
         relations.extend(read_waterway_relations(path))
@@ -259,8 +272,11 @@ def _read_pbf_inputs(
     refs_by_way: dict[int, tuple[int, ...]] = {}
     member_ids = {way_id for relation in relations for way_id in relation.member_way_ids}
     for path in pbf_paths:
-        file_ways, _infra_nodes, file_polygons = read_bank_inputs(path)
-        polygons.extend(file_polygons)
+        if lake_bridges:
+            file_ways, _infra_nodes, file_polygons = read_bank_inputs(path)
+            polygons.extend(file_polygons)
+        else:
+            file_ways, _infra_nodes = read_waterway_ways(path)
         for way in file_ways:
             if normalize_name(way.name) not in used_names:
                 continue
@@ -312,6 +328,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         default="osm-pbf",
         help="Source version recorded on candidates",
     )
+    parser.add_argument(
+        "--lake-bridges",
+        action="store_true",
+        help="Read water polygons and allow lakes up to 2 km to bridge the walk",
+    )
     args = parser.parse_args(argv)
 
     pbf_paths = [Path(value) for value in args.pbf]
@@ -320,7 +341,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"PBF not found: {path}", file=sys.stderr)
             return 2
 
-    relations, ways, coords, polygons, refs_by_way = _read_pbf_inputs(pbf_paths)
+    relations, ways, coords, polygons, refs_by_way = _read_pbf_inputs(
+        pbf_paths, lake_bridges=args.lake_bridges
+    )
     confluences, springs = asyncio.run(_load_anchor_rows(_database_url(args.database_url)))
     candidates, stats = build_candidates(
         relations,
@@ -338,9 +361,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "source_version": args.source_version,
         "candidates": candidates,
     }
-    Path(args.out).write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(stats, ensure_ascii=False))
     return 0
 
