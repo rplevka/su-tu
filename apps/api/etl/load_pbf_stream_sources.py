@@ -5,11 +5,17 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
+import re
+import unicodedata
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from etl.launch_volume import LaunchCandidate
@@ -23,6 +29,33 @@ def stream_source_name(tags: Mapping[str, str], fallback: str) -> str:
         or str(fallback or "").strip()
         or str(tags.get("name") or "").strip()
     )
+
+
+def normalize_water_name(name: str) -> str:
+    """Lowercase, strip diacritics and common spring prefixes."""
+    value = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    value = re.sub(r"[^a-z0-9]+", " ", value).strip()
+    for prefix in (
+        "pramen rieky ",
+        "pramen reky ",
+        "pramen ",
+        "studanka ",
+        "studna ",
+        "source ",
+        "spring ",
+    ):
+        if value.startswith(prefix):
+            value = value[len(prefix) :].strip()
+    return value
+
+
+def water_names_match(first: str, second: str) -> bool:
+    """Match a stream name to a spring name without collapsing different stems."""
+    left = normalize_water_name(first)
+    right = normalize_water_name(second)
+    if not left or not right or left[:4] != right[:4]:
+        return False
+    return SequenceMatcher(None, left, right).ratio() >= 0.85
 
 
 def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
@@ -103,12 +136,61 @@ def rows_from_payload(
     return rows
 
 
+async def _existing_springs(
+    session: AsyncSession,
+) -> list[tuple[str, float, float]]:
+    result = await session.execute(
+        text(
+            "SELECT name, ST_X(geom::geometry), ST_Y(geom::geometry) "
+            "FROM pois "
+            "WHERE category_id = (SELECT id FROM categories WHERE slug='pramen') "
+            "AND status='published' "
+            "AND COALESCE(metadata->>'point_type', 'spring') <> 'stream_source'"
+        )
+    )
+    return [(str(row[0]), float(row[1]), float(row[2])) for row in result.all()]
+
+
+def _spring_match(
+    row: LaunchCandidate,
+    grid: Mapping[tuple[int, int], list[tuple[str, float, float]]],
+    radius_m: float,
+) -> bool:
+    key = (math.floor(row.lon / 0.05), math.floor(row.lat / 0.05))
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for spring_name, spring_lon, spring_lat in grid.get((key[0] + dx, key[1] + dy), ()):
+                distance = math.hypot(
+                    (row.lon - spring_lon) * 111_320 * math.cos(math.radians(row.lat)),
+                    (row.lat - spring_lat) * 110_540,
+                )
+                if distance <= radius_m and water_names_match(row.name, spring_name):
+                    return True
+    return False
+
+
 async def load_stream_rows(
     session: AsyncSession,
     rows: list[LaunchCandidate],
+    *,
+    spring_radius_m: float = 5000.0,
 ) -> dict[str, int]:
-    """Load stream sources through the shared prameny seed and 100 m guards."""
-    return await load_rows(session, rows)
+    """Load stream sources, skipping ones already represented by a named spring."""
+    springs = await _existing_springs(session)
+    grid: dict[tuple[int, int], list[tuple[str, float, float]]] = defaultdict(list)
+    for spring in springs:
+        grid[(math.floor(spring[1] / 0.05), math.floor(spring[2] / 0.05))].append(spring)
+    kept: list[LaunchCandidate] = []
+    skipped_spring_match = 0
+    for row in rows:
+        if _spring_match(row, grid, spring_radius_m):
+            skipped_spring_match += 1
+            continue
+        kept.append(row)
+    stats = await load_rows(session, kept)
+    stats["skipped_spring_match"] = skipped_spring_match
+    stats["total"] = len(rows)
+    return stats
 
 
 async def load_stream_file(
@@ -174,6 +256,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"skipped_exists={result['skipped_exists']} "
         f"skipped_nearby={result['skipped_nearby']} "
         f"skipped_seed_nearby={result['skipped_seed_nearby']} "
+        f"skipped_spring_match={result['skipped_spring_match']} "
         f"updated={result['updated']} total={result['total']}"
     )
     return 0

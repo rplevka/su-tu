@@ -8,10 +8,12 @@ from sqlalchemy import text
 from etl.launch_volume import LaunchCandidate
 from etl.load_pbf_stream_sources import (
     load_stream_rows,
+    normalize_water_name,
     rows_from_payload,
     stream_source_metadata,
     stream_source_name,
     stream_source_to_row,
+    water_names_match,
 )
 
 
@@ -162,11 +164,11 @@ def test_rows_from_payload_skips_unnamed_rows() -> None:
     assert [row.source_id for row in rows] == ["osm:relation:1"]
 
 
-def row_for(source_id: str, lon: float, lat: float) -> LaunchCandidate:
+def row_for(source_id: str, lon: float, lat: float, name: str | None = None) -> LaunchCandidate:
     return LaunchCandidate(
         category_slug="pramen",
         slug=f"pramen-{source_id.replace(':', '-')}",
-        name=f"Test stream {source_id}",
+        name=name or f"Test stream {source_id}",
         lon=lon,
         lat=lat,
         source="osm" if source_id.startswith("osm:") else "test",
@@ -227,3 +229,39 @@ async def test_load_stream_rows_inserts_and_is_idempotent(db_session) -> None:
         assert second["skipped_exists"] == 1
     finally:
         await _delete_rows(db_session, [source_id])
+
+
+def test_water_names_match_handlovka_spring() -> None:
+    assert normalize_water_name("Prameň Handlovky") == "handlovky"
+    assert normalize_water_name("Handlovka") == "handlovka"
+    assert water_names_match("Handlovka", "Prameň Handlovky") is True
+    assert water_names_match("Svidovský potok", "Stanišovský potok") is False
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_skips_named_spring_within_5km(db_session) -> None:
+    spring_id = "test:handlovka-spring"
+    stream_id = "osm:relation:test-handlovka-stream"
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO pois (category_id, slug, name, geom, source, "
+                "source_id, source_version, confidence, status, metadata) "
+                "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+                "'test-handlovka-spring', 'Prameň Handlovky', "
+                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
+            ),
+            {"spring_id": spring_id},
+        )
+        await db_session.commit()
+
+        stats = await load_stream_rows(
+            db_session,
+            [row_for(stream_id, 12.52, 49.5, "Handlovka")],
+        )
+
+        assert stats["inserted"] == 0
+        assert stats["skipped_spring_match"] == 1
+    finally:
+        await _delete_rows(db_session, [spring_id, stream_id])
