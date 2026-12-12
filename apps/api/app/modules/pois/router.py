@@ -167,6 +167,11 @@ async def list_pois(
 
     resolved = _resolve_collected(collected, current_user)
     if resolved is None:
+        if bbox is not None:
+            try:
+                service.parse_bbox(bbox)
+            except ValueError as e:
+                return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
         payload: dict[str, Any] = {
             "type": "FeatureCollection",
             "features": [],
@@ -322,6 +327,10 @@ async def pois_map(
 
     resolved = _resolve_collected(collected, current_user)
     if resolved is None:
+        try:
+            service.parse_bbox(bbox, max_deg=None)
+        except ValueError as e:
+            return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
         payload: dict[str, Any] = {
             "type": "FeatureCollection",
             "mode": "points",

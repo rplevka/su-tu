@@ -334,3 +334,74 @@ async def test_collected_invalid_value_returns_422(client: AsyncClient):
         r = await client.get(path, params=params)
         assert r.status_code == 422, (path, r.text)
         assert r.json()["code"] == "VALIDATION_ERROR"
+
+
+async def test_collected_anonymous_invalid_bbox_returns_422(client: AsyncClient):
+    # The anonymous collected=collected short-circuit must not skip validation.
+    for path, params in (
+        ("/api/v1/pois", {"bbox": "garbage", "collected": "collected"}),
+        (
+            "/api/v1/pois/map",
+            {"bbox": "garbage", "zoom": 7, "collected": "collected"},
+        ),
+    ):
+        r = await client.get(path, params=params)
+        assert r.status_code == 422, (path, r.text)
+        assert r.json()["code"] == "VALIDATION_ERROR"
+
+    # /pois/near has no bbox parameter; its own inputs are still validated.
+    r = await client.get(
+        "/api/v1/pois/near",
+        params={
+            "lat": 49.99528,
+            "lon": 14.40139,
+            "radius_m": 0,
+            "collected": "collected",
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["code"] == "VALIDATION_ERROR"
+
+
+async def test_collected_all_authenticated_cache_miss_then_hit(client: AsyncClient):
+    await clear_cache()
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    params = {"bbox": "12.0,48.5,19.0,51.2", "zoom": 7, "collected": "all"}
+    r1 = await client.get("/api/v1/pois/map", params=params, headers=headers)
+    assert r1.status_code == 200, r1.text
+    assert r1.headers.get("X-Cache") == "MISS"
+    r2 = await client.get("/api/v1/pois/map", params=params, headers=headers)
+    assert r2.status_code == 200, r2.text
+    assert r2.headers.get("X-Cache") == "HIT"
+    assert r1.json() == r2.json()
+
+
+async def test_collected_bypasses_cache_on_list_and_near(
+    client: AsyncClient, db_session
+):
+    await clear_cache()
+    access, email = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    poi_id = await _insert_visit_for_first_poi(db_session, email)
+    row = (
+        await db_session.execute(
+            text("SELECT ST_Y(geom::geometry), ST_X(geom::geometry) FROM pois WHERE id = :id"),
+            {"id": poi_id},
+        )
+    ).one()
+    lat, lon = float(row[0]), float(row[1])
+
+    r = await client.get(
+        "/api/v1/pois", params={"collected": "collected"}, headers=headers
+    )
+    assert r.status_code == 200, r.text
+    assert r.headers.get("X-Cache") == "BYPASS"
+
+    r = await client.get(
+        "/api/v1/pois/near",
+        params={"lat": lat, "lon": lon, "radius_m": 100, "collected": "collected"},
+        headers=headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.headers.get("X-Cache") == "BYPASS"
