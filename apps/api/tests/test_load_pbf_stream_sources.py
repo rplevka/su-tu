@@ -199,6 +199,25 @@ async def _delete_rows(db_session, source_ids: list[str]) -> None:
     await db_session.commit()
 
 
+async def _insert_stream_stub(db_session, source_id: str, name: str) -> None:
+    await db_session.execute(
+        text(
+            "INSERT INTO pois (category_id, slug, name, geom, source, "
+            "source_id, source_version, confidence, status, metadata) "
+            "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+            ":slug, :name, ST_GeogFromText('SRID=4326;POINT(12.4 49.4)'), "
+            "'test', :source_id, 'test', 'low', 'hidden', "
+            '\'{"point_type": "stream_source"}\'::jsonb)'
+        ),
+        {
+            "slug": source_id.replace(":", "-"),
+            "name": name,
+            "source_id": source_id,
+        },
+    )
+    await db_session.commit()
+
+
 @pytest.mark.asyncio
 async def test_load_stream_rows_uses_normal_100m_dedup(db_session) -> None:
     anchor_id = "test:stream-anchor"
@@ -383,7 +402,10 @@ async def test_load_stream_rows_skips_explicit_river_source_within_30km(db_sessi
 async def test_load_stream_rows_keeps_river_spring_beyond_15km_without_marker(db_session) -> None:
     spring_id = "test:zlaty-spring"
     stream_id = "osm:relation:test-zlaty-stream"
+    stub_ids = [f"test:zlaty-stub-{index}" for index in range(3)]
     try:
+        for stub_id in stub_ids:
+            await _insert_stream_stub(db_session, stub_id, "Zlatý potok")
         await db_session.execute(
             text(
                 "INSERT INTO pois (category_id, slug, name, geom, source, "
@@ -405,4 +427,4 @@ async def test_load_stream_rows_keeps_river_spring_beyond_15km_without_marker(db
         assert stats["inserted"] == 1
         assert stats["skipped_spring_match"] == 0
     finally:
-        await _delete_rows(db_session, [spring_id, stream_id])
+        await _delete_rows(db_session, [spring_id, stream_id, *stub_ids])

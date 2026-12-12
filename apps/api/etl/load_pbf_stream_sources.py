@@ -9,7 +9,7 @@ import math
 import os
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -245,6 +245,17 @@ def rows_from_payload(
     return rows
 
 
+async def _existing_stream_names(session: AsyncSession) -> list[str]:
+    result = await session.execute(
+        text(
+            "SELECT name FROM pois "
+            "WHERE category_id = (SELECT id FROM categories WHERE slug='pramen') "
+            "AND metadata->>'point_type' = 'stream_source'"
+        )
+    )
+    return [str(row[0]) for row in result.all()]
+
+
 async def _existing_springs(
     session: AsyncSession,
 ) -> list[tuple[str, float, float]]:
@@ -265,6 +276,7 @@ def _spring_match(
     grid: Mapping[tuple[int, int], list[tuple[str, float, float]]],
     radius_m: float,
     stream_radius_m: float,
+    stem_counts: Mapping[str, int],
 ) -> bool:
     waterway = str(row.metadata.get("waterway") or "")
     span = max(1, int(math.ceil(radius_m / _GRID_CELL_M)))
@@ -285,9 +297,13 @@ def _spring_match(
                     if water_names_match(row.name, spring_name):
                         return True
                 elif waterway == "river" and river_names_match(row.name, spring_name):
+                    stems = _significant_stems(row.name)
+                    distinctive = bool(stems) and all(
+                        stem_counts.get(stem, 0) <= 2 for stem in stems
+                    )
                     limit = (
                         _RIVER_SOURCE_RADIUS_M
-                        if spring_marks_river_source(spring_name)
+                        if spring_marks_river_source(spring_name) or distinctive
                         else _RIVER_SPRING_RADIUS_M
                     )
                     if distance <= limit:
@@ -304,6 +320,11 @@ async def load_stream_rows(
 ) -> dict[str, int]:
     """Load stream sources, skipping ones already represented by a named spring."""
     springs = await _existing_springs(session)
+    stem_counts: Counter[str] = Counter()
+    for name in await _existing_stream_names(session):
+        stem_counts.update(_significant_stems(name))
+    for row in rows:
+        stem_counts.update(_significant_stems(row.name))
     grid: dict[tuple[int, int], list[tuple[str, float, float]]] = defaultdict(list)
     for spring in springs:
         grid[
@@ -315,7 +336,7 @@ async def load_stream_rows(
     kept: list[LaunchCandidate] = []
     skipped_spring_match = 0
     for row in rows:
-        if _spring_match(row, grid, spring_radius_m, stream_spring_radius_m):
+        if _spring_match(row, grid, spring_radius_m, stream_spring_radius_m, stem_counts):
             skipped_spring_match += 1
             continue
         kept.append(row)
