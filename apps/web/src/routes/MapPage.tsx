@@ -215,8 +215,8 @@ export function MapPage() {
       {view === "map" && (
         <div className="map-wrapper">
           <MapView
-            pois={filteredPois}
-            selectedId={selected?.properties.id ?? null}
+            items={filteredPois.map((feature) => ({ kind: "poi" as const, feature }))}
+            selectedPoi={selected}
             onSelect={handleSelect}
             userPosition={userPos}
             onBoundsChange={handleBoundsChange}

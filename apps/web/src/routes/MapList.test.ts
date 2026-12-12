@@ -3,7 +3,6 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  clusterPois,
   filterPois,
   filterPoisByCategory,
   filterPoisByCollected,
@@ -431,27 +430,17 @@ describe("map plus list toggle sharing same filter state", () => {
 });
 
 describe("existing map clustering plus filters plus detail plus locate still covered", () => {
-  it("keeps client-side clustering over full dataset", () => {
-    const mod = { clusterPois };
-    const pois = loadFixture();
-    const region = {
-      latitude: 49.8,
-      longitude: 15.5,
-      latitudeDelta: 3.5,
-      longitudeDelta: 6.0,
-    };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const items = mod.clusterPois(pois as any, region);
-    expect(items.length > 0).toBe(true);
-    expect(items.length < pois.length).toBe(true);
+  it("renders server-provided map items without client supercluster", () => {
     const view = read(mapViewPath);
-    expect(view.includes("supercluster") || view.includes("Supercluster")).toBe(true);
-    expect(view.includes("getClusters")).toBe(true);
-    expect(view.includes("getClusterExpansionZoom")).toBe(true);
-    expect(view.includes("easeTo")).toBe(true);
+    expect(view.includes("Supercluster")).toBe(false);
+    expect(view.includes("getClusters")).toBe(false);
+    expect(view.includes("getClusterExpansionZoom")).toBe(false);
+    expect(view.includes("toSuperclusterPoints")).toBe(false);
+    expect(view.includes("MapItem")).toBe(true);
+    expect(view.includes("items")).toBe(true);
     expect(view.includes("nextZoomForCluster")).toBe(true);
-    expect(view.includes("onSelect")).toBe(true);
-    expect(view.includes("toSuperclusterPoints")).toBe(true);
+    expect(view.includes("easeTo")).toBe(true);
+    expect(view.includes("poi-marker--collected")).toBe(true);
   });
 
   it("keeps filters plus detail plus locate", () => {
