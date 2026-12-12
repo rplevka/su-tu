@@ -43,9 +43,9 @@ confluences stay published while this is built.
 ### A. Connected named network with a mouth anchor
 
 Build an undirected graph from all `waterway=river|stream` ways. Group ways by
-normalized name and compatible aliases. Anchor at a known mouth, walk upstream,
-snap small gaps, and pick the farthest reachable point. Prefer a mapped spring
-at the head.
+normalized primary name. Anchor at a known mouth, walk upstream, snap small
+gaps, and pick the farthest reachable point. Prefer a mapped spring at the
+head.
 
 Trade-off: uses existing OSM data and catches relation gaps. Can still fail at
 large lakes, long culverts, and genuine name changes. No elevation tie-break.
@@ -173,7 +173,7 @@ High:
 
 Medium:
 
-- one small gap bridge, lake bridge, or unnamed main-stem continuation
+- one small gap bridge or lake bridge
 - competing same-name branch resolved by longest extent
 - endpoint is 100 m to 1 km from a same-name confluence but upstream of it
 
@@ -205,10 +205,9 @@ These came out of the builder review and are fixed for v1.
   no DEM or basin polygon in v1. If the anchor cannot select a single component,
   the candidate is low confidence.
 - **Confluences are the published `soutok` POIs.** Matching uses the relation's
-  primary name and its aliases. The anchor confluence is allowed. The
-  100 m/1 km gates consider same-name confluences on the path between anchor
-  and endpoint. A confluence elsewhere in the name group does not affect the
-  result.
+  normalized primary name. The anchor confluence is allowed. The 100 m/1 km
+  gates consider same-name confluences on the path between anchor and endpoint.
+  A confluence elsewhere in the name group does not affect the result.
 - **Upstream-of is path order, not elevation.** If a same-name confluence lies
   on the path from the anchor to the endpoint, the endpoint is upstream of it.
   If the confluence is not on the path, the relation is medium confidence and
@@ -326,7 +325,7 @@ Integration tests against the real PBF:
 ## Open Questions
 
 - Cross-border name changes: use both language aliases, or stop at the border?
-  v1 uses aliases and allows the path to cross.
+  v1 uses primary names only and allows the path to cross. Aliases are deferred.
 - Waterbody polygons: include `natural=water` in the first pass, or start with
   a distance-only lake bridge? v1 starts with distance plus name, no polygon
   requirement, and marks medium confidence.
