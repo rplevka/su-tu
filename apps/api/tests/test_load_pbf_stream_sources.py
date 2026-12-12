@@ -9,6 +9,7 @@ from etl.launch_volume import LaunchCandidate
 from etl.load_pbf_stream_sources import (
     load_stream_rows,
     normalize_water_name,
+    river_names_match,
     rows_from_payload,
     stream_source_metadata,
     stream_source_name,
@@ -164,7 +165,13 @@ def test_rows_from_payload_skips_unnamed_rows() -> None:
     assert [row.source_id for row in rows] == ["osm:relation:1"]
 
 
-def row_for(source_id: str, lon: float, lat: float, name: str | None = None) -> LaunchCandidate:
+def row_for(
+    source_id: str,
+    lon: float,
+    lat: float,
+    name: str | None = None,
+    metadata: dict | None = None,
+) -> LaunchCandidate:
     return LaunchCandidate(
         category_slug="pramen",
         slug=f"pramen-{source_id.replace(':', '-')}",
@@ -175,7 +182,11 @@ def row_for(source_id: str, lon: float, lat: float, name: str | None = None) -> 
         source_id=source_id,
         source_version="test",
         confidence="low",
-        metadata={"point_type": "stream_source", "requires_review": True},
+        metadata={
+            "point_type": "stream_source",
+            "requires_review": True,
+            **(metadata or {}),
+        },
     )
 
 
@@ -241,6 +252,14 @@ def test_water_names_match_handlovka_spring() -> None:
     assert water_names_match("Svidovský potok", "Stanišovský potok") is False
 
 
+def test_river_names_match_requires_all_significant_stems() -> None:
+    assert river_names_match("Nitra", "Prameň rieky Nitra") is True
+    assert river_names_match("Revúca", "prameň rieky Revúca") is True
+    assert river_names_match("Ipoltica", "Ipoltica") is True
+    assert river_names_match("Orava", "Prameň rieky Biela Orava") is False
+    assert river_names_match("Suchý potok", "Suchý jarok") is False
+
+
 @pytest.mark.asyncio
 async def test_load_stream_rows_skips_named_spring_within_5km(db_session) -> None:
     spring_id = "test:handlovka-spring"
@@ -266,5 +285,63 @@ async def test_load_stream_rows_skips_named_spring_within_5km(db_session) -> Non
 
         assert stats["inserted"] == 0
         assert stats["skipped_spring_match"] == 1
+    finally:
+        await _delete_rows(db_session, [spring_id, stream_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_skips_river_spring_within_20km(db_session) -> None:
+    spring_id = "test:nitra-spring"
+    stream_id = "osm:relation:test-nitra-stream"
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO pois (category_id, slug, name, geom, source, "
+                "source_id, source_version, confidence, status, metadata) "
+                "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+                "'test-nitra-spring', 'Prameň rieky Nitra', "
+                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
+            ),
+            {"spring_id": spring_id},
+        )
+        await db_session.commit()
+
+        stats = await load_stream_rows(
+            db_session,
+            [row_for(stream_id, 12.5, 49.57, "Nitra", {"waterway": "river"})],
+        )
+
+        assert stats["inserted"] == 0
+        assert stats["skipped_spring_match"] == 1
+    finally:
+        await _delete_rows(db_session, [spring_id, stream_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_keeps_distant_stream_without_river_tag(db_session) -> None:
+    spring_id = "test:hlboky-spring"
+    stream_id = "osm:relation:test-hlboky-stream"
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO pois (category_id, slug, name, geom, source, "
+                "source_id, source_version, confidence, status, metadata) "
+                "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+                "'test-hlboky-spring', 'Hlboký potok', "
+                "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), "
+                "'test', :spring_id, 'test', 'medium', 'published', '{}'::jsonb)"
+            ),
+            {"spring_id": spring_id},
+        )
+        await db_session.commit()
+
+        stats = await load_stream_rows(
+            db_session,
+            [row_for(stream_id, 12.5, 49.64, "Hlboký potok", {"waterway": "stream"})],
+        )
+
+        assert stats["inserted"] == 1
+        assert stats["skipped_spring_match"] == 0
     finally:
         await _delete_rows(db_session, [spring_id, stream_id])

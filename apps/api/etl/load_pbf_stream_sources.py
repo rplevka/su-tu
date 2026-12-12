@@ -76,7 +76,14 @@ _SPRING_TYPES = {
     "spring",
     "source",
 }
-_GENERIC_NAME_TOKENS = _STREAM_TYPES | _SPRING_TYPES | {"voda", "les", "poli", "pole"}
+_RIVER_NAME_TOKENS = {"rieky", "reky", "řeky", "river", "zdrojnice"}
+_GENERIC_NAME_TOKENS = (
+    _STREAM_TYPES | _SPRING_TYPES | _RIVER_NAME_TOKENS | {"voda", "les", "poli", "pole"}
+)
+_GRID_CELL_DEG = 0.1
+_GRID_CELL_M = 7000.0
+_STREAM_SPRING_RADIUS_M = 5000.0
+_RIVER_SPRING_RADIUS_M = 15000.0
 _NAME_SUFFIXES = (
     "eho",
     "oveho",
@@ -107,15 +114,24 @@ def _stream_types(name: str) -> tuple[str, ...]:
     return tuple(sorted(set(_name_tokens(name)) & _STREAM_TYPES))
 
 
+def _name_stem(token: str) -> str:
+    for suffix in sorted(_NAME_SUFFIXES, key=len, reverse=True):
+        if len(token) >= len(suffix) + 2 and token.endswith(suffix):
+            return token[: -len(suffix)]
+    return token
+
+
 def _name_head(name: str) -> str:
     tokens = [token for token in _name_tokens(name) if token not in _GENERIC_NAME_TOKENS]
     if not tokens:
         return ""
-    token = tokens[-1]
-    for suffix in _NAME_SUFFIXES:
-        if len(token) >= 3 and token.endswith(suffix) and len(token) - len(suffix) >= 2:
-            return token[: -len(suffix)]
-    return token
+    return _name_stem(tokens[-1])
+
+
+def _significant_stems(name: str) -> frozenset[str]:
+    return frozenset(
+        _name_stem(token) for token in _name_tokens(name) if token not in _GENERIC_NAME_TOKENS
+    )
 
 
 def water_names_match(first: str, second: str) -> bool:
@@ -135,6 +151,14 @@ def water_names_match(first: str, second: str) -> bool:
         and len(second_head) >= 3
         and (first_head.startswith(second_head) or second_head.startswith(first_head))
     )
+
+
+def river_names_match(first: str, second: str) -> bool:
+    """Match a river to a spring only when all significant name stems agree."""
+    if not water_names_match(first, second):
+        return False
+    first_stems = _significant_stems(first)
+    return bool(first_stems) and first_stems == _significant_stems(second)
 
 
 def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
@@ -234,16 +258,27 @@ def _spring_match(
     row: LaunchCandidate,
     grid: Mapping[tuple[int, int], list[tuple[str, float, float]]],
     radius_m: float,
+    stream_radius_m: float,
 ) -> bool:
-    key = (math.floor(row.lon / 0.05), math.floor(row.lat / 0.05))
-    for dx in (-1, 0, 1):
-        for dy in (-1, 0, 1):
+    waterway = str(row.metadata.get("waterway") or "")
+    span = max(1, int(math.ceil(radius_m / _GRID_CELL_M)))
+    key = (
+        math.floor(row.lon / _GRID_CELL_DEG),
+        math.floor(row.lat / _GRID_CELL_DEG),
+    )
+    for dx in range(-span, span + 1):
+        for dy in range(-span, span + 1):
             for spring_name, spring_lon, spring_lat in grid.get((key[0] + dx, key[1] + dy), ()):
                 distance = math.hypot(
                     (row.lon - spring_lon) * 111_320 * math.cos(math.radians(row.lat)),
                     (row.lat - spring_lat) * 110_540,
                 )
-                if distance <= radius_m and water_names_match(row.name, spring_name):
+                if distance > radius_m:
+                    continue
+                if distance <= stream_radius_m:
+                    if water_names_match(row.name, spring_name):
+                        return True
+                elif waterway == "river" and river_names_match(row.name, spring_name):
                     return True
     return False
 
@@ -252,17 +287,23 @@ async def load_stream_rows(
     session: AsyncSession,
     rows: list[LaunchCandidate],
     *,
-    spring_radius_m: float = 5000.0,
+    spring_radius_m: float = _RIVER_SPRING_RADIUS_M,
+    stream_spring_radius_m: float = _STREAM_SPRING_RADIUS_M,
 ) -> dict[str, int]:
     """Load stream sources, skipping ones already represented by a named spring."""
     springs = await _existing_springs(session)
     grid: dict[tuple[int, int], list[tuple[str, float, float]]] = defaultdict(list)
     for spring in springs:
-        grid[(math.floor(spring[1] / 0.05), math.floor(spring[2] / 0.05))].append(spring)
+        grid[
+            (
+                math.floor(spring[1] / _GRID_CELL_DEG),
+                math.floor(spring[2] / _GRID_CELL_DEG),
+            )
+        ].append(spring)
     kept: list[LaunchCandidate] = []
     skipped_spring_match = 0
     for row in rows:
-        if _spring_match(row, grid, spring_radius_m):
+        if _spring_match(row, grid, spring_radius_m, stream_spring_radius_m):
             skipped_spring_match += 1
             continue
         kept.append(row)
