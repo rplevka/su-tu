@@ -115,6 +115,15 @@ def _merge(roots: dict[int, int], first: int, second: int) -> bool:
     return True
 
 
+def _component_roots(nodes: dict[int, list[GraphEdge]]) -> dict[int, int]:
+    """Return union-find roots seeded from every existing edge in a group."""
+    roots = {node_id: node_id for node_id in nodes}
+    for node_id, edges in nodes.items():
+        for edge in edges:
+            _merge(roots, node_id, edge.other)
+    return roots
+
+
 def _add_bridge_edge(
     graph: StreamGraph,
     key: str,
@@ -208,7 +217,7 @@ def add_gap_bridges(graph: StreamGraph, max_gap_m: float = 30.0) -> None:
                 distance = _distance_m(first_coord, graph.coords[second])
                 if distance <= max_gap_m:
                     candidates.append((distance, first, second))
-        roots = {node_id: node_id for node_id in nodes}
+        roots = _component_roots(nodes)
         for distance, first, second in sorted(candidates):
             if _merge(roots, first, second):
                 _add_bridge_edge(graph, key, first, second, distance, "gap")
@@ -238,7 +247,7 @@ def add_lake_bridges(graph: StreamGraph, max_bridge_m: float = 2000.0) -> None:
                 line = LineString([first_coord, second_coord])
                 if len(index.query(line, predicate="intersects")) > 0:
                     candidates.append((distance, first, second))
-        roots = {node_id: node_id for node_id in nodes}
+        roots = _component_roots(nodes)
         for distance, first, second in sorted(candidates):
             if _merge(roots, first, second):
                 _add_bridge_edge(graph, key, first, second, distance, "lake")

@@ -170,3 +170,53 @@ def test_lake_bridge_skips_without_polygon():
 
     assert result.node_id == 2
     assert result.max_lake_bridge_m == 0
+
+
+def test_gap_bridge_skips_endpoints_already_connected():
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.52, 49.50),
+        3: (12.52, 49.52),
+        4: (12.50, 49.52),
+    }
+    ways = [NetworkWay(10, "Test", (1, 2, 3, 4))]
+    graph = build_stream_graph(ways, coords)
+    add_gap_bridges(graph, max_gap_m=3000.0)
+
+    bridges = [edge for edges in graph.adjacency["test"].values() for edge in edges if edge.bridge]
+    result = walk_upstream(graph, "test", 1)
+
+    assert bridges == []
+    assert result.node_id == 4
+    assert result.max_gap_m == 0
+
+
+def test_lake_bridge_skips_pair_already_gap_bridged():
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.5103, 49.50),
+        4: (12.52, 49.50),
+        5: (12.505, 49.495),
+        6: (12.535, 49.495),
+        7: (12.535, 49.505),
+        8: (12.505, 49.505),
+    }
+    ways = [NetworkWay(10, "Test", (1, 2)), NetworkWay(11, "Test", (3, 4))]
+    polygon = WaterPolygon("way", 99, "Lake", (5, 6, 7, 8, 5))
+    graph = build_stream_graph(ways, coords, polygons=[polygon])
+    add_gap_bridges(graph, max_gap_m=50.0)
+    add_lake_bridges(graph, max_bridge_m=3000.0)
+
+    lake_bridges = [
+        edge
+        for edges in graph.adjacency["test"].values()
+        for edge in edges
+        if edge.bridge == "lake"
+    ]
+    result = walk_upstream(graph, "test", 1)
+
+    assert lake_bridges == []
+    assert result.node_id == 4
+    assert result.max_gap_m > 0
+    assert result.max_lake_bridge_m == 0
