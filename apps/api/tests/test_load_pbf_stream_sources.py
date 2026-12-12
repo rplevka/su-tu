@@ -51,7 +51,8 @@ def test_stream_source_maps_to_low_confidence_pramen() -> None:
     assert row.confidence == "low"
     assert row.metadata["point_type"] == "stream_source"
     assert row.metadata["requires_review"] is True
-    assert row.metadata["source_method"] == "relation_upstream_leaf"
+    assert row.metadata["source_method"] == "connected_named_network"
+    assert row.metadata["source_confidence"] == "low"
 
 
 def test_stream_source_name_prefers_czech_name() -> None:
@@ -92,8 +93,61 @@ def test_stream_source_metadata_is_complete() -> None:
         "wikidata": "Q123041897",
         "dibavod:id": "415950000100",
         "wikipedia": "cs:Nížkovický potok",
-        "source_method": "relation_upstream_leaf",
+        "source_method": "connected_named_network",
+        "source_confidence": "low",
+        "anchor_confluence_id": None,
+        "gap_snapped_m": 0.0,
+        "lake_bridge_m": 0.0,
+        "branch_count": 0,
     }
+
+
+def test_stream_source_metadata_copies_confidence_fields() -> None:
+    metadata = stream_source_metadata(
+        {
+            "relation_id": 123,
+            "node_id": 1,
+            "way_id": 2,
+            "member_role": "main_stream",
+            "waterway": "stream",
+            "tags": {"name": "Test", "waterway": "stream"},
+            "source_confidence": "high",
+            "anchor_confluence_id": 7,
+            "gap_snapped_m": 12.5,
+            "lake_bridge_m": 3.0,
+            "branch_count": 2,
+        }
+    )
+
+    assert metadata["source_confidence"] == "high"
+    assert metadata["anchor_confluence_id"] == 7
+    assert metadata["gap_snapped_m"] == 12.5
+    assert metadata["lake_bridge_m"] == 3.0
+    assert metadata["branch_count"] == 2
+
+
+def test_stream_source_to_row_maps_source_confidence_to_poi_confidence() -> None:
+    item = {
+        "relation_id": 123,
+        "node_id": 1,
+        "way_id": 2,
+        "member_role": "main_stream",
+        "waterway": "stream",
+        "lon": 16.9,
+        "lat": 49.1,
+        "tags": {"name": "Test", "waterway": "stream"},
+    }
+
+    high = stream_source_to_row({**item, "source_confidence": "high"}, source_version="v1")
+    medium = stream_source_to_row({**item, "source_confidence": "medium"}, source_version="v1")
+    missing = stream_source_to_row(item, source_version="v1")
+
+    assert high is not None
+    assert medium is not None
+    assert missing is not None
+    assert high.confidence == "medium"
+    assert medium.confidence == "low"
+    assert missing.confidence == "low"
 
 
 def test_stream_source_metadata_keeps_original_osm_name() -> None:
@@ -428,3 +482,117 @@ async def test_load_stream_rows_keeps_river_spring_beyond_15km_without_marker(db
         assert stats["skipped_spring_match"] == 0
     finally:
         await _delete_rows(db_session, [spring_id, stream_id, *stub_ids])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_stages_low_confidence(db_session) -> None:
+    source_id = "osm:relation:test-low-confidence"
+    row = row_for(source_id, 12.5, 49.5, "Test")
+    row.metadata["source_confidence"] = "low"
+
+    try:
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["inserted"] == 0
+        assert stats["staged_low_confidence"] == 1
+        status = await db_session.scalar(
+            text("SELECT status FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        reason = await db_session.scalar(
+            text("SELECT reason FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert status == "pending"
+        assert reason == "low_confidence_stream_source"
+    finally:
+        await db_session.execute(
+            text("DELETE FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        await db_session.commit()
+        await _delete_rows(db_session, [source_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_stages_low_confidence_idempotently(db_session) -> None:
+    source_id = "osm:relation:test-low-confidence-again"
+    row = row_for(source_id, 12.51, 49.51, "Test again")
+    row.metadata["source_confidence"] = "low"
+
+    try:
+        await load_stream_rows(db_session, [row])
+        await load_stream_rows(db_session, [row])
+
+        count = await db_session.scalar(
+            text("SELECT count(*) FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert count == 1
+    finally:
+        await db_session.execute(
+            text("DELETE FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        await db_session.commit()
+        await _delete_rows(db_session, [source_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_keeps_publishable_connected_row(db_session) -> None:
+    source_id = "osm:relation:test-connected-publish"
+    row = row_for(source_id, 12.7, 49.7, "Test connected")
+    row.confidence = "medium"
+    row.metadata.update(
+        {
+            "source_method": "connected_named_network",
+            "source_confidence": "high",
+        }
+    )
+
+    try:
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["inserted"] == 1
+        assert stats["hidden_stale"] == 0
+        status = await db_session.scalar(
+            text("SELECT status FROM pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert status == "published"
+    finally:
+        await db_session.execute(
+            text("DELETE FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        await db_session.commit()
+        await _delete_rows(db_session, [source_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_hides_stale_connected_row(db_session) -> None:
+    stale_id = "osm:relation:test-stale-connected"
+    await db_session.execute(
+        text(
+            "INSERT INTO pois (category_id, slug, name, geom, source, source_id, "
+            "source_version, confidence, status, metadata) "
+            "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+            "'test-stale-connected', 'Stale', "
+            "ST_GeogFromText('SRID=4326;POINT(12.5 49.5)'), 'osm', :source_id, "
+            "'test', 'low', 'published', "
+            '\'{"point_type":"stream_source","source_method":"connected_named_network"}\'::jsonb)'
+        ),
+        {"source_id": stale_id},
+    )
+    await db_session.commit()
+
+    try:
+        stats = await load_stream_rows(db_session, [])
+        assert stats["hidden_stale"] == 1
+        status = await db_session.scalar(
+            text("SELECT status FROM pois WHERE source_id=:source_id"),
+            {"source_id": stale_id},
+        )
+        assert status == "hidden"
+    finally:
+        await _delete_rows(db_session, [stale_id])

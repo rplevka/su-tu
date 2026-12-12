@@ -172,6 +172,9 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
     tags = source.get("tags") or {}
     if not isinstance(tags, Mapping):
         tags = {}
+    anchor_confluence_id = source.get("anchor_confluence_id")
+    if anchor_confluence_id is not None:
+        anchor_confluence_id = int(anchor_confluence_id)
     metadata: dict[str, Any] = {
         "point_type": "stream_source",
         "spring_type": "stream_source",
@@ -182,7 +185,12 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
         "osm_way_id": int(source["way_id"]),
         "member_role": str(source.get("member_role") or ""),
         "name": str(tags.get("name") or source.get("name") or "").strip(),
-        "source_method": "relation_upstream_leaf",
+        "source_method": "connected_named_network",
+        "source_confidence": str(source.get("source_confidence") or "low"),
+        "anchor_confluence_id": anchor_confluence_id,
+        "gap_snapped_m": float(source.get("gap_snapped_m") or 0.0),
+        "lake_bridge_m": float(source.get("lake_bridge_m") or 0.0),
+        "branch_count": int(source.get("branch_count") or 0),
     }
     czech_name = str(tags.get("name:cs") or "").strip()
     if czech_name and czech_name != metadata["name"]:
@@ -199,7 +207,7 @@ def stream_source_to_row(
     *,
     source_version: str,
 ) -> LaunchCandidate | None:
-    """Map one fixture candidate to a low-confidence pramen row."""
+    """Map one fixture candidate to a pramen row with mapped POI confidence."""
     try:
         relation_id = int(item["relation_id"])
         node_id = int(item["node_id"])
@@ -216,6 +224,8 @@ def stream_source_to_row(
     name = stream_source_name(tags, str(item.get("name") or ""))
     if not name:
         return None
+    source_confidence = str(item.get("source_confidence") or "low")
+    confidence = "medium" if source_confidence == "high" else "low"
     source = {**item, "relation_id": relation_id, "node_id": node_id, "way_id": way_id}
     return LaunchCandidate(
         category_slug="pramen",
@@ -226,7 +236,7 @@ def stream_source_to_row(
         source="osm",
         source_id=f"osm:relation:{relation_id}",
         source_version=source_version,
-        confidence="low",
+        confidence=confidence,
         metadata=stream_source_metadata(source),
     )
 
@@ -311,6 +321,58 @@ def _spring_match(
     return False
 
 
+async def _stage_low_confidence_rows(
+    session: AsyncSession,
+    rows: list[LaunchCandidate],
+) -> int:
+    """Replace staged rows keyed by source id and stream-source reason."""
+    for row in rows:
+        await session.execute(
+            text(
+                "DELETE FROM staging_pois "
+                "WHERE source_id=:source_id AND reason='low_confidence_stream_source'"
+            ),
+            {"source_id": row.source_id},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO staging_pois (category_slug, name, geom, source, "
+                "source_id, source_version, confidence, metadata, status, reason) "
+                "VALUES (:category_slug, :name, ST_GeogFromText(:wkt), :source, "
+                ":source_id, :source_version, 'low', CAST(:metadata AS jsonb), "
+                "'pending', 'low_confidence_stream_source')"
+            ),
+            {
+                "category_slug": row.category_slug,
+                "name": row.name,
+                "wkt": f"SRID=4326;POINT({row.lon} {row.lat})",
+                "source": row.source,
+                "source_id": row.source_id,
+                "source_version": row.source_version,
+                "metadata": json.dumps(row.metadata),
+            },
+        )
+    return len(rows)
+
+
+async def _hide_stale_connected_rows(
+    session: AsyncSession,
+    publishable_ids: set[str],
+) -> int:
+    """Hide published connected stream rows absent from the new fixture."""
+    result = await session.execute(
+        text(
+            "UPDATE pois SET status='hidden' "
+            "WHERE status='published' "
+            "AND metadata->>'source_method'='connected_named_network' "
+            "AND NOT (source_id = ANY(:source_ids))"
+        ),
+        {"source_ids": sorted(publishable_ids)},
+    )
+    await session.commit()
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
 async def load_stream_rows(
     session: AsyncSession,
     rows: list[LaunchCandidate],
@@ -318,7 +380,11 @@ async def load_stream_rows(
     spring_radius_m: float = _RIVER_SOURCE_RADIUS_M,
     stream_spring_radius_m: float = _STREAM_SPRING_RADIUS_M,
 ) -> dict[str, int]:
-    """Load stream sources, skipping ones already represented by a named spring."""
+    """Load stream sources, skipping ones already represented by a named spring.
+
+    High and medium source-confidence rows are published. Low rows are staged
+    for review, and published connected rows absent from this batch are hidden.
+    """
     springs = await _existing_springs(session)
     stem_counts: Counter[str] = Counter()
     for name in await _existing_stream_names(session):
@@ -340,7 +406,14 @@ async def load_stream_rows(
             skipped_spring_match += 1
             continue
         kept.append(row)
-    stats = await load_rows(session, kept)
+    low_rows = [row for row in kept if row.metadata.get("source_confidence") == "low"]
+    publishable = [row for row in kept if row.metadata.get("source_confidence") != "low"]
+    staged_low_confidence = await _stage_low_confidence_rows(session, low_rows)
+    stats = await load_rows(session, publishable)
+    stats["staged_low_confidence"] = staged_low_confidence
+    stats["hidden_stale"] = await _hide_stale_connected_rows(
+        session, {row.source_id for row in publishable}
+    )
     stats["skipped_spring_match"] = skipped_spring_match
     stats["total"] = len(rows)
     return stats
@@ -410,6 +483,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"skipped_nearby={result['skipped_nearby']} "
         f"skipped_seed_nearby={result['skipped_seed_nearby']} "
         f"skipped_spring_match={result['skipped_spring_match']} "
+        f"staged_low_confidence={result['staged_low_confidence']} "
+        f"hidden_stale={result['hidden_stale']} "
         f"updated={result['updated']} total={result['total']}"
     )
     return 0
