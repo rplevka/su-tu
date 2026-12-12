@@ -284,8 +284,10 @@ Rules:
 - 100 m dedup against existing published prameny and 1 km seed protection.
 - Every row uses `source_id=osm:relation:<id>`.
 - Skip a stream source when an existing published spring with a matching
-  normalized name is within 5 km. This removes downstream duplicates caused
-  by lakes or relation gaps. 184 such duplicates were hidden on 2026-12-12.
+  significant name root is within 5 km. Stream-type words must also match, so
+  `Suchý potok` does not match `Suchý jarok`. This removes downstream
+  duplicates caused by lakes or relation gaps. 335 such duplicates were
+  hidden on 2026-12-12.
 
 Snapshot 2026-12-12: 6,417 named river/stream relations, 6,156 source
 candidates inside the Czech boundary polygon, 6,010 published after 100 m

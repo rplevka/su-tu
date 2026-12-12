@@ -79,9 +79,9 @@ within 1 km of the seed prameny, so the final inserted count will be lower.
   handles side branches and reversed relation order.
 - Fall back to the first main-stream member's first node when there are no
   reliable source or mouth leaves.
-- Skip a stream source when a published spring with a matching normalized
-  name is within 5 km. This catches lakes and relation gaps where the real
-  spring is not a relation member.
+- Skip a stream source when a published spring with a matching significant
+  name root and compatible stream type is within 5 km. This catches lakes and
+  relation gaps where the real spring is not a relation member.
 - Skip if that node has no coordinate or falls outside the committed Czech
   boundary polygon.
 - Store relation id, source node id, way id, member role, and source method
