@@ -227,7 +227,7 @@ DIBAVOD gives river axes but not explicit confluence points. Algorithm:
 
 ### 6.5 Scale Estimate
 
-Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. The published set now exceeds 27,400 POIs after the bulk imports (§21). PostGIS handles this easily; the map engages server-side clustering once a viewport holds more than 1000 POIs (§10), so the full set never ships to the client. Design supports 100k+ without change (partial indexes, tile caching).
+Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. The published set now exceeds 27,400 POIs after the bulk imports (§21). PostGIS handles this easily; server-side clustering engages when a viewport holds more than 1000 POIs and zoom is below 14; at zoom 14 and above the server returns up to 1000 points with `truncated: true` when more match (§10), so the full set never ships to the client. Design supports 100k+ without change (partial indexes, tile caching).
 
 ### 6.6 Attribution
 
