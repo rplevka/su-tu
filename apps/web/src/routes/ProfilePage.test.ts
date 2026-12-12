@@ -240,7 +240,7 @@ describe("profile history section below stats card", () => {
     expect(t.includes("map.mAway")).toBe(true);
   });
 
-  it("resolves names in-memory first with POI id fallback", () => {
+  it("resolves names from the payload with POI id fallback", () => {
     const c = read(clusteringPath);
     expect(c.includes("buildVisitHistory")).toBe(true);
     const poiFallback = "POI " + "${";
