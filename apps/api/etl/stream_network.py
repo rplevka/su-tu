@@ -70,6 +70,37 @@ class UpstreamResult:
     at_confluence: bool
 
 
+@dataclass(frozen=True)
+class ConfluenceAnchor:
+    """A confluence candidate that mentions the target stream name."""
+
+    id: int
+    name: str
+    lon: float
+    lat: float
+    names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SpringAnchor:
+    """A spring candidate that may mark the head of a stream."""
+
+    id: int
+    name: str
+    lon: float
+    lat: float
+
+
+@dataclass(frozen=True)
+class Anchor:
+    """Chosen upstream anchor for one stream name group."""
+
+    node_id: int
+    kind: str
+    confluence_id: int | None
+    distance_m: float
+
+
 def normalize_name(name: str) -> str:
     """Lowercase, strip diacritics and collapse punctuation to single spaces."""
     value = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
@@ -331,3 +362,120 @@ def nearest_node(
             best_node = node_id
             best_distance = distance
     return best_node
+
+
+def _mentions_name(names: Sequence[str], key: str) -> bool:
+    """Return whether any normalized confluence name equals ``key``."""
+    return any(normalize_name(item) == key for item in names)
+
+
+def choose_anchor(
+    graph: StreamGraph,
+    name: str,
+    mouth_lon: float,
+    mouth_lat: float,
+    confluences: Sequence[ConfluenceAnchor],
+    max_m: float = 100.0,
+) -> Anchor | None:
+    """Choose the graph anchor nearest the mouth among matching confluences.
+
+    A confluence matches when one of its normalized names equals the normalized
+    stream name. Without a matching confluence, fall back to the graph node
+    nearest the mouth with kind ``relation_mouth``.
+    """
+    key = normalize_name(name)
+    if not key:
+        return None
+
+    best: Anchor | None = None
+    best_mouth = math.inf
+    for confluence in confluences:
+        if not _mentions_name(confluence.names, key):
+            continue
+        node_id = nearest_node(graph, name, confluence.lon, confluence.lat, max_m)
+        if node_id is None:
+            continue
+        mouth_distance = _distance_m((mouth_lon, mouth_lat), graph.coords[node_id])
+        if best is None:
+            best = Anchor(node_id, "confluence", confluence.id, mouth_distance)
+            best_mouth = mouth_distance
+        elif mouth_distance < best_mouth or (
+            mouth_distance == best_mouth and node_id < best.node_id
+        ):
+            best = Anchor(node_id, "confluence", confluence.id, mouth_distance)
+            best_mouth = mouth_distance
+    if best is not None:
+        return best
+
+    node_id = nearest_node(graph, name, mouth_lon, mouth_lat, max_m)
+    if node_id is None:
+        return None
+    distance = _distance_m((mouth_lon, mouth_lat), graph.coords[node_id])
+    return Anchor(node_id, "relation_mouth", None, distance)
+
+
+def _spring_matches(spring_name: str, key: str) -> bool:
+    """Return whether a spring name carries the stream name as a token."""
+    tokens = normalize_name(spring_name).split()
+    if key in tokens:
+        return True
+    return len(key) >= 4 and any(token.startswith(key) for token in tokens)
+
+
+def snap_to_spring(
+    graph: StreamGraph,
+    result: UpstreamResult,
+    name: str,
+    springs: Sequence[SpringAnchor],
+    max_m: float = 200.0,
+) -> SpringAnchor | None:
+    """Return the nearest matching spring within ``max_m`` of the result point."""
+    key = normalize_name(name)
+    if not key:
+        return None
+    point = (result.lon, result.lat)
+    best: SpringAnchor | None = None
+    best_distance = max_m
+    for spring in springs:
+        if not _spring_matches(spring.name, key):
+            continue
+        distance = _distance_m(point, (spring.lon, spring.lat))
+        if distance > max_m:
+            continue
+        if best is None:
+            best = spring
+            best_distance = distance
+        elif distance < best_distance or (distance == best_distance and spring.id < best.id):
+            best = spring
+            best_distance = distance
+    return best
+
+
+def classify_confidence(
+    anchor: Anchor,
+    result: UpstreamResult,
+    spring: SpringAnchor | None,
+    confluences: Sequence[ConfluenceAnchor],
+    name: str,
+) -> str:
+    """Classify source confidence with the spec rule order, first match wins."""
+    key = normalize_name(name)
+    point = (result.lon, result.lat)
+    same_name = [item for item in confluences if _mentions_name(item.names, key)]
+    nearest_same = min(
+        (_distance_m(point, (item.lon, item.lat)) for item in same_name),
+        default=None,
+    )
+
+    if spring is None and nearest_same is not None and nearest_same <= 100.0:
+        return "low"
+    if result.at_confluence:
+        return "low"
+    if anchor.kind == "relation_mouth" and spring is None:
+        return "medium"
+    if result.max_gap_m > 0 or result.max_lake_bridge_m > 0 or result.branch_count > 0:
+        return "medium"
+    if nearest_same is not None and nearest_same <= 1000.0:
+        return "medium"
+    # Both remaining rules end in high confidence.
+    return "high"

@@ -1,11 +1,18 @@
 from etl.pbf_confluences import WaterPolygon
 from etl.stream_network import (
+    Anchor,
+    ConfluenceAnchor,
     NetworkWay,
+    SpringAnchor,
+    UpstreamResult,
     add_gap_bridges,
     add_lake_bridges,
     build_stream_graph,
+    choose_anchor,
+    classify_confidence,
     nearest_node,
     normalize_name,
+    snap_to_spring,
     walk_upstream,
 )
 
@@ -189,6 +196,163 @@ def test_gap_bridge_skips_endpoints_already_connected():
     assert bridges == []
     assert result.node_id == 4
     assert result.max_gap_m == 0
+
+
+def test_choose_anchor_prefers_named_confluence():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2, 3))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other")),
+    ]
+
+    anchor = choose_anchor(graph, "test", 12.52, 49.50, confluences)
+
+    assert anchor is not None
+    assert anchor.kind == "confluence"
+    assert anchor.confluence_id == 7
+    assert anchor.node_id == 1
+
+
+def test_choose_anchor_picks_confluence_nearest_mouth():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2, 3))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a First", 12.5001, 49.5001, ("Test", "First")),
+        ConfluenceAnchor(8, "Soutok Test a Second", 12.5199, 49.5001, ("Test", "Second")),
+    ]
+
+    anchor = choose_anchor(graph, "test", 12.52, 49.50, confluences)
+
+    assert anchor is not None
+    assert anchor.kind == "confluence"
+    assert anchor.confluence_id == 8
+    assert anchor.node_id == 3
+
+
+def test_choose_anchor_falls_back_to_node_nearest_mouth():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Other and Third", 12.5001, 49.5001, ("Other", "Third")),
+    ]
+
+    anchor = choose_anchor(graph, "test", 12.51, 49.50, confluences)
+
+    assert anchor is not None
+    assert anchor.kind == "relation_mouth"
+    assert anchor.confluence_id is None
+    assert anchor.node_id == 2
+    assert anchor.distance_m == 0.0
+
+
+def test_choose_anchor_returns_none_without_near_node():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+
+    assert choose_anchor(graph, "test", 12.60, 49.50, []) is None
+
+
+def test_relation_mouth_fallback_is_medium_confidence():
+    anchor = Anchor(2, "relation_mouth", None, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+
+    assert classify_confidence(anchor, result, None, [], "test") == "medium"
+
+
+def test_spring_at_head_is_high_confidence():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+    anchor = Anchor(2, "confluence", 7, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    spring = SpringAnchor(99, "Prameň Testu", 12.5001, 49.5001)
+
+    assert snap_to_spring(graph, result, "test", [spring]) is not None
+    assert classify_confidence(anchor, result, spring, [], "test") == "high"
+
+
+def test_endpoint_at_same_name_confluence_is_low():
+    anchor = Anchor(2, "confluence", 7, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, True)
+    confluences = [
+        ConfluenceAnchor(8, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other")),
+    ]
+
+    assert classify_confidence(anchor, result, None, confluences, "test") == "low"
+
+
+def test_snap_to_spring_prefers_nearest_match():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    springs = [
+        SpringAnchor(99, "Prameň Testu", 12.5010, 49.5010),
+        SpringAnchor(98, "Prameň Testu", 12.5002, 49.5002),
+    ]
+
+    snapped = snap_to_spring(graph, result, "test", springs)
+
+    assert snapped is not None
+    assert snapped.id == 98
+
+
+def test_snap_to_spring_rejects_short_name_prefix():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    spring = SpringAnchor(99, "Prameň Testu", 12.5001, 49.5001)
+
+    assert snap_to_spring(graph, result, "tes", [spring]) is None
+
+
+def test_snap_to_spring_respects_radius():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    spring = SpringAnchor(99, "Prameň Testu", 12.51, 49.50)
+
+    assert snap_to_spring(graph, result, "test", [spring]) is None
+
+
+def test_gap_bridge_limits_confidence_to_medium():
+    anchor = Anchor(2, "confluence", 7, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 5.0, 0.0, 0, False)
+
+    assert classify_confidence(anchor, result, None, [], "test") == "medium"
+
+
+def test_branch_point_limits_confidence_to_medium():
+    anchor = Anchor(2, "confluence", 7, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 1, False)
+
+    assert classify_confidence(anchor, result, None, [], "test") == "medium"
+
+
+def test_nearby_confluence_limits_confidence_to_medium():
+    anchor = Anchor(2, "confluence", 7, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    confluences = [
+        ConfluenceAnchor(8, "Soutok Test a Other", 12.505, 49.50, ("Test", "Other")),
+    ]
+
+    assert classify_confidence(anchor, result, None, confluences, "test") == "medium"
+
+
+def test_nearby_other_name_confluence_does_not_lower_confidence():
+    anchor = Anchor(2, "confluence", 7, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    confluences = [
+        ConfluenceAnchor(8, "Soutok Other and Third", 12.5001, 49.5001, ("Other", "Third")),
+    ]
+
+    assert classify_confidence(anchor, result, None, confluences, "test") == "high"
+
+
+def test_spring_beats_relation_mouth_fallback():
+    anchor = Anchor(2, "relation_mouth", None, 0.0)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    spring = SpringAnchor(99, "Prameň Testu", 12.5001, 49.5001)
+
+    assert classify_confidence(anchor, result, spring, [], "test") == "high"
 
 
 def test_lake_bridge_skips_pair_already_gap_bridged():
