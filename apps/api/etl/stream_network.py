@@ -414,12 +414,93 @@ def choose_anchor(
     return Anchor(node_id, "relation_mouth", None, distance)
 
 
-def _spring_matches(spring_name: str, key: str) -> bool:
-    """Return whether a spring name carries the stream name as a token."""
-    tokens = normalize_name(spring_name).split()
-    if key in tokens:
-        return True
-    return len(key) >= 4 and any(token.startswith(key) for token in tokens)
+_STEM_SUFFIXES = (
+    "eho",
+    "emu",
+    "ymi",
+    "imi",
+    "ych",
+    "ich",
+    "ou",
+    "ov",
+    "om",
+    "em",
+    "ym",
+    "im",
+    "ej",
+    "ho",
+    "ia",
+    "ie",
+    "iu",
+    "a",
+    "o",
+    "e",
+    "u",
+    "y",
+    "i",
+)
+_SPRING_WORDS = frozenset(
+    {"pramen", "studanka", "studnicka", "studna", "zdroj", "vyver", "zriedlo"}
+)
+_STREAM_TYPE_WORDS = frozenset(
+    {
+        "potok",
+        "potucek",
+        "potocek",
+        "potocik",
+        "jarok",
+        "rieka",
+        "reka",
+        "ricka",
+        "riecka",
+        "bystrina",
+        "strouha",
+        "tok",
+    }
+)
+_GENERIC_WORDS = _SPRING_WORDS | _STREAM_TYPE_WORDS
+
+
+def _stem(token: str) -> str:
+    """Strip a common Czech or Slovak case ending from one token."""
+    for suffix in _STEM_SUFFIXES:
+        if token.endswith(suffix) and len(token) - len(suffix) >= 3:
+            return token[: -len(suffix)]
+    return token
+
+
+_GENERIC_STEMS = frozenset(_stem(word) for word in _GENERIC_WORDS)
+_TYPE_STEMS = frozenset(_stem(word) for word in _STREAM_TYPE_WORDS)
+
+
+def _significant_stems(name: str) -> tuple[list[str], set[str]]:
+    """Return name stems without generic words and the stream type stems."""
+    stems: list[str] = []
+    types: set[str] = set()
+    for token in normalize_name(name).split():
+        stem = _stem(token)
+        if stem in _TYPE_STEMS:
+            types.add(stem)
+            continue
+        if stem in _GENERIC_STEMS:
+            continue
+        stems.append(stem)
+    return stems, types
+
+
+def _spring_matches(spring_name: str, stream_name: str) -> bool:
+    """Return whether a spring name carries every significant stream stem.
+
+    Generic spring and stream words are ignored, but a stream and spring that
+    both name a stream type must share at least one type stem.
+    """
+    stream_stems, stream_types = _significant_stems(stream_name)
+    if not stream_stems:
+        return False
+    spring_stems, spring_types = _significant_stems(spring_name)
+    if stream_types and spring_types and not stream_types & spring_types:
+        return False
+    return set(stream_stems).issubset(spring_stems)
 
 
 def snap_to_spring(
@@ -437,7 +518,7 @@ def snap_to_spring(
     best: SpringAnchor | None = None
     best_distance = max_m
     for spring in springs:
-        if not _spring_matches(spring.name, key):
+        if not _spring_matches(spring.name, name):
             continue
         distance = _distance_m(point, (spring.lon, spring.lat))
         if distance > max_m:

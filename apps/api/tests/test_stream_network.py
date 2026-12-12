@@ -295,13 +295,41 @@ def test_snap_to_spring_prefers_nearest_match():
     assert snapped.id == 98
 
 
-def test_snap_to_spring_rejects_short_name_prefix():
+def test_snap_to_spring_rejects_partial_stem():
     coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
     graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
     result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
     spring = SpringAnchor(99, "Prameň Testu", 12.5001, 49.5001)
 
     assert snap_to_spring(graph, result, "tes", [spring]) is None
+
+
+def _snap_named(name: str, spring_name: str) -> SpringAnchor | None:
+    coords = {1: (12.50, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, name, (1,))], coords)
+    result = UpstreamResult(1, 12.50, 49.50, 0.0, 0.0, 0.0, 0, False)
+    spring = SpringAnchor(99, spring_name, 12.5001, 49.5001)
+    return snap_to_spring(graph, result, name, [spring])
+
+
+def test_snap_to_spring_matches_single_word_across_inflection():
+    assert _snap_named("Nitra", "Prameň rieky Nitra") is not None
+
+
+def test_snap_to_spring_matches_multiword_inflected_name():
+    assert _snap_named("Moštenický potok", "Prameň Moštenického potoka") is not None
+
+
+def test_snap_to_spring_matches_diminutive_inflected_name():
+    assert _snap_named("Handlovka", "Prameň Handlovky") is not None
+
+
+def test_snap_to_spring_rejects_missing_qualifier():
+    assert _snap_named("Malá Svinka", "Prameň Svinka") is None
+
+
+def test_snap_to_spring_rejects_different_stream_type():
+    assert _snap_named("Suchý potok", "Suchý jarok") is None
 
 
 def test_snap_to_spring_respects_radius():
