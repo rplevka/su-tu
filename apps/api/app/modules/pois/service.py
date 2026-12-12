@@ -2,8 +2,9 @@
 
 from typing import Any
 
+from geoalchemy2 import Geometry
 from geoalchemy2.shape import to_shape
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.gamification.scoring import (
@@ -12,6 +13,12 @@ from app.modules.gamification.scoring import (
     first_visit_value,
 )
 from app.modules.pois.models import Category, Poi
+
+# Map aggregation (§10, §13.1): points under this count or at/above this zoom,
+# otherwise a MAP_CLUSTER_CELLS x MAP_CLUSTER_CELLS grid of clusters.
+MAP_POINT_LIMIT = 1000
+MAP_CLUSTER_CELLS = 24
+MAP_POINT_ZOOM = 14
 
 
 # ---------------------------------------------------------------------------
@@ -223,6 +230,140 @@ async def list_pois(
         )
 
     return features, total
+
+
+# ---------------------------------------------------------------------------
+# Map view - points or server-side clusters (§10, §13.1)
+# ---------------------------------------------------------------------------
+async def list_pois_map(
+    session: AsyncSession,
+    *,
+    bbox: str,
+    zoom: int,
+    category_slug: str | None = None,
+    status: str = "published",
+    collected: str = "all",
+    user_id: int | None = None,
+) -> dict[str, Any]:
+    """Aggregated map payload: points at close zooms, grid clusters otherwise.
+
+    `collected` and `user_id` are accepted for the collected filter added later;
+    this task ignores them (§10).
+    """
+    min_lon, min_lat, max_lon, max_lat = parse_bbox(bbox, max_deg=None)
+
+    def empty_payload() -> dict[str, Any]:
+        return {
+            "type": "FeatureCollection",
+            "mode": "points",
+            "features": [],
+            "total": 0,
+            "bbox": bbox,
+            "zoom": zoom,
+            "truncated": False,
+        }
+
+    filters: list[Any] = [Poi.status == status]
+    if category_slug:
+        cat = await get_category_by_slug(session, category_slug)
+        if cat is None:
+            return empty_payload()
+        filters.append(Poi.category_id == cat.id)
+
+    # Skip the bbox predicate for world-sized boxes: the geography ring
+    # orientation is ambiguous there and the CZ-only dataset is small (§10).
+    width = max_lon - min_lon
+    height = max_lat - min_lat
+    if width < 180 and height < 90:
+        wkt = bbox_wkt(min_lon, min_lat, max_lon, max_lat)
+        filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))
+
+    total_result = await session.execute(
+        select(func.count()).select_from(Poi).where(and_(*filters))
+    )
+    total = int(total_result.scalar() or 0)
+
+    if zoom >= MAP_POINT_ZOOM or total <= MAP_POINT_LIMIT:
+        categories_by_id = {c.id: c for c in await list_categories(session)}
+        stmt = select(Poi).where(and_(*filters)).order_by(Poi.id).limit(MAP_POINT_LIMIT)
+        poi_result = await session.execute(stmt)
+        pois: list[Poi] = list(poi_result.scalars().all())
+
+        features: list[dict[str, Any]] = []
+        for poi in pois:
+            category = categories_by_id.get(poi.category_id)
+            slug = category.slug if category is not None else ""
+            base_points = _category_base_points(category) if category is not None else None
+            shape = to_shape(poi.geom)
+            features.append(
+                _poi_to_feature(
+                    poi, slug, lon=shape.x, lat=shape.y, base_points=base_points
+                )
+            )
+        mode = "points"
+        truncated = total > MAP_POINT_LIMIT
+    else:
+        cell = max(width, height) / MAP_CLUSTER_CELLS
+        # +1e-9 cell units snaps float8 rounding noise on exact cell edges.
+        gx_expr = func.floor(
+            (func.ST_X(cast(Poi.geom, Geometry)) - min_lon) / cell + 1e-9
+        )
+        gy_expr = func.floor(
+            (func.ST_Y(cast(Poi.geom, Geometry)) - min_lat) / cell + 1e-9
+        )
+        gx = func.least(MAP_CLUSTER_CELLS - 1, func.greatest(0, gx_expr)).label("gx")
+        gy = func.least(MAP_CLUSTER_CELLS - 1, func.greatest(0, gy_expr)).label("gy")
+
+        stmt = (
+            select(gx, gy, Category.slug, func.count().label("count"))
+            .select_from(Poi)
+            .join(Category, Poi.category_id == Category.id)
+            .where(and_(*filters))
+            .group_by(gx, gy, Category.slug)
+        )
+        rows = (await session.execute(stmt)).all()
+
+        cells: dict[tuple[int, int], dict[str, Any]] = {}
+        for gx_val, gy_val, slug, count in rows:
+            key = (int(gx_val), int(gy_val))
+            bucket = cells.setdefault(key, {"count": 0, "category_counts": {}})
+            bucket["count"] += int(count)
+            bucket["category_counts"][slug] = (
+                bucket["category_counts"].get(slug, 0) + int(count)
+            )
+
+        features = []
+        for (gx_val, gy_val), bucket in sorted(cells.items()):
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [
+                            min_lon + (gx_val + 0.5) * cell,
+                            min_lat + (gy_val + 0.5) * cell,
+                        ],
+                    },
+                    "properties": {
+                        "cell_id": f"{gx_val}:{gy_val}",
+                        "cluster": True,
+                        "count": bucket["count"],
+                        "category_counts": bucket["category_counts"],
+                    },
+                }
+            )
+        mode = "clusters"
+        truncated = False
+
+    return {
+        "type": "FeatureCollection",
+        "mode": mode,
+        "features": features,
+        "total": total,
+        "bbox": bbox,
+        "zoom": zoom,
+        "truncated": truncated,
+    }
 
 
 async def get_poi_by_id(session: AsyncSession, poi_id: int) -> tuple[Poi, str] | None:

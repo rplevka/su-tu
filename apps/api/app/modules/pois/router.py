@@ -237,6 +237,35 @@ async def pois_near(
     return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
 
 
+@router.get("/pois/map")
+async def pois_map(
+    bbox: str = Query(..., description="minLon,minLat,maxLon,maxLat"),
+    zoom: int = Query(..., ge=0, le=22, description="map zoom level 0-22"),
+    category: str | None = Query(None, description="category slug filter"),
+    status: str = Query("published", description="status filter, default published"),
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    if status not in ("published", "hidden", "pending"):
+        detail = "status must be one of published, hidden, pending"
+        return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+
+    cache_params = {"bbox": bbox, "zoom": zoom, "category": category, "status": status}
+    ck = _cache_key("pois:map", cache_params)
+    cached = await _cache_get(ck)
+    if cached is not None:
+        return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
+
+    try:
+        payload = await service.list_pois_map(
+            session, bbox=bbox, zoom=zoom, category_slug=category, status=status
+        )
+    except ValueError as e:
+        return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
+
+    await _cache_set(ck, payload)
+    return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
+
+
 @router.get("/pois/{poi_id}")
 async def get_poi(
     poi_id: int, session: AsyncSession = Depends(get_session)  # noqa: B008
