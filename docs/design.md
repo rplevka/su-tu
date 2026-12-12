@@ -227,7 +227,7 @@ DIBAVOD gives river axes but not explicit confluence points. Algorithm:
 
 ### 6.5 Scale Estimate
 
-Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. `pois` table < 5k rows at launch - trivial for PostGIS. Design supports 100k+ without change (partial indexes, tile caching).
+Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. The published set now exceeds 27,400 POIs after the bulk imports (§21). PostGIS handles this easily; map views above 10k POIs rely on server-side clustering (§10). Design supports 100k+ without change (partial indexes, tile caching).
 
 ### 6.6 Attribution
 
@@ -368,7 +368,7 @@ Shared tokens (colors per category, radius, icon sets) in `packages/shared`. Web
 - **Base tiles:** OSM Standard raster for v1 velocity (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) with visible OSM attribution per OSMF tile policy. Web builds its MapLibre v8 raster style in code from a small provider registry that ships only `osm` for now and accepts new raster providers later without touching call sites, plus full style override via `VITE_MAP_STYLE`. Vector PMTiles self-host stays deferred until traffic or styling needs it.
 - **Style:** MapLibre v8 raster styles built in code from the active provider. No checked-in bright fork for v1. Custom water emphasis can return as a provider later.
 - **Client:** `maplibre-gl` on web with raster sources. On mobile render base tiles through URL templates so the same provider ids work there too. Avoid `mapbox-gl` (license).
-- **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois?bbox=minLon,minLat,maxLon,maxLat&category=&status=published` → GeoJSON. Cache in Redis keyed by bbox+filters 5m. Cluster client-side with supercluster or server-side via `ST_ClusterDBSCAN` if needed at >10k POIs.
+- **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois/map?bbox=&zoom=&category=&status=&collected=` → GeoJSON with server-side clustering. Points are returned at zoom 14+ or when the viewport holds 1000 or fewer POIs; otherwise the server returns a 24x24 grid of cluster features with counts. Web fetches one settled viewport at a time and does not cluster client-side. Cache in Redis keyed by bbox, zoom, and filters 5m (`X-Cache: HIT|MISS`).
 - **Shading/terrain:** optional hillshade via `dem` source (CUZK DEM) - nice but not v1.
 
 ---
@@ -443,9 +443,14 @@ Categories:
   GET  /categories/{slug}
 
 POIs:
-  GET  /pois?bbox=&category=&status=published&search=&limit=&offset=
+  GET  /pois?bbox=&category=&status=published&search=&collected=all&limit=&offset=
+  GET  /pois/map?bbox=&zoom=&category=&status=published&collected=all
+                                 (map payload: points or server clusters, §10)
   GET  /pois/{id}
-  GET  /pois/near?lat=&lon=&radius_m=  (alternative to bbox for list view)
+  GET  /pois/near?lat=&lon=&radius_m=&category=&status=published&collected=all
+                                 (alternative to bbox for list view)
+  collected=all|collected|not_collected; anonymous collected=collected returns
+  an empty result, anonymous not_collected behaves as all
 
 Visits:
   POST /visits                   {poi_id, lat,lon, accuracy,timestamp, client_uuid}
@@ -489,9 +494,9 @@ Admin (role=admin):
 
 ### 13.3 Filtering & Pagination
 
-- `bbox` is `minLon,minLat,maxLon,maxLat`. Validate and limit area to avoid full-table scans (max ~2 deg). Enforce `GIST` usage.
+- `bbox` is `minLon,minLat,maxLon,maxLat`. Raw POI queries (`/pois`, `/pois/near`) validate and cap area to avoid full-table scans (max ~2 deg). `/pois/map` does not apply the 2 deg cap; it validates bbox shape and bounds, and its response is capped at 1000 points or a 24x24 cluster grid. Enforce `GIST` usage.
 - Pagination `limit<=100`, `offset` or cursor for list view.
-- Server caps `search` to trigram or `ILIKE` with `pg_trgm` for v1; avoid full-text complexity.
+- Search is `ILIKE` with `pg_trgm` on `unaccent(name)` and `unaccent(alt_names)`, so unaccented queries match accented names. LIKE wildcards in user input are escaped. Avoid full-text complexity.
 
 ---
 
@@ -797,6 +802,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-10 | Undo is a 24h soft delete with ledger reversals, rank and cooldown kept | Keeps leaderboard integrity and audit; rank gaps prevent duplicate first finds | Yes |
 | 2026-12-11 | Invite-only registration via an `invitations` table with SHA-256-hashed single-use tokens, a `REGISTRATION_MODE` of `open` or `invite`, and free advisory CI scanning (Trivy, OSV-Scanner) | Live app opens to friends only; revocable, expiring, email-bindable invites beat a shared secret; hashes keep raw tokens out of the DB; free scanners need no token or budget. Trivy CRITICAL and HIGH plus OSV are report-only for this slice because the current lockfiles carry known findings - blocking returns after dependency remediation | Yes - flip to `open`, drop the table; make scans blocking |
 | 2026-12-11 | Trivy `v0.77.0` blocks CRITICAL and HIGH findings; dependency remediation fixes the existing lockfile findings; OSV-Scanner stays report-only | A blocking gate keeps vulnerable dependencies out; every finding had a fixed version, so no suppression was needed. OSV stays advisory because it covers a broader advisory feed without a severity filter | Yes - raise or lower the severity threshold |
+| 2026-12-12 | Map clustering moves server-side in `GET /pois/map`; web no longer loads full POI sets or clusters client-side. Points are served at zoom 14+ or at 1000 or fewer POIs per viewport, otherwise a 24x24 grid of clusters | 27,400+ published POIs make full-load and client supercluster untenable; one request per settled viewport keeps payloads bounded and caches per bbox and zoom. Replaces the earlier >10k trigger in §10 with the shipped point limit | Yes - tune `MAP_POINT_LIMIT`, `MAP_POINT_ZOOM`, or grid size |
 
 Append new rows when future sessions change direction - do not edit history.
 
