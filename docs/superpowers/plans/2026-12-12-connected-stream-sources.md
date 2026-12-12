@@ -449,7 +449,7 @@ git commit -m "feat(etl): select relation mouth for stream anchors"
 - Consumes: Tasks 1-4, `read_bank_inputs`, `read_node_coords`, `read_waterway_relations`, `read_way_refs`.
 - Produces:
   - `build_candidates(relations, ways, coords, polygons, confluences, springs, refs_by_way, source_version) -> tuple[list[dict], dict[str, int]]`
-  - CLI `python -m etl.build_connected_stream_sources --pbf PATH [--pbf PATH] --database-url URL --out PATH`
+  - CLI `python -m etl.build_connected_stream_sources --pbf PATH [--pbf PATH] --database-url URL --out PATH [--lake-bridges]`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -526,7 +526,7 @@ Expected: FAIL with `ModuleNotFoundError`.
 
 If the endpoint snaps to a published spring, skip the candidate and increment `skipped_spring_endpoint`. If no anchor, increment `skipped_no_anchor`.
 
-The CLI reads all `--pbf` files, merges ways and coordinates by id, reads relations, reads all relation member way refs with `read_way_refs`, queries published `soutok` and `pramen` rows from the database, calls `build_candidates`, and writes `{"generated_at": ..., "source_version": ..., "candidates": [...]}`.
+The CLI reads all `--pbf` files, merges ways and coordinates by id, reads relations, reads all relation member way refs with `read_way_refs`, queries published `soutok` and `pramen` rows from the database, calls `build_candidates`, and writes `{"generated_at": ..., "source_version": ..., "candidates": [...]}`. Lake bridges are off by default; `--lake-bridges` opts in and is the only path that loads water-polygon coordinates. Relations with no anchor are counted in `skipped_no_anchor` and are not staged.
 
 - [ ] **Step 4: Run test to verify it passes**
 

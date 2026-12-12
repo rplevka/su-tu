@@ -139,6 +139,11 @@ For lakes and reservoirs, allow one bridge up to 2 km only when:
 
 Record the bridge and mark the result medium confidence.
 
+Lake bridges are opt-in in v1 (`--lake-bridges`). Loading every water-polygon
+ring coordinate for CZ and SK is not memory-safe on the target box. The default
+path loads no water polygons. A lake-gap stream stays hidden rather than risking
+an out-of-memory run.
+
 ### 5. Walk upstream
 
 Traverse from the anchor away from the mouth. Because OSM way direction is
@@ -186,9 +191,10 @@ Low:
 - the name group has more than one disconnected component and the anchor
   cannot select one
 
-Only high and medium are published. Low candidates do not enter `pois` at
-all. They are written to `staging_pois` with `status='pending'` and
-`reason='low_confidence_stream_source'`. Rows in `pois` that are absent from the
+Only high and medium are published. Low candidates with a point do not enter
+`pois` at all. They are written to `staging_pois` with `status='pending'` and
+`reason='low_confidence_stream_source'`. A relation with no anchor has no
+defensible point, so it is skipped and counted, not staged. Rows in `pois` that are absent from the
 new fixture, or that drop to low, are hidden explicitly so stale pins do not
 survive.
 
