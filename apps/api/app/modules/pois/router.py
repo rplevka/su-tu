@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import problem_response
 from app.core.redis import redis_client
+from app.modules.auth.dependencies import get_optional_current_user
+from app.modules.auth.models import User
 from app.modules.pois import service
 
 router = APIRouter()
@@ -66,6 +68,24 @@ def _cache_key(prefix: str, params: dict[str, Any]) -> str:
     raw = "&".join(f"{k}={params[k]}" for k in sorted(params) if params[k] is not None)
     h = hashlib.sha256(raw.encode()).hexdigest()[:16]
     return f"{prefix}:{h}:{raw}"
+
+
+_COLLECTED_VALUES = ("all", "collected", "not_collected")
+
+
+def _resolve_collected(
+    collected: str, current_user: User | None
+) -> tuple[str, int | None, bool] | None:
+    """Return (collected, user_id, cacheable), or None when the result is empty.
+
+    Anonymous collected=collected can never match; anonymous not_collected is
+    canonicalized to all because there is no user to compare against (§13.1).
+    """
+    if current_user is not None:
+        return collected, current_user.id, collected == "all"
+    if collected == "collected":
+        return None
+    return "all", None, True
 
 
 # ---------------------------------------------------------------------------
@@ -131,14 +151,31 @@ async def list_pois(
     category: str | None = Query(None, description="category slug filter"),
     status: str = Query("published", description="status filter, default published"),
     search: str | None = Query(None, description="search term ILIKE on name/alt_names"),
+    collected: str = Query("all", description="all|collected|not_collected"),
     limit: int = Query(20, ge=1, le=100, description="limit <=100"),
     offset: int = Query(0, ge=0, description="offset"),
+    current_user: User | None = Depends(get_optional_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> Any:
     # Validate status allowed values (§14 check)
     if status not in ("published", "hidden", "pending"):
         detail = "status must be one of published, hidden, pending"
         return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+    if collected not in _COLLECTED_VALUES:
+        detail = "collected must be one of all, collected, not_collected"
+        return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+
+    resolved = _resolve_collected(collected, current_user)
+    if resolved is None:
+        payload: dict[str, Any] = {
+            "type": "FeatureCollection",
+            "features": [],
+            "total": 0,
+            "limit": limit,
+            "offset": offset,
+        }
+        return JSONResponse(content=payload, headers={"X-Cache": "BYPASS"})
+    effective_collected, user_id, cacheable = resolved
 
     # Build cache key from query params (sorted)
     cache_params = {
@@ -146,13 +183,15 @@ async def list_pois(
         "category": category,
         "status": status,
         "search": search,
+        "collected": effective_collected,
         "limit": limit,
         "offset": offset,
     }
-    ck = _cache_key("pois:list", cache_params)
-    cached = await _cache_get(ck)
-    if cached is not None:
-        return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
+    if cacheable:
+        ck = _cache_key("pois:list", cache_params)
+        cached = await _cache_get(ck)
+        if cached is not None:
+            return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
 
     try:
         features, total = await service.list_pois(
@@ -163,17 +202,21 @@ async def list_pois(
             search=search,
             limit=limit,
             offset=offset,
+            collected=effective_collected,
+            user_id=user_id,
         )
     except ValueError as e:
         return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
 
-    payload: dict[str, Any] = {
+    payload = {
         "type": "FeatureCollection",
         "features": features,
         "total": total,
         "limit": limit,
         "offset": offset,
     }
+    if not cacheable:
+        return JSONResponse(content=payload, headers={"X-Cache": "BYPASS"})
     await _cache_set(ck, payload)
     return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
 
@@ -188,13 +231,30 @@ async def pois_near(
     category: str | None = Query(None, description="category slug filter"),
     status: str = Query("published"),
     search: str | None = Query(None),
+    collected: str = Query("all", description="all|collected|not_collected"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    current_user: User | None = Depends(get_optional_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> Any:
     if status not in ("published", "hidden", "pending"):
         detail = "status must be one of published, hidden, pending"
         return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+    if collected not in _COLLECTED_VALUES:
+        detail = "collected must be one of all, collected, not_collected"
+        return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+
+    resolved = _resolve_collected(collected, current_user)
+    if resolved is None:
+        payload: dict[str, Any] = {
+            "type": "FeatureCollection",
+            "features": [],
+            "total": 0,
+            "limit": limit,
+            "offset": offset,
+        }
+        return JSONResponse(content=payload, headers={"X-Cache": "BYPASS"})
+    effective_collected, user_id, cacheable = resolved
 
     cache_params = {
         "lat": lat,
@@ -203,13 +263,15 @@ async def pois_near(
         "category": category,
         "status": status,
         "search": search,
+        "collected": effective_collected,
         "limit": limit,
         "offset": offset,
     }
-    ck = _cache_key("pois:near", cache_params)
-    cached = await _cache_get(ck)
-    if cached is not None:
-        return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
+    if cacheable:
+        ck = _cache_key("pois:near", cache_params)
+        cached = await _cache_get(ck)
+        if cached is not None:
+            return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
 
     try:
         features, total = await service.list_pois_near(
@@ -222,17 +284,21 @@ async def pois_near(
             search=search,
             limit=limit,
             offset=offset,
+            collected=effective_collected,
+            user_id=user_id,
         )
     except ValueError as e:
         return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
 
-    payload: dict[str, Any] = {
+    payload = {
         "type": "FeatureCollection",
         "features": features,
         "total": total,
         "limit": limit,
         "offset": offset,
     }
+    if not cacheable:
+        return JSONResponse(content=payload, headers={"X-Cache": "BYPASS"})
     await _cache_set(ck, payload)
     return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
 
@@ -243,25 +309,59 @@ async def pois_map(
     zoom: int = Query(..., ge=0, le=22, description="map zoom level 0-22"),
     category: str | None = Query(None, description="category slug filter"),
     status: str = Query("published", description="status filter, default published"),
+    collected: str = Query("all", description="all|collected|not_collected"),
+    current_user: User | None = Depends(get_optional_current_user),  # noqa: B008
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> Any:
     if status not in ("published", "hidden", "pending"):
         detail = "status must be one of published, hidden, pending"
         return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
+    if collected not in _COLLECTED_VALUES:
+        detail = "collected must be one of all, collected, not_collected"
+        return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
 
-    cache_params = {"bbox": bbox, "zoom": zoom, "category": category, "status": status}
-    ck = _cache_key("pois:map", cache_params)
-    cached = await _cache_get(ck)
-    if cached is not None:
-        return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
+    resolved = _resolve_collected(collected, current_user)
+    if resolved is None:
+        payload: dict[str, Any] = {
+            "type": "FeatureCollection",
+            "mode": "points",
+            "features": [],
+            "total": 0,
+            "bbox": bbox,
+            "zoom": zoom,
+            "truncated": False,
+        }
+        return JSONResponse(content=payload, headers={"X-Cache": "BYPASS"})
+    effective_collected, user_id, cacheable = resolved
+
+    cache_params = {
+        "bbox": bbox,
+        "zoom": zoom,
+        "category": category,
+        "status": status,
+        "collected": effective_collected,
+    }
+    if cacheable:
+        ck = _cache_key("pois:map", cache_params)
+        cached = await _cache_get(ck)
+        if cached is not None:
+            return JSONResponse(content=cached, headers={"X-Cache": "HIT"})
 
     try:
         payload = await service.list_pois_map(
-            session, bbox=bbox, zoom=zoom, category_slug=category, status=status
+            session,
+            bbox=bbox,
+            zoom=zoom,
+            category_slug=category,
+            status=status,
+            collected=effective_collected,
+            user_id=user_id,
         )
     except ValueError as e:
         return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
 
+    if not cacheable:
+        return JSONResponse(content=payload, headers={"X-Cache": "BYPASS"})
     await _cache_set(ck, payload)
     return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
 

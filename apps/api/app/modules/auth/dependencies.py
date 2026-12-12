@@ -48,6 +48,19 @@ async def get_current_user(
     return user
 
 
+async def get_optional_current_user(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> User | None:
+    """Resolve the Bearer user when a header is present, otherwise None (§13.1).
+
+    An Authorization header that is present but invalid still raises 401.
+    """
+    if not request.headers.get("Authorization"):
+        return None
+    return await get_current_user(request, session)
+
+
 class _Unauthorized(Exception):
     def __init__(self, detail: str):
         self.detail = detail

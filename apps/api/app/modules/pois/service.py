@@ -4,7 +4,7 @@ from typing import Any
 
 from geoalchemy2 import Geometry
 from geoalchemy2.shape import to_shape
-from sqlalchemy import and_, cast, func, or_, select
+from sqlalchemy import and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.gamification.scoring import (
@@ -13,6 +13,7 @@ from app.modules.gamification.scoring import (
     first_visit_value,
 )
 from app.modules.pois.models import Category, Poi
+from app.modules.visits.models import Visit
 
 # Map aggregation (§10, §13.1): points under this count or at/above this zoom,
 # otherwise a MAP_CLUSTER_CELLS x MAP_CLUSTER_CELLS grid of clusters.
@@ -141,6 +142,24 @@ def _poi_to_feature(  # noqa: E501
 
 
 # ---------------------------------------------------------------------------
+# Collected filter - EXISTS on non-deleted visits (§13.1, §14)
+# ---------------------------------------------------------------------------
+def _collected_filter(collected: str, user_id: int | None) -> Any | None:
+    """SQL predicate for collected state, or None when it does not filter.
+
+    Uses ix_visits_user_poi_visited and ignores soft-deleted visits.
+    """
+    if collected == "all" or user_id is None:
+        return None
+    visit_exists = exists().where(
+        Visit.user_id == user_id,
+        Visit.poi_id == Poi.id,
+        Visit.deleted_at.is_(None),
+    )
+    return visit_exists if collected == "collected" else ~visit_exists
+
+
+# ---------------------------------------------------------------------------
 # POI listing - filtering, search (ILIKE/pg_trgm), pagination (§13.3)
 # ---------------------------------------------------------------------------
 async def list_pois(
@@ -152,6 +171,8 @@ async def list_pois(
     search: str | None = None,
     limit: int = 20,
     offset: int = 0,
+    collected: str = "all",
+    user_id: int | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Return (features, total). Features are GeoJSON dicts ready for FeatureCollection."""
     # Validate pagination (§13.3 limit<=100)
@@ -200,6 +221,10 @@ async def list_pois(
         # ST_Intersects(geom, ST_GeogFromText(:wkt))
         filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))
 
+    collected_filter = _collected_filter(collected, user_id)
+    if collected_filter is not None:
+        filters.append(collected_filter)
+
     # We need category slug and base points for each POI for properties
     if category_id is None:
         categories_by_id = {c.id: c for c in await list_categories(session)}
@@ -247,8 +272,7 @@ async def list_pois_map(
 ) -> dict[str, Any]:
     """Aggregated map payload: points at close zooms, grid clusters otherwise.
 
-    `collected` and `user_id` are accepted for the collected filter added later;
-    this task ignores them (§10).
+    `collected` narrows to POIs the given user has (not) visited (§13.1).
     """
     min_lon, min_lat, max_lon, max_lat = parse_bbox(bbox, max_deg=None)
 
@@ -277,6 +301,10 @@ async def list_pois_map(
     if width < 180 and height < 90:
         wkt = bbox_wkt(min_lon, min_lat, max_lon, max_lat)
         filters.append(func.ST_Intersects(Poi.geom, func.ST_GeogFromText(wkt)))
+
+    collected_filter = _collected_filter(collected, user_id)
+    if collected_filter is not None:
+        filters.append(collected_filter)
 
     total_result = await session.execute(
         select(func.count()).select_from(Poi).where(and_(*filters))
@@ -390,6 +418,8 @@ async def list_pois_near(
     search: str | None = None,
     limit: int = 20,
     offset: int = 0,
+    collected: str = "all",
+    user_id: int | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Alternative list view via ST_DWithin / ST_Distance geography(Point,4326)."""
     if not (-90 <= lat <= 90):
@@ -430,6 +460,10 @@ async def list_pois_near(
 
     # ST_DWithin filter - uses GIST
     filters.append(func.ST_DWithin(Poi.geom, point_geog, radius_m))
+
+    collected_filter = _collected_filter(collected, user_id)
+    if collected_filter is not None:
+        filters.append(collected_filter)
 
     # Category map
     categories_by_id = {c.id: c for c in await list_categories(session)}
