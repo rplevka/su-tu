@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchPois, type CollectedFilter } from "../lib/api";
 import { useDebouncedValue } from "./useDebouncedValue";
 
@@ -27,6 +27,7 @@ export function usePoiSearch({
     queryFn: () =>
       fetchPois({ search: debouncedSearch, category, collected: collected ?? undefined, limit: 100 }),
     enabled: enabled && debouncedSearch.length > 0,
+    placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
     retry: 1,
   });

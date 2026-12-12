@@ -86,12 +86,23 @@ export function MapPage() {
   // Search replaces the viewport data on both map and list so results are
   // individual points regardless of the current zoom.
   const searchActive = search.trim().length > 0;
-  const mapItems: MapItem[] = searchActive
-    ? (searchQ.data?.features ?? []).map((feature) => ({ kind: "poi" as const, feature }))
-    : mapQ.data
-      ? mapResponseToItems(mapQ.data)
-      : [];
+  const mapItems: MapItem[] = useMemo(
+    () =>
+      searchActive
+        ? (searchQ.data?.features ?? []).map((feature) => ({
+            kind: "poi" as const,
+            feature,
+          }))
+        : mapQ.data
+          ? mapResponseToItems(mapQ.data)
+          : [],
+    [searchActive, searchQ.data, mapQ.data],
+  );
   const listPois = searchActive ? (searchQ.data?.features ?? []) : (listQ.data?.features ?? []);
+  const allItems = useMemo(
+    () => [...mapItems, ...listPois.map((feature) => ({ kind: "poi" as const, feature }))],
+    [mapItems, listPois],
+  );
   const sortedPois = useMemo(() => sortPoisForList(listPois, userPos), [listPois, userPos]);
   const mapMode = searchActive ? "points" : (mapQ.data?.mode ?? "clusters");
   const total = searchActive
@@ -117,26 +128,30 @@ export function MapPage() {
   // marker or list clicks set the same param but must not move the viewport.
   const initialPoiParamRef = useRef(poiParam);
   const poiParamId = poiParam && !Number.isNaN(Number(poiParam)) ? Number(poiParam) : null;
-  const poiInCurrentData = [
-    ...mapItems,
-    ...listPois.map((feature) => ({ kind: "poi" as const, feature })),
-  ].some((item) => item.kind === "poi" && item.feature.properties.id === poiParamId);
+  const poiInCurrentData = allItems.some(
+    (item) => item.kind === "poi" && item.feature.properties.id === poiParamId,
+  );
   const deepLinkQ = usePoiById(poiParamId, !poiInCurrentData);
   const didInitialDeepLinkRef = useRef(false);
-  const selectedFromDeepLink = resolveSelectedPoi(poiParamId, mapItems, deepLinkQ.data);
+  const selectedFromDeepLink = resolveSelectedPoi(poiParamId, allItems, deepLinkQ.data);
 
   useEffect(() => {
+    const initialAttempt = !didInitialDeepLinkRef.current;
+    const initialDataSettled = poiInCurrentData || deepLinkQ.isFetched;
+    if (initialAttempt && initialDataSettled) {
+      didInitialDeepLinkRef.current = true;
+    }
     if (!selectedFromDeepLink) return;
     setSelected(selectedFromDeepLink);
-    const isInitialDeepLink =
-      !didInitialDeepLinkRef.current &&
+    if (
+      initialAttempt &&
+      initialDataSettled &&
       initialPoiParamRef.current != null &&
-      String(selectedFromDeepLink.properties.id) === initialPoiParamRef.current;
-    if (isInitialDeepLink) {
-      didInitialDeepLinkRef.current = true;
+      String(selectedFromDeepLink.properties.id) === initialPoiParamRef.current
+    ) {
       setFlyToPoi(selectedFromDeepLink);
     }
-  }, [selectedFromDeepLink]);
+  }, [selectedFromDeepLink, poiInCurrentData, deepLinkQ.isFetched]);
 
   const handleBoundsChange = useCallback(
     (newBbox: string, center: [number, number], newZoom: number) => {
@@ -163,6 +178,8 @@ export function MapPage() {
     next.delete("poi");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+
+  const handleFlyComplete = useCallback(() => setFlyToPoi(null), []);
 
   const handleCategoryChange = useCallback(
     (c: string | null) => {
@@ -258,6 +275,7 @@ export function MapPage() {
             items={mapItems}
             selectedPoi={selected}
             flyToPoi={flyToPoi}
+            onFlyComplete={handleFlyComplete}
             onSelect={handleSelect}
             userPosition={userPos}
             onBoundsChange={handleBoundsChange}
@@ -394,9 +412,9 @@ export function MapPage() {
           {t("map.orbitAttribution", { provider: activeProvider.attribution })}
         </span>
         <span>
-          {t("map.footerNote").split("GET /pois?bbox=")[0]}
-          <code>GET /pois?bbox=</code>
-          {t("map.footerNote").split("GET /pois?bbox=")[1] ?? ""}
+          {t("map.footerNote").split("GET /pois/map?bbox=")[0]}
+          <code>GET /pois/map?bbox=</code>
+          {t("map.footerNote").split("GET /pois/map?bbox=")[1] ?? ""}
         </span>
       </footer>
     </div>

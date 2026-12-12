@@ -19,6 +19,7 @@ type MapViewProps = {
   items: MapItem[];
   selectedPoi: PoiFeature | null;
   flyToPoi?: PoiFeature | null;
+  onFlyComplete?: () => void;
   onSelect: (poi: PoiFeature) => void;
   userPosition: GeoPosition | null;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
@@ -62,6 +63,7 @@ export function MapView({
   items,
   selectedPoi,
   flyToPoi,
+  onFlyComplete,
   onSelect,
   userPosition,
   onBoundsChange,
@@ -81,6 +83,7 @@ export function MapView({
   const selectedIdRef = useRef<number | null>(selectedPoi?.properties.id ?? null);
   const onSelectRef = useRef(onSelect);
   const onBoundsChangeRef = useRef(onBoundsChange);
+  const onFlyCompleteRef = useRef(onFlyComplete);
   const flewToPoiRef = useRef<number | null>(null);
   const [styleReady, setStyleReady] = useState(false);
   const styleReadyRef = useRef(false);
@@ -97,6 +100,9 @@ export function MapView({
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
   }, [onBoundsChange]);
+  useEffect(() => {
+    onFlyCompleteRef.current = onFlyComplete;
+  }, [onFlyComplete]);
 
   // Init map
   useEffect(() => {
@@ -374,6 +380,7 @@ export function MapView({
     flewToPoiRef.current = id;
     const [lon, lat] = flyToPoi.geometry.coordinates;
     mapRef.current.flyTo({ center: [lon, lat], zoom: 14, essential: true });
+    onFlyCompleteRef.current?.();
   }, [flyToPoi]);
 
   function renderItems(nextItems: MapItem[]) {

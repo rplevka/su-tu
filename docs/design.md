@@ -227,7 +227,7 @@ DIBAVOD gives river axes but not explicit confluence points. Algorithm:
 
 ### 6.5 Scale Estimate
 
-Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. The published set now exceeds 27,400 POIs after the bulk imports (§21). PostGIS handles this easily; server-side clustering engages when a viewport holds more than 1000 POIs and zoom is below 14; at zoom 14 and above the server returns up to 1000 points with `truncated: true` when more match (§10), so the full set never ships to the client. Design supports 100k+ without change (partial indexes, tile caching).
+Czechia: ~800 theoretical confluences, ~400 notable; ~3000 spring candidates, ~1200 curated. The published set now exceeds 27,400 POIs after the bulk imports (§21). PostGIS handles this easily; server-side clustering engages when a viewport holds 1000 or more POIs and zoom is below 14; at zoom 14 and above the server returns up to 1000 points with `truncated: true` when more match (§10), so the full set never ships to the client. Design supports 100k+ without change (partial indexes, tile caching).
 
 ### 6.6 Attribution
 
@@ -336,7 +336,7 @@ Web and mobile share a monorepo via `pnpm` workspaces. Shared code lives in `pac
 
 ### 9.2 Web (Vite + React + TypeScript)
 
-- **Core:** `react`, `react-router`, `tanstack-query`, `zod`, `maplibre-gl`, `supercluster` (clustering), `shadcn/ui`.
+- **Core:** `react`, `react-router`, `tanstack-query`, `zod`, `maplibre-gl`, `shadcn/ui`.
 - **Screens:** Map (home), POI detail bottom sheet, Filters drawer, Profile/stats, Lists, Auth, About/attribution.
 - **Map home:** vector base + POI GeoJSON source (clustered). Controls: locate-me, zoom, filter chips (soutok/pramen, collected/not). Bottom sheet handles 80% of POI interaction without route change (like hory.app).
 - **Planning nicety:** clicking POI shows distance from user / from map center + copy coords + open in mapy.cz.
@@ -368,7 +368,7 @@ Shared tokens (colors per category, radius, icon sets) in `packages/shared`. Web
 - **Base tiles:** OSM Standard raster for v1 velocity (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) with visible OSM attribution per OSMF tile policy. Web builds its MapLibre v8 raster style in code from a small provider registry that ships only `osm` for now and accepts new raster providers later without touching call sites, plus full style override via `VITE_MAP_STYLE`. Vector PMTiles self-host stays deferred until traffic or styling needs it.
 - **Style:** MapLibre v8 raster styles built in code from the active provider. No checked-in bright fork for v1. Custom water emphasis can return as a provider later.
 - **Client:** `maplibre-gl` on web with raster sources. On mobile render base tiles through URL templates so the same provider ids work there too. Avoid `mapbox-gl` (license).
-- **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois/map?bbox=&zoom=&category=&status=&collected=` → GeoJSON with server-side clustering. Points are returned at zoom 14+ or when the viewport holds 1000 or fewer POIs, capped at 1000 points (`truncated: true` when more match); otherwise the server returns a 24x24 grid of cluster features with counts. Web fetches one settled viewport at a time and does not cluster client-side. Cache in Redis keyed by bbox, zoom, and filters 5m (`X-Cache: HIT|MISS|BYPASS`, BYPASS for uncacheable collected-filtered requests).
+- **POI layer:** not baked into tiles (dynamic collected state). Served as `GET /pois/map?bbox=&zoom=&category=&status=&collected=` → GeoJSON with server-side clustering. Points are returned at zoom 14+ or when a viewport below zoom 14 holds at least one but fewer than 1000 matching POIs; otherwise, including empty filtered results below zoom 14, the server returns a 24x24 grid of cluster features with counts. Points are capped at 1000 (`truncated: true` when more match). Web fetches one settled viewport at a time and does not cluster client-side. Cache in Redis keyed by bbox, zoom, and filters 5m (`X-Cache: HIT|MISS|BYPASS`, BYPASS for uncacheable collected-filtered requests).
 - **Shading/terrain:** optional hillshade via `dem` source (CUZK DEM) - nice but not v1.
 
 ---
@@ -496,7 +496,7 @@ Admin (role=admin):
 
 - `bbox` is `minLon,minLat,maxLon,maxLat`. The `bbox` parameter on `/pois` is capped at ~2 degrees width/height to avoid full-table scans. `/pois/near` takes no bbox; it validates `lat`/`lon` and caps `radius_m` at 500 km. `/pois/map` skips the bbox area cap but validates bbox shape and bounds, and its response is capped at 1000 points or a 24x24 cluster grid. Enforce `GIST` usage.
 - Pagination `limit<=100`, `offset` or cursor for list view.
-- Search is `ILIKE` with `pg_trgm` on `unaccent(name)` and `unaccent(alt_names)`, so unaccented queries match accented names. LIKE wildcards in user input are escaped. Avoid full-text complexity.
+- Search uses `unaccent` plus `ILIKE` on `unaccent(name)` and `unaccent(alt_names)`, so unaccented queries match accented names. This slice ships no functional trigram index. LIKE wildcards in user input are escaped. Avoid full-text complexity.
 
 ---
 
@@ -802,7 +802,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-10 | Undo is a 24h soft delete with ledger reversals, rank and cooldown kept | Keeps leaderboard integrity and audit; rank gaps prevent duplicate first finds | Yes |
 | 2026-12-11 | Invite-only registration via an `invitations` table with SHA-256-hashed single-use tokens, a `REGISTRATION_MODE` of `open` or `invite`, and free advisory CI scanning (Trivy, OSV-Scanner) | Live app opens to friends only; revocable, expiring, email-bindable invites beat a shared secret; hashes keep raw tokens out of the DB; free scanners need no token or budget. Trivy CRITICAL and HIGH plus OSV are report-only for this slice because the current lockfiles carry known findings - blocking returns after dependency remediation | Yes - flip to `open`, drop the table; make scans blocking |
 | 2026-12-11 | Trivy `v0.77.0` blocks CRITICAL and HIGH findings; dependency remediation fixes the existing lockfile findings; OSV-Scanner stays report-only | A blocking gate keeps vulnerable dependencies out; every finding had a fixed version, so no suppression was needed. OSV stays advisory because it covers a broader advisory feed without a severity filter | Yes - raise or lower the severity threshold |
-| 2026-12-12 | Map clustering moves server-side in `GET /pois/map`; web no longer loads full POI sets or clusters client-side. Points are served at zoom 14+ or at 1000 or fewer POIs per viewport, otherwise a 24x24 grid of clusters | 27,400+ published POIs make full-load and client supercluster untenable; one request per settled viewport keeps payloads bounded and caches per bbox and zoom. Replaces the earlier >10k trigger in §10 with the shipped point limit | Yes - tune `MAP_POINT_LIMIT`, `MAP_POINT_ZOOM`, or grid size |
+| 2026-12-12 | Map clustering moves server-side in `GET /pois/map`; web no longer loads full POI sets or clusters client-side. Points are served at zoom 14+ or at 1 to 999 matching POIs below zoom 14; otherwise a 24x24 grid of clusters, including empty filtered results | 27,400+ published POIs make full-load and client supercluster untenable; one request per settled viewport keeps payloads bounded and caches per bbox and zoom. Replaces the earlier >10k trigger in §10 with the shipped point limit | Yes - tune `MAP_POINT_LIMIT`, `MAP_POINT_ZOOM`, or grid size |
 
 Append new rows when future sessions change direction - do not edit history.
 

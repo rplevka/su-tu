@@ -420,17 +420,19 @@ async def list_my_visits(
         )
         poi_info = {pid: (name, slug) for pid, name, slug in poi_rows.all()}
     # Shape: list of visits; keep compatibility with object wrapper
-    payload = [
-        {
-            "id": v.id,
-            "poi_id": v.poi_id,
-            "poi_name": poi_info.get(v.poi_id, (None, None))[0],
-            "poi_category_slug": poi_info.get(v.poi_id, (None, None))[1],
-            "distance_m": v.distance_m,
-            "visited_at": v.visited_at.isoformat() if v.visited_at else None,
-            "client_uuid": v.client_uuid,
-            "visited_at_raw": v.visited_at.isoformat() if v.visited_at else None,
-        }
-        for v in visits
-    ]
+    payload = []
+    for v in visits:
+        poi_name, poi_category_slug = poi_info.get(v.poi_id, (None, None))
+        payload.append(
+            {
+                "id": v.id,
+                "poi_id": v.poi_id,
+                "poi_name": poi_name,
+                "poi_category_slug": poi_category_slug,
+                "distance_m": v.distance_m,
+                "visited_at": v.visited_at.isoformat() if v.visited_at else None,
+                "client_uuid": v.client_uuid,
+                "visited_at_raw": v.visited_at.isoformat() if v.visited_at else None,
+            }
+        )
     return JSONResponse(content=payload)

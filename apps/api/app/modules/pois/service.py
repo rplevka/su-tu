@@ -15,8 +15,10 @@ from app.modules.gamification.scoring import (
 from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
-# Map aggregation (§10, §13.1): points under this count or at/above this zoom,
-# otherwise a MAP_CLUSTER_CELLS x MAP_CLUSTER_CELLS grid of clusters.
+# Map aggregation (§10, §13.1): a non-empty viewport with fewer than this
+# many POIs, or any viewport at/above this zoom, returns points; otherwise a
+# MAP_CLUSTER_CELLS x MAP_CLUSTER_CELLS grid of clusters. Empty filtered
+# viewports below MAP_POINT_ZOOM keep the cluster shape.
 MAP_POINT_LIMIT = 1000
 MAP_CLUSTER_CELLS = 24
 MAP_POINT_ZOOM = 14
@@ -75,7 +77,9 @@ def parse_bbox(
         width = max_lon - min_lon
         height = max_lat - min_lat
         if width > max_deg or height > max_deg:
-            raise ValueError("bbox too large: max 2 degrees width/height (per §13.3)")
+            raise ValueError(
+                f"bbox too large: max {max_deg:g} degrees width/height (per §13.3)"
+            )
 
     return min_lon, min_lat, max_lon, max_lat
 
@@ -149,6 +153,8 @@ def _collected_filter(collected: str, user_id: int | None) -> Any | None:
 
     Uses ix_visits_user_poi_visited and ignores soft-deleted visits.
     """
+    if collected not in ("all", "collected", "not_collected"):
+        raise ValueError("collected must be one of all, collected, not_collected")
     if collected == "all" or user_id is None:
         return None
     visit_exists = exists().where(
@@ -177,7 +183,7 @@ def _search_filter(search: str) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# POI listing - filtering, search (ILIKE/pg_trgm), pagination (§13.3)
+# POI listing - filtering, search (unaccent ILIKE), pagination (§13.3)
 # ---------------------------------------------------------------------------
 async def list_pois(
     session: AsyncSession,
@@ -285,7 +291,7 @@ async def list_pois_map(
     def empty_payload() -> dict[str, Any]:
         return {
             "type": "FeatureCollection",
-            "mode": "points",
+            "mode": "points" if zoom >= MAP_POINT_ZOOM else "clusters",
             "features": [],
             "total": 0,
             "bbox": bbox,
@@ -317,7 +323,7 @@ async def list_pois_map(
     )
     total = int(total_result.scalar() or 0)
 
-    if zoom >= MAP_POINT_ZOOM or total <= MAP_POINT_LIMIT:
+    if zoom >= MAP_POINT_ZOOM or 0 < total < MAP_POINT_LIMIT:
         categories_by_id = {c.id: c for c in await list_categories(session)}
         stmt = select(Poi).where(and_(*filters)).order_by(Poi.id).limit(MAP_POINT_LIMIT)
         poi_result = await session.execute(stmt)

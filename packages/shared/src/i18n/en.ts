@@ -40,7 +40,7 @@ export const en = {
   "map.visibleSuffix": "- {count} visible",
   "map.listEmpty": "No places match your filters - nothing matches. Try clearing search or choosing All.",
   "map.mAway": "{count} m away",
-  "map.footerNote": "POIs: GeoJSON via GET /pois?bbox= clustered with supercluster - filters in URL for sharing",
+  "map.footerNote": "POIs: GeoJSON via GET /pois/map?bbox= clustered on the server - filters in URL for sharing",
   "map.orbitAttribution": "{provider} - DIBAVOD - CGS",
   "map.loading": "Loading...",
   "map.close": "Close",

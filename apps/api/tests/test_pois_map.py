@@ -131,6 +131,66 @@ async def test_map_cluster_merges_and_clamps_max_edge(
 
 
 # ---------------------------------------------------------------------------
+# Cluster mode filters - §10, §13.1
+# ---------------------------------------------------------------------------
+async def test_map_cluster_mode_category_filter(client: AsyncClient, monkeypatch):
+    await clear_cache()
+    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 1)
+    r = await client.get(
+        "/api/v1/pois/map",
+        params={
+            "bbox": "12.0,48.5,19.0,51.2",
+            "zoom": 7,
+            "category": "pramen",
+        },
+    )
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["mode"] == "clusters"
+    assert j["total"] == 3
+    assert sum(f["properties"]["count"] for f in j["features"]) == 3
+    for f in j["features"]:
+        assert set(f["properties"]["category_counts"]) == {"pramen"}
+
+
+async def test_map_cluster_mode_status_filter(client: AsyncClient, monkeypatch):
+    await clear_cache()
+    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 1)
+    r = await client.get(
+        "/api/v1/pois/map",
+        params={"bbox": "12.0,48.5,19.0,51.2", "zoom": 7, "status": "hidden"},
+    )
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["mode"] == "clusters"
+    assert j["total"] == 0
+    assert j["features"] == []
+
+
+async def test_map_cluster_mode_collected_filter(
+    client: AsyncClient, db_session, monkeypatch
+):
+    await clear_cache()
+    monkeypatch.setattr(pois_service, "MAP_POINT_LIMIT", 1)
+    access, email = await _register_and_login(client)
+    await _insert_visit_for_first_poi(db_session, email)
+    r = await client.get(
+        "/api/v1/pois/map",
+        params={
+            "bbox": "12.0,48.5,19.0,51.2",
+            "zoom": 7,
+            "collected": "collected",
+        },
+        headers={"Authorization": f"Bearer {access}"},
+    )
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["mode"] == "clusters"
+    assert j["total"] == 1
+    assert sum(f["properties"]["count"] for f in j["features"]) == 1
+
+
+# ---------------------------------------------------------------------------
 # Collected filter - §13.1 all|collected|not_collected
 # ---------------------------------------------------------------------------
 async def _register_and_login(client: AsyncClient):

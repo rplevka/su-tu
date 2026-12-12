@@ -42,7 +42,7 @@ export const cs: Record<keyof typeof en, string> = {
   "map.visibleSuffix": "- {count} viditelnych",
   "map.listEmpty": "Filtrum neodpovida zadne misto - nic nesedi. Zkuste vymazat hledani nebo zvolit Vse.",
   "map.mAway": "{count} m daleko",
-  "map.footerNote": "POI: GeoJSON pres GET /pois?bbox= shlukovane pres supercluster - filtry v URL pro sdileni",
+  "map.footerNote": "POI: GeoJSON pres GET /pois/map?bbox= shlukovane na serveru - filtry v URL pro sdileni",
   "map.orbitAttribution": "{provider} - DIBAVOD - CGS",
   "map.loading": "Nacitam...",
   "map.close": "Zavrit",

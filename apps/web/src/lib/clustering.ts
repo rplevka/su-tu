@@ -351,7 +351,7 @@ export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends Hist
   const entries = visits.map((visit) => {
     const poiId = visit.poi_id;
     const payloadName =
-      typeof visit.poi_name === "string" && visit.poi_name.length > 0
+      typeof visit.poi_name === "string" && visit.poi_name.trim().length > 0
         ? visit.poi_name
         : null;
     const name = payloadName ?? names.get(poiId) ?? `POI ${poiId}`;
