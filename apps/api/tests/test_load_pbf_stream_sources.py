@@ -235,6 +235,9 @@ def test_water_names_match_handlovka_spring() -> None:
     assert normalize_water_name("Prameň Handlovky") == "handlovky"
     assert normalize_water_name("Handlovka") == "handlovka"
     assert water_names_match("Handlovka", "Prameň Handlovky") is True
+    assert water_names_match("Úpa", "Pramen Úpy") is True
+    assert water_names_match("Rokytka", "Prameniště Rokytky") is True
+    assert water_names_match("Suchý potok", "Suchý jarok") is False
     assert water_names_match("Svidovský potok", "Stanišovský potok") is False
 
 

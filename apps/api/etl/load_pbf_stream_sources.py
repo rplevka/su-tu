@@ -11,7 +11,6 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -49,13 +48,93 @@ def normalize_water_name(name: str) -> str:
     return value
 
 
+_STREAM_TYPES = {
+    "potok",
+    "potucek",
+    "jarok",
+    "jarek",
+    "kanal",
+    "nahon",
+    "zleb",
+    "rieka",
+    "river",
+    "stream",
+    "bystrina",
+}
+_SPRING_TYPES = {
+    "pramen",
+    "prameny",
+    "studanka",
+    "studna",
+    "studnicka",
+    "vyvieracka",
+    "kyselka",
+    "vodarna",
+    "prameniste",
+    "pramenist",
+    "zdroj",
+    "spring",
+    "source",
+}
+_GENERIC_NAME_TOKENS = _STREAM_TYPES | _SPRING_TYPES | {"voda", "les", "poli", "pole"}
+_NAME_SUFFIXES = (
+    "eho",
+    "oveho",
+    "niho",
+    "ho",
+    "ova",
+    "ovy",
+    "ove",
+    "ou",
+    "y",
+    "a",
+    "e",
+    "i",
+    "u",
+    "em",
+    "ami",
+    "ach",
+    "ech",
+)
+
+
+def _name_tokens(name: str) -> list[str]:
+    value = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", value).strip().split()
+
+
+def _stream_types(name: str) -> tuple[str, ...]:
+    return tuple(sorted(set(_name_tokens(name)) & _STREAM_TYPES))
+
+
+def _name_head(name: str) -> str:
+    tokens = [token for token in _name_tokens(name) if token not in _GENERIC_NAME_TOKENS]
+    if not tokens:
+        return ""
+    token = tokens[-1]
+    for suffix in _NAME_SUFFIXES:
+        if len(token) >= 3 and token.endswith(suffix) and len(token) - len(suffix) >= 2:
+            return token[: -len(suffix)]
+    return token
+
+
 def water_names_match(first: str, second: str) -> bool:
-    """Match a stream name to a spring name without collapsing different stems."""
-    left = normalize_water_name(first)
-    right = normalize_water_name(second)
-    if not left or not right or left[:4] != right[:4]:
+    """Match a stream name to a spring name by significant head root."""
+    first_types = _stream_types(first)
+    second_types = _stream_types(second)
+    if first_types and second_types and first_types != second_types:
         return False
-    return SequenceMatcher(None, left, right).ratio() >= 0.85
+    first_head = _name_head(first)
+    second_head = _name_head(second)
+    if not first_head or not second_head:
+        return False
+    if first_head == second_head:
+        return True
+    return (
+        len(first_head) >= 3
+        and len(second_head) >= 3
+        and (first_head.startswith(second_head) or second_head.startswith(first_head))
+    )
 
 
 def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
