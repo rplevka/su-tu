@@ -12,9 +12,9 @@ export type UseMapPoisParams = {
 
 /**
  * Viewport bbox validity for /pois/map per §13.1.
- * Rejects wrapped or inverted viewports MapLibre can report, but unlike
- * isBboxUsable it keeps wide zooms valid - the map endpoint is meant for
- * whole-country views. An invalid viewport disables the query instead of
+ * Rejects wrapped or inverted viewports MapLibre can report, but unlike the
+ * old full-load path it keeps wide zooms valid - the map endpoint is meant
+ * for whole-country views. An invalid viewport disables the query instead of
  * sending a 422, so the map simply shows no POIs until the view is sane.
  */
 function isMapBboxValid(bbox: string): boolean {

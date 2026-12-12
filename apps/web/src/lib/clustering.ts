@@ -1,17 +1,14 @@
 /**
- * Client-side clustering for launch volume per §9.2 + §10.
+ * Client-side clustering helpers for map and list per §9.2 + §10.
  *
  * Pure helpers with no maplibre deps so vitest can import this file
- * without a DOM. MapView keeps supercluster for rendering; this module
- * provides a dependency-free grid fallback plus thin supercluster
- * wrappers so tests can prove the full 1605-POI dataset stays
- * interactive without network calls.
+ * without a DOM. MapView renders server-provided items; this module keeps
+ * a dependency-free grid clustering fallback plus the filters, list
+ * ordering, bbox helpers, and visit-history join.
  *
  * Grid groups POIs into screen-space cells sized from the visible
  * region deltas. Tap on a cluster zooms in, tap on a POI opens detail.
  */
-
-import Supercluster from "supercluster";
 
 export type ClusterRegion = {
   latitude: number;
@@ -298,79 +295,6 @@ export function nextRegionForCluster(
 /** Next maplibre zoom when tapping a cluster - at least +1, capped at 16. */
 export function nextZoomForCluster(currentZoom: number): number {
   return Math.min(Math.floor(currentZoom) + 2, 16);
-}
-
-// ---------------------------------------------------------------------------
-// Supercluster wrappers used by MapView (§10: client-side supercluster).
-// Kept thin so tests can time the exact render path MapView uses:
-// load once, then getClusters(bbox, zoom) per region update.
-// ---------------------------------------------------------------------------
-
-export type SuperclusterPointProps = {
-  id: number;
-  category_slug: string;
-  name: string;
-};
-
-export type SuperclusterPoint = GeoJSON.Feature<GeoJSON.Point, SuperclusterPointProps>;
-
-export function toSuperclusterPoints<T extends ClusterablePoi & { properties: { name?: unknown } }>(
-  pois: T[],
-): SuperclusterPoint[] {
-  return pois.map((p) => ({
-    type: "Feature" as const,
-    geometry: { type: "Point" as const, coordinates: p.geometry.coordinates as [number, number] },
-    properties: {
-      id: p.properties.id,
-      category_slug: p.properties.category_slug,
-      name: String((p.properties as Record<string, unknown>).name ?? `#${p.properties.id}`),
-    },
-  }));
-}
-
-export type ClusterIndex = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  getClusters: (bbox: [number, number, number, number], zoom: number) => any[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  getClusterExpansionZoom: (clusterId: number) => number;
-};
-
-/** Build a supercluster index over the given POIs (MapView render path). */
-export function createClusterIndex<T extends ClusterablePoi & { properties: { name?: unknown } }>(
-  pois: T[],
-  opts?: { radius?: number; maxZoom?: number; minPoints?: number },
-): ClusterIndex {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const Cls = Supercluster as unknown as new (opts: any) => ClusterIndex & {
-    load: (points: SuperclusterPoint[]) => void;
-  };
-  const index = new Cls({
-    radius: opts?.radius ?? 50,
-    maxZoom: opts?.maxZoom ?? 16,
-    minPoints: opts?.minPoints ?? 2,
-  });
-  index.load(toSuperclusterPoints(pois));
-  return index;
-}
-
-/** Convenience for tests: index once, query 20 bbox/zoom pairs via callback. */
-export function queryClustersForBboxZoom(
-  index: ClusterIndex,
-  bbox: string,
-  zoom: number,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): any[] {
-  const parsed = parseBbox(bbox);
-  const bounds: [number, number, number, number] = parsed ?? [-180, -85, 180, 85];
-  return index.getClusters(bounds, Math.max(0, Math.min(16, Math.floor(zoom))));
-}
-
-/** Compute p95 of a sample list. */
-export function p95Of(samples: number[]): number {
-  if (samples.length === 0) return 0;
-  const ordered = [...samples].sort((a, b) => a - b);
-  const idx = Math.max(0, Math.ceil(0.95 * ordered.length) - 1);
-  return ordered[idx];
 }
 
 export type HistoryVisit = {

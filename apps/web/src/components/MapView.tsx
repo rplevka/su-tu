@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { PoiFeature } from "../lib/api";
-import { CZ_CENTER, CZ_ZOOM, bboxFromMapBounds, circlePolygon } from "../lib/map";
+import {
+  CZ_CENTER,
+  CZ_ZOOM,
+  bboxFromMapBounds,
+  circlePolygon,
+  type PolygonFeature,
+} from "../lib/map";
 import { nextZoomForCluster } from "../lib/clustering";
 import type { MapClusterItem, MapItem } from "../lib/mapItems";
 import { resolveMapStyle } from "../lib/mapProviders";
@@ -37,9 +43,7 @@ export function getSelectedTargetRadius(categorySlug: string | null | undefined)
  * Takes the already-resolved feature (no network requests) and returns null
  * when nothing is selected.
  */
-export function getSelectedTargetFeature(
-  selected: PoiFeature | null,
-): GeoJSON.Feature<GeoJSON.Polygon> | null {
+export function getSelectedTargetFeature(selected: PoiFeature | null): PolygonFeature | null {
   if (!selected) return null;
   const [lon, lat] = selected.geometry.coordinates;
   const radius = getSelectedTargetRadius(selected.properties.category_slug);
