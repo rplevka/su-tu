@@ -374,11 +374,12 @@ Confidence rules, first match wins:
 7. `high`: otherwise, a connected path with no bridge or branch and no
    same-name confluence nearby.
 
-The walk starts at a traversal mouth, not an interior anchor. The mouth is a
-downstream leaf of the same-name component nearest a published confluence with a
-different watercourse, so the walk cannot run downstream. Without such a
-confluence the relation mouth node is used; a relation mouth that is not a leaf
-is forced to `low` and staged.
+The walk starts at a traversal mouth, not an interior anchor. Every leaf of the
+same-name component is considered, because OSM way direction is arbitrary. The
+leaf nearest a published confluence with a different watercourse wins when it is
+within 500 m, so the walk cannot run downstream. Without such a leaf the
+relation mouth node is used; a relation mouth that is not a leaf is forced to
+`low` and staged.
 
 Spring handling: when the farthest endpoint snaps to a published spring with a
 matching name (within 200 m), the builder skips the relation. The real spring

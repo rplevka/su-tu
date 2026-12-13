@@ -54,7 +54,6 @@ class StreamGraph:
     adjacency: dict[str, dict[int, list[GraphEdge]]]
     endpoints: dict[str, list[int]]
     polygons: list[WaterPolygon]
-    downstream_ends: dict[str, set[int]]
 
 
 @dataclass(frozen=True)
@@ -215,15 +214,12 @@ def build_stream_graph(
     appear in way refs are still registered so callers can anchor on them.
     """
     adjacency: dict[str, dict[int, list[GraphEdge]]] = {}
-    downstream_ends: dict[str, set[int]] = {}
     for way in ways:
         key = normalize_name(way.name)
         if not key:
             continue
         nodes = adjacency.setdefault(key, {})
         refs = way.node_refs
-        if refs:
-            downstream_ends.setdefault(key, set()).add(refs[-1])
         for node_id in refs:
             nodes.setdefault(node_id, [])
         for first, second in zip(refs, refs[1:], strict=False):
@@ -246,7 +242,6 @@ def build_stream_graph(
         adjacency=adjacency,
         endpoints=endpoints,
         polygons=list(polygons),
-        downstream_ends=downstream_ends,
     )
 
 
@@ -470,14 +465,16 @@ def choose_traversal_mouth(
     mouth_lat: float,
     confluences: Sequence[ConfluenceAnchor],
     max_m: float = 100.0,
+    max_confluence_m: float = 500.0,
 ) -> TraversalMouth | None:
     """Choose the leaf where the upstream walk starts.
 
-    Leaves that are the last node of a way are treated as downstream ends.
-    The downstream candidate nearest a published confluence with a different
-    watercourse wins, so the walk starts at the mouth and cannot run further
-    downstream. Without such a confluence the relation mouth node is kept; the
-    caller marks the result low when it is not a leaf.
+    OSM way direction is arbitrary, so every leaf of the relation mouth
+    component is considered. The leaf nearest a published confluence with a
+    different watercourse wins when it is within ``max_confluence_m``, so the
+    walk starts at the mouth and cannot run further downstream. Without such a
+    leaf the relation mouth node is kept; the caller marks the result low when
+    it is not a leaf.
     """
     key = normalize_name(name)
     group = graph.adjacency.get(key)
@@ -492,17 +489,17 @@ def choose_traversal_mouth(
         for node_id, edges in group.items()
         if node_id in component and node_id in graph.coords and _degree(edges) <= 1
     )
-    oriented = [node_id for node_id in leaves if node_id in graph.downstream_ends.get(key, ())]
-    candidates = oriented or leaves
     qualifying = [
         confluence for confluence in confluences if _different_watercourse(confluence.names, key)
     ]
-    if candidates and qualifying:
+    if leaves and qualifying:
         best: tuple[float, int, int] | None = None
         best_confluence: ConfluenceAnchor | None = None
-        for leaf in candidates:
+        for leaf in leaves:
             for confluence in qualifying:
                 distance = _distance_m(graph.coords[leaf], (confluence.lon, confluence.lat))
+                if distance > max_confluence_m:
+                    continue
                 candidate = (distance, confluence.id, leaf)
                 if best is None or candidate < best:
                     best = candidate

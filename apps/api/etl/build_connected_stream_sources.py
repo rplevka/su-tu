@@ -168,7 +168,7 @@ def build_candidates(
 
 
 def _anchor_names(metadata: object, fallback: str) -> tuple[str, ...]:
-    """Read confluence member names from a metadata object or a names list."""
+    """Read confluence member names from metadata, names list, or river pair."""
     payload: object = metadata
     if isinstance(payload, str):
         try:
@@ -176,9 +176,12 @@ def _anchor_names(metadata: object, fallback: str) -> tuple[str, ...]:
         except json.JSONDecodeError:
             payload = None
     if isinstance(payload, Mapping):
-        payload = payload.get("names")
+        names: object = payload.get("names")
+        if not names:
+            names = (payload.get("river_a"), payload.get("river_b"))
+        payload = names
     if isinstance(payload, (list, tuple)):
-        names = tuple(str(item).strip() for item in payload if str(item).strip())
+        names = tuple(str(item).strip() for item in payload if str(item or "").strip())
         if names:
             return names
     return (fallback,) if fallback else ()
@@ -188,7 +191,7 @@ async def _read_confluences(session: AsyncSession) -> list[ConfluenceAnchor]:
     """Read published ``soutok`` rows as confluence anchors."""
     result = await session.execute(
         text(
-            "SELECT id, name, ST_X(geom::geometry), ST_Y(geom::geometry), metadata->'names' "
+            "SELECT id, name, ST_X(geom::geometry), ST_Y(geom::geometry), metadata "
             "FROM pois "
             "WHERE category_id = (SELECT id FROM categories WHERE slug='soutok') "
             "AND status='published'"

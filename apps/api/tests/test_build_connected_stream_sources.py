@@ -245,7 +245,7 @@ def test_build_candidates_records_gap_bridge_and_endpoint_way():
         NetworkWay(11, "Test", (3, 4)),
     ]
     coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.5102, 49.50), 4: (12.53, 49.50)}
-    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.51, 49.50, ("Test", "Other"))]
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5301, 49.50, ("Test", "Other"))]
 
     candidates, _stats = build_candidates(
         [relation], ways, coords, [], confluences, [], {10: (1, 2), 11: (3, 4)}, "test"
@@ -405,3 +405,36 @@ def test_build_candidates_marks_interior_mouth_low():
     assert len(candidates) == 1
     assert candidates[0]["source_confidence"] == "low"
     assert candidates[0]["anchor_confluence_id"] is None
+
+
+def test_anchor_names_falls_back_to_river_pair() -> None:
+    assert _anchor_names(
+        {"river_a": "Lohbach", "river_b": "Schwarzbach"},
+        "Soutok Lohbach a Schwarzbach",
+    ) == ("Lohbach", "Schwarzbach")
+    assert _anchor_names(
+        {"names": [], "river_a": "Lohbach", "river_b": "Schwarzbach"},
+        "fallback",
+    ) == ("Lohbach", "Schwarzbach")
+
+
+def test_read_confluences_river_pair_metadata_anchors_candidate() -> None:
+    class _Result:
+        def all(self) -> list[tuple[int, str, float, float, dict[str, str]]]:
+            return [
+                (
+                    7,
+                    "Soutok Lohbach a Schwarzbach",
+                    12.5201,
+                    49.5001,
+                    {"river_a": "Lohbach", "river_b": "Schwarzbach"},
+                )
+            ]
+
+    class _Session:
+        async def execute(self, _statement: object) -> _Result:
+            return _Result()
+
+    anchors = asyncio.run(_read_confluences(_Session()))  # type: ignore[arg-type]
+
+    assert [anchor.names for anchor in anchors] == [("Lohbach", "Schwarzbach")]

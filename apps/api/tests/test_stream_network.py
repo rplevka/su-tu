@@ -480,3 +480,41 @@ def test_lake_split_without_bridge_is_low():
     assert result.node_id == 2
     assert result.unvisited_nearby is True
     assert classify_confidence(Anchor(1, "confluence", 7, 0.0), result, None, [], "test") == "low"
+
+
+def test_choose_traversal_mouth_ignores_way_direction():
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.52, 49.50),
+        4: (12.53, 49.50),
+        5: (12.54, 49.50),
+        6: (12.55, 49.50),
+        7: (12.56, 49.50),
+    }
+    # Reversed way direction: the last node is the upstream leaf.
+    graph = build_stream_graph([NetworkWay(10, "Test", (7, 6, 5, 4, 3, 2, 1))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.56, 49.50, ("Test", "Other")),
+    ]
+
+    mouth = choose_traversal_mouth(graph, "test", 12.56, 49.50, confluences)
+
+    assert mouth is not None
+    assert mouth.node_id == 7
+    assert mouth.is_leaf is True
+    assert walk_upstream(graph, "test", mouth.node_id).node_id == 1
+
+
+def test_choose_traversal_mouth_caps_confluence_distance():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2, 3))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.60, 49.50, ("Test", "Other")),
+    ]
+
+    mouth = choose_traversal_mouth(graph, "test", 12.52, 49.50, confluences)
+
+    assert mouth is not None
+    assert mouth.kind == "relation_mouth"
+    assert mouth.confluence_id is None
