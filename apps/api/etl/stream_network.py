@@ -309,18 +309,22 @@ def walk_unnamed_continuation(
     group = graph.adjacency.get("unnamed")
     if not group or start_node not in group or start_node not in graph.coords:
         return None
-    return walk_upstream(graph, "unnamed", start_node)
+    return walk_upstream(graph, "unnamed", start_node, check_unvisited=False)
 
 
 def walk_upstream(
     graph: StreamGraph,
     name: str,
     anchor_node: int,
+    *,
+    check_unvisited: bool = True,
 ) -> UpstreamResult:
     """Walk the named graph undirected from the anchor and keep the farthest node.
 
     Distance is accumulated along the traversed path. Gap and lake maxima are
     carried per path, so the result describes the path to the chosen endpoint.
+    ``check_unvisited`` is disabled for the global unnamed graph, where
+    unrelated unnamed components are not a name-group break.
     """
     key = normalize_name(name)
     group = graph.adjacency.get(key)
@@ -359,7 +363,7 @@ def walk_upstream(
     branch_count = sum(1 for node in visited if _degree(group[node]) > 2)
     lon, lat = graph.coords[farthest_node]
     unvisited_nearby = False
-    if farthest_gap == 0.0 and farthest_lake == 0.0:
+    if check_unvisited and farthest_gap == 0.0 and farthest_lake == 0.0:
         for node_id in group:
             if node_id in visited or node_id not in graph.coords:
                 continue

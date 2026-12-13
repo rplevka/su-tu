@@ -525,12 +525,15 @@ def test_walk_unnamed_continuation_reaches_unnamed_leaf():
     ways = [
         NetworkWay(11, "unnamed", (2, 3)),
         NetworkWay(12, "unnamed", (3, 4)),
+        NetworkWay(13, "unnamed", (5, 6)),
     ]
     coords = {
         1: (12.50, 49.50),
         2: (12.51, 49.50),
         3: (12.52, 49.50),
         4: (12.53, 49.50),
+        5: (12.53, 49.51),
+        6: (12.54, 49.51),
     }
 
     result = walk_unnamed_continuation(build_stream_graph(ways, coords), 2)
@@ -538,3 +541,4 @@ def test_walk_unnamed_continuation_reaches_unnamed_leaf():
     assert result is not None
     assert result.node_id == 4
     assert result.network_distance_m > 0
+    assert result.unvisited_nearby is False
