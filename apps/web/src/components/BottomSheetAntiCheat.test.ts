@@ -358,8 +358,9 @@ describe("existing web map clustering plus filters plus detail plus locate plus 
     expect(items.length > 0).toBe(true);
     expect(items.length < pois.length).toBe(true);
     const view = read(mapViewPath);
-    expect(view).toContain("MapItem");
-    expect(view).toContain("items");
+    expect(view).toContain("supercluster");
+    expect(view).toContain("getClusters");
+    expect(view).toContain("getClusterExpansionZoom");
     expect(view).toContain("easeTo");
     expect(view).toContain("onSelect");
   });
@@ -373,9 +374,8 @@ describe("existing web map clustering plus filters plus detail plus locate plus 
     expect(filterPoisByCollected(pois, "collected", visited).length).toBe(1);
     expect(filterPoisBySearch(pois, "vltav").length).toBe(2);
     const page = read(mapPagePath);
-    expect(page).toContain("mapResponseToItems");
-    expect(page).toContain("useMapPois");
-    expect(page).not.toContain("fetchAllPois");
+    expect(page).toContain("filterPoisByCategory");
+    expect(page).toContain("filterPoisByCollected");
     expect(page).toContain("FilterBar");
     expect(page).toContain("BottomSheet");
     expect(page).toContain("locate-btn");

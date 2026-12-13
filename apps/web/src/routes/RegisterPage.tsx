@@ -4,7 +4,7 @@ import type { I18nKey } from "@su-tu/shared";
 import { register, validateInvitation, type InvitationValidation } from "../lib/api";
 import { registrationGate } from "../lib/registrationMode";
 import { useAuthConfig } from "../hooks/useAuthConfig";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { useI18n } from "../i18n/LanguageContext";
 
 /**
  * Read the invite token from a location hash written as `#invite=<token>`.
@@ -320,7 +320,6 @@ export function RegisterPage() {
           <Link to="/" className="btn btn--ghost btn--small">
             {t("register.backHome")}
           </Link>
-          <LanguageToggle />
         </header>
         <p className="hint--muted">{t("register.subtitle")}</p>
 

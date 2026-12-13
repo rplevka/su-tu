@@ -9,8 +9,10 @@ import { AdminPage } from "./AdminPage";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const apiPath = path.join(here, "..", "lib", "api.ts");
 const pagePath = path.join(here, "AdminPage.tsx");
+const mapPath = path.join(here, "..", "components", "AdminMovePinMap.tsx");
 const apiSrc = fs.readFileSync(apiPath, "utf8");
 const pageSrc = fs.readFileSync(pagePath, "utf8");
+const mapSrc = fs.readFileSync(mapPath, "utf8");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -277,5 +279,38 @@ describe("AdminPage invitations", () => {
     const refetchIdx = pageSrc.indexOf("await loadInvitations();", revokeIdx);
     expect(revokeIdx).toBeGreaterThan(-1);
     expect(refetchIdx).toBeGreaterThan(revokeIdx);
+  });
+});
+
+describe("AdminPage layout", () => {
+  it("uses a multi-purpose title and logical section anchors", () => {
+    expect(pageSrc).toContain('t("admin.title")');
+    expect(pageSrc).toContain('t("admin.subtitle")');
+    for (const anchor of [
+      "admin-content",
+      "admin-pois",
+      "admin-ingestion",
+      "admin-taxonomy",
+      "admin-users",
+    ]) {
+      expect(pageSrc).toContain(`id="${anchor}"`);
+    }
+    expect(pageSrc).toContain('t("admin.groupContent")');
+    expect(pageSrc).toContain('t("admin.groupPois")');
+    expect(pageSrc).toContain('t("admin.groupIngestion")');
+    expect(pageSrc).toContain('t("admin.groupTaxonomy")');
+    expect(pageSrc).toContain('t("admin.groupUsers")');
+  });
+
+  it("does not render a language toggle in admin", () => {
+    expect(pageSrc).not.toContain("LanguageToggle");
+  });
+
+  it("embeds the POI move map and updates coordinates from map clicks", () => {
+    expect(pageSrc).toContain("AdminMovePinMap");
+    expect(mapSrc).toContain("admin.moveMapHint");
+    expect(mapSrc).toContain("data-testid=\"admin-move-map\"");
+    expect(pageSrc).toContain("setMoveLat(nextLat.toFixed(6))");
+    expect(pageSrc).toContain("setMoveLon(nextLon.toFixed(6))");
   });
 });

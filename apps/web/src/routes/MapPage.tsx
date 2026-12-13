@@ -1,80 +1,92 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
-import { FilterBar } from "../components/FilterBar";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
-import { useMapPois } from "../hooks/useMapPois";
-import { usePoiSearch } from "../hooks/usePoiSearch";
-import { usePoiList } from "../hooks/usePoiList";
-import { usePoiById } from "../hooks/usePoiById";
+import { FilterSheet, type CollectedFilter } from "../components/FilterSheet";
+import { SettingsSheet } from "../components/SettingsSheet";
+import { ListPanel } from "../components/ListPanel";
+import { FloatingControl } from "../components/FloatingControl";
+import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS, mapSheetsOpen } from "../components/sheetStack";
+import { useI18n } from "../i18n/LanguageContext";
+import { usePois } from "../hooks/usePois";
+import { useCategories } from "../hooks/useCategories";
 import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
-import type { CollectedFilter, PoiFeature, VisitSuccess } from "../lib/api";
-import { haversineMeters, isAuthenticated } from "../lib/api";
-import { sortPoisForList } from "../lib/clustering";
-import { CZ_CENTER } from "../lib/map";
-import { mapResponseToItems, resolveSelectedPoi, type MapItem } from "../lib/mapItems";
+import type { PoiFeature, VisitSuccess } from "../lib/api";
+import { fetchMe, isAuthenticated } from "../lib/api";
+import {
+  filterPoisByCategory,
+  filterPoisByCollected,
+  filterPoisBySearch,
+  sortPoisForList,
+} from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
 
 export function MapPage() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
-  const category = searchParams.get("category"); // soutok | pramen | null
+  const category = searchParams.get("category");
   const collectedParam = (searchParams.get("collected") as CollectedFilter | null) ?? "all";
   const search = searchParams.get("q") ?? searchParams.get("search") ?? "";
   const poiParam = searchParams.get("poi");
 
   const [bbox, setBbox] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(7);
-  const [mapCenter, setMapCenter] = useState<[number, number]>(CZ_CENTER);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
-  const [flyToPoi, setFlyToPoi] = useState<PoiFeature | null>(null);
-  const [view, setView] = useState<"map" | "list">("map");
+  const [sheets, setSheets] = useState(CLOSED_MAP_SHEETS);
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
     ? collectedParam
     : "all";
-  const authed = isAuthenticated();
-  // Anonymous users have no collected set, so "not collected" means "all".
-  // "collected" stays as-is: the server answers an empty page for them.
-  const effectiveCollected: CollectedFilter =
-    !authed && collected === "not_collected" ? "all" : collected;
+
+  // In-memory only: search keystrokes never trigger a network load.
+  // The loader depends only on bbox plus category, so typing stays
+  // network-free with no extra network request per keystroke.
+  const { data: poisData, isLoading, error } = usePois({
+    bbox,
+    category: category ?? undefined,
+    limit: 100,
+    status: "published",
+  });
+
+  // Data-driven categories: chips, labels, and marker colors all come from
+  // the API. An unknown slug still gets a chip and a generic marker fallback.
+  const categoriesQuery = useCategories();
+  const categories = useMemo(
+    () =>
+      (categoriesQuery.data ?? [])
+        .filter((item) => item.is_enabled)
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [categoriesQuery.data],
+  );
+  const categoryColors = useMemo(() => {
+    const colors: Record<string, string> = {};
+    for (const item of categories) {
+      colors[item.slug] = item.color;
+    }
+    return colors;
+  }, [categories]);
 
   const visitsQuery = useVisits();
   const invalidateVisits = useInvalidateVisits();
-  const queryClient = useQueryClient();
   const { position: userPos, error: geoError, loading: geoLoading, locate } = useGeolocation();
+  const authed = isAuthenticated();
+  const meQuery = useQuery({
+    queryKey: ["me"],
+    queryFn: fetchMe,
+    enabled: authed,
+    retry: false,
+  });
+  const isAdmin = meQuery.data?.role === "admin";
   const activeProvider = getActiveProvider();
-
-  const mapQ = useMapPois({
-    bbox,
-    zoom,
-    category,
-    collected: effectiveCollected,
-    enabled: view === "map" && search.trim() === "",
-  });
-  const searchQ = usePoiSearch({
-    search,
-    category,
-    collected: effectiveCollected,
-    enabled: search.trim().length > 0,
-  });
-  const listQ = usePoiList({
-    lat: userPos?.lat ?? mapCenter[1],
-    lon: userPos?.lon ?? mapCenter[0],
-    category,
-    collected: effectiveCollected,
-    enabled: view === "list" && search.trim() === "",
-  });
 
   const handleCollected = useCallback(
     (_visit: VisitSuccess) => {
       void invalidateVisits();
-      void queryClient.invalidateQueries({ queryKey: ["pois"] });
     },
-    [invalidateVisits, queryClient],
+    [invalidateVisits],
   );
 
   const visitedIds = useMemo(() => {
@@ -82,94 +94,46 @@ export function MapPage() {
     return new Set(visitsQuery.data.map((v) => v.poi_id));
   }, [visitsQuery.data]);
 
-  // Server views: map bbox plus zoom, list by distance, search by name.
-  // Search replaces the viewport data on both map and list so results are
-  // individual points regardless of the current zoom.
-  const searchActive = search.trim().length > 0;
-  const mapItems: MapItem[] = useMemo(
-    () =>
-      searchActive
-        ? (searchQ.data?.features ?? []).map((feature) => ({
-            kind: "poi" as const,
-            feature,
-          }))
-        : mapQ.data
-          ? mapResponseToItems(mapQ.data)
-          : [],
-    [searchActive, searchQ.data, mapQ.data],
-  );
-  const listPois = searchActive ? (searchQ.data?.features ?? []) : (listQ.data?.features ?? []);
-  const allItems = useMemo(
-    () => [...mapItems, ...listPois.map((feature) => ({ kind: "poi" as const, feature }))],
-    [mapItems, listPois],
-  );
-  const sortedPois = useMemo(() => sortPoisForList(listPois, userPos), [listPois, userPos]);
-  const mapMode = searchActive ? "points" : (mapQ.data?.mode ?? "clusters");
-  const total = searchActive
-    ? (searchQ.data?.total ?? 0)
-    : view === "map"
-      ? (mapQ.data?.total ?? 0)
-      : (listQ.data?.total ?? 0);
-  const visibleCount = searchActive
-    ? listPois.length
-    : view === "map"
-      ? mapMode === "clusters"
-        ? total
-        : mapItems.length
-      : sortedPois.length;
-  const isLoading = searchActive
-    ? searchQ.isLoading
-    : view === "map"
-      ? mapQ.isLoading
-      : listQ.isLoading;
-  const error = searchActive ? searchQ.error : view === "map" ? mapQ.error : listQ.error;
+  // Filter client-side for category plus collected plus search via shared
+  // clustering helpers so launch-volume behavior is covered without network
+  // calls. Server already filters by category, client re-applies for safety.
+  // One shared filtered set for both map and list: category, then
+  // collected-state, then name search in that order. Pure and network-free
+  // so typing never triggers a request.
+  const allFeatures = poisData?.features ?? [];
+  const filteredPois = useMemo(() => {
+    const byCategory = filterPoisByCategory(allFeatures, category);
+    const byCollected = filterPoisByCollected(byCategory, collected, authed ? visitedIds : null);
+    return filterPoisBySearch(byCollected, search);
+  }, [allFeatures, category, collected, authed, visitedIds, search]);
 
-  // Deep link: only the ?poi= value captured at mount flies the map. Later
-  // marker or list clicks set the same param but must not move the viewport.
-  const initialPoiParamRef = useRef(poiParam);
-  const poiParamId = poiParam && !Number.isNaN(Number(poiParam)) ? Number(poiParam) : null;
-  const poiInCurrentData = allItems.some(
-    (item) => item.kind === "poi" && item.feature.properties.id === poiParamId,
-  );
-  const deepLinkQ = usePoiById(poiParamId, !poiInCurrentData);
-  const didInitialDeepLinkRef = useRef(false);
-  const selectedFromDeepLink = resolveSelectedPoi(poiParamId, allItems, deepLinkQ.data);
+  const sortedPois = useMemo(() => {
+    // List ordering: nearest-first when a position exists, by name otherwise.
+    return sortPoisForList(filteredPois, userPos);
+  }, [filteredPois, userPos]);
 
+  const total = poisData?.total ?? allFeatures.length;
+  const hasActiveFilter = Boolean(category || collected !== "all" || search.trim());
+
+  // Handle poi param deep link: fetch and select if needed. The POI sheet is
+  // never stacked on a filter, settings, or list sheet, so close that sheet
+  // first and let the deep link win.
   useEffect(() => {
-    const initialAttempt = !didInitialDeepLinkRef.current;
-    const initialDataSettled = poiInCurrentData || deepLinkQ.isFetched;
-    if (initialAttempt && initialDataSettled) {
-      didInitialDeepLinkRef.current = true;
-    }
-    if (!selectedFromDeepLink) return;
-    setSelected(selectedFromDeepLink);
-    if (
-      initialAttempt &&
-      initialDataSettled &&
-      initialPoiParamRef.current != null &&
-      String(selectedFromDeepLink.properties.id) === initialPoiParamRef.current
-    ) {
-      setFlyToPoi(selectedFromDeepLink);
-    }
-  }, [selectedFromDeepLink, poiInCurrentData, deepLinkQ.isFetched]);
+    if (!poiParam || allFeatures.length === 0) return;
+    const id = Number(poiParam);
+    if (Number.isNaN(id)) return;
+    const found = allFeatures.find((f) => f.properties.id === id);
+    if (!found) return;
+    setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
+    setSelected(found);
+  }, [poiParam, allFeatures]);
 
   const handleBoundsChange = useCallback(
-    (newBbox: string, center: [number, number], newZoom: number) => {
+    (newBbox: string, _center: [number, number], newZoom: number) => {
       setBbox(newBbox);
-      setMapCenter(center);
       if (Number.isFinite(newZoom)) setZoom(newZoom);
     },
     [],
-  );
-
-  const handleSelect = useCallback(
-    (poi: PoiFeature) => {
-      setSelected(poi);
-      const next = new URLSearchParams(searchParams);
-      next.set("poi", String(poi.properties.id));
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
   );
 
   const handleClose = useCallback(() => {
@@ -179,7 +143,21 @@ export function MapPage() {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  const handleFlyComplete = useCallback(() => setFlyToPoi(null), []);
+  const closeSheets = useCallback(() => {
+    setSheets(closeMapSheets());
+  }, []);
+
+  const handleSelect = useCallback(
+    (poi: PoiFeature) => {
+      // Only one sheet may be open at a time.
+      closeSheets();
+      setSelected(poi);
+      const next = new URLSearchParams(searchParams);
+      next.set("poi", String(poi.properties.id));
+      setSearchParams(next, { replace: true });
+    },
+    [closeSheets, searchParams, setSearchParams],
+  );
 
   const handleCategoryChange = useCallback(
     (c: string | null) => {
@@ -193,6 +171,7 @@ export function MapPage() {
 
   const handleCollectedChange = useCallback(
     (v: CollectedFilter) => {
+      // In-memory only - no extra network request on selector change.
       const next = new URLSearchParams(searchParams);
       if (v === "all") next.delete("collected");
       else next.set("collected", v);
@@ -203,6 +182,7 @@ export function MapPage() {
 
   const handleSearchChange = useCallback(
     (s: string) => {
+      // In-memory only - no extra network request per keystroke.
       const next = new URLSearchParams(searchParams);
       if (s) next.set("q", s);
       else {
@@ -214,209 +194,154 @@ export function MapPage() {
     [searchParams, setSearchParams],
   );
 
-  return (
-    <div className="map-page" data-testid="map-page">
-      <header className="map-header">
-        <h1 className="map-header__title">su-tu</h1>
-        <span className="map-header__subtitle">{t("app.tagline")}</span>
-        <nav className="map-header__nav">
-          <Link to="/leaderboard" className="map-header__link" data-testid="nav-leaderboard">
-            {t("nav.leaderboard")}
-          </Link>
-          <Link to="/rules" className="map-header__link" data-testid="nav-rules">
-            {t("nav.rules")}
-          </Link>
-          <Link to="/profile" className="map-header__link" data-testid="nav-profile">
-            {t("nav.profile")}
-          </Link>
-          <Link to="/about" className="map-header__link">
-            {t("nav.about")}
-          </Link>
-          <LanguageToggle />
-        </nav>
-      </header>
+  // Opening any sheet closes the POI sheet and the other sheets.
+  const openFilters = useCallback(() => {
+    if (selected) handleClose();
+    setSheets(onlyMapSheet("filters"));
+  }, [selected, handleClose]);
 
-      <FilterBar
-        category={category}
-        collected={collected}
-        search={search}
-        onCategoryChange={handleCategoryChange}
-        onCollectedChange={handleCollectedChange}
-        onSearchChange={handleSearchChange}
-        total={total}
-        visibleCount={visibleCount}
-        isAuthed={authed}
+  const openSettings = useCallback(() => {
+    if (selected) handleClose();
+    setSheets(onlyMapSheet("settings"));
+  }, [selected, handleClose]);
+
+  const openList = useCallback(() => {
+    if (selected) handleClose();
+    setSheets(onlyMapSheet("list"));
+  }, [selected, handleClose]);
+
+  return (
+    <div className="map-page map-shell" data-testid="map-page">
+      <MapView
+        pois={filteredPois}
+        selectedId={selected?.properties.id ?? null}
+        onSelect={handleSelect}
+        userPosition={userPos}
+        onBoundsChange={handleBoundsChange}
+        visitedIds={visitedIds}
+        categoryColors={categoryColors}
       />
 
-      <div className="view-toggle" data-testid="view-toggle" role="tablist" aria-label="Map or list">
-        <button
-          className={`view-toggle__btn ${view === "map" ? "view-toggle__btn--active" : ""}`}
-          onClick={() => setView("map")}
-          data-testid="tab-map"
-          role="tab"
-          aria-selected={view === "map"}
-        >
-          {t("nav.map")}
-        </button>
-        <button
-          className={`view-toggle__btn ${view === "list" ? "view-toggle__btn--active" : ""}`}
-          onClick={() => setView("list")}
-          data-testid="tab-list"
-          role="tab"
-          aria-selected={view === "list"}
-        >
-          {t("nav.list")}
-        </button>
+      <div className="map-floating map-floating--top-left">
+        <FloatingControl
+          label={t("filter.title")}
+          icon="funnel"
+          onClick={openFilters}
+          active={hasActiveFilter}
+          testId="open-filters"
+        />
       </div>
 
-      {view === "map" && (
-        <div className="map-wrapper">
-          <MapView
-            items={mapItems}
-            selectedPoi={selected}
-            flyToPoi={flyToPoi}
-            onFlyComplete={handleFlyComplete}
-            onSelect={handleSelect}
-            userPosition={userPos}
-            onBoundsChange={handleBoundsChange}
-            visitedIds={visitedIds}
+      <div className="map-floating map-floating--top-right">
+        <FloatingControl
+          label={t("settings.title")}
+          icon="gear"
+          onClick={openSettings}
+          testId="open-settings"
+        />
+      </div>
+
+      {!selected && (
+        <div className="map-floating map-floating--bottom-right">
+          <FloatingControl
+            label={geoLoading ? t("map.locating") : t("map.locateMe")}
+            icon="locate"
+            onClick={locate}
+            active={geoLoading}
+            className={geoLoading ? "floating-control--busy" : undefined}
+            testId="locate-btn"
           />
+          <FloatingControl
+            label={t("nav.list")}
+            icon="list"
+            onClick={openList}
+            active={sheets.list}
+            testId="open-list"
+          />
+        </div>
+      )}
 
-          <div className="map-controls">
-            <button
-              className="locate-btn"
-              onClick={locate}
-              disabled={geoLoading}
-              title={geoError ?? t("map.locateMe")}
-              data-testid="locate-btn"
-            >
-              {geoLoading ? t("map.locating") : `◎ ${t("map.locate")}`}
-            </button>
-            {geoError && <span className="locate-error">{geoError}</span>}
-            {userPos && (
-              <span className="locate-accuracy">
-                ±{userPos.accuracy.toFixed(0)} m
-              </span>
-            )}
-          </div>
-
-          {isLoading && <div className="map-loading">{t("map.loadingPois")}</div>}
+      {(isLoading || error || geoError || userPos || (!isLoading && !error && zoom <= 8 && total > 0)) && (
+        <div className="map-pills">
+          {isLoading && (
+            <div className="map-pill" data-testid="map-loading">
+              {t("map.loadingPois")}
+            </div>
+          )}
           {error && (
-            <div className="map-error">
+            <div className="map-pill map-pill--error" data-testid="map-error">
               {t("map.loadFailed", { message: (error as Error).message })}
             </div>
           )}
-          {!isLoading && !error && mapMode === "clusters" && total > 0 && (
-            <div className="map-cluster-hint" data-testid="cluster-hint">
+          {geoError && (
+            <div className="map-pill map-pill--error" data-testid="geo-error">
+              {geoError}
+            </div>
+          )}
+          {userPos && (
+            <div className="map-pill" data-testid="gps-accuracy">
+              {t("map.gpsAccuracy", { count: userPos.accuracy.toFixed(0) })}
+            </div>
+          )}
+          {!isLoading && !error && zoom <= 8 && total > 0 && (
+            <div className="map-pill" data-testid="cluster-hint">
               {t("map.clusterHint", { count: total })}
             </div>
           )}
-
-          <BottomSheet
-            poi={selected}
-            onClose={handleClose}
-            userPosition={userPos}
-            isCollected={selected ? visitedIds.has(selected.properties.id) : false}
-            onCollected={handleCollected}
-          />
         </div>
       )}
 
-      {view === "list" && (
-        <div className="poi-list-wrap">
-          <div className="map-controls">
-            <button
-              className="locate-btn"
-              onClick={locate}
-              disabled={geoLoading}
-              title={geoError ?? t("map.locateMe")}
-              data-testid="locate-btn"
-            >
-              {geoLoading ? t("map.locating") : `◎ ${t("map.locate")}`}
-            </button>
-            {geoError && <span className="locate-error">{geoError}</span>}
-            {userPos && (
-              <span className="locate-accuracy">
-                ±{userPos.accuracy.toFixed(0)} m
-              </span>
-            )}
-          </div>
-          <div className="poi-list__header" data-testid="list-count">
-            {isLoading
-              ? t("map.loading")
-              : `${t("map.places", { count: sortedPois.length })} ${t("map.visibleSuffix", { count: visibleCount })}`}
-          </div>
-          {sortedPois.length === 0 && !isLoading ? (
-            <div className="poi-list__empty" data-testid="list-empty">
-              {t("map.listEmpty")}
-            </div>
-          ) : (
-            <ul className="poi-list" data-testid="poi-list">
-              {sortedPois.map((poi) => {
-                const [lon, lat] = poi.geometry.coordinates;
-                const isCollected = visitedIds.has(poi.properties.id);
-                const distance =
-                  userPos != null
-                    ? haversineMeters(
-                        { lat: userPos.lat, lon: userPos.lon },
-                        { lat, lon },
-                      )
-                    : null;
-                return (
-                  <li
-                    key={poi.properties.id}
-                    className={`poi-row${isCollected ? " poi-row--collected" : ""}`}
-                    data-testid={`list-row-${poi.properties.id}`}
-                    onClick={() => handleSelect(poi)}
-                  >
-                    <div className="poi-row__main">
-                      <span className="poi-row__name">{poi.properties.name}</span>
-                      <span className="poi-row__meta">
-                        {poi.properties.category_slug === "soutok"
-                          ? t("filter.soutok")
-                          : poi.properties.category_slug === "pramen"
-                            ? t("filter.pramen")
-                            : poi.properties.category_slug}
-                      </span>
-                      <span className="poi-row__meta">
-                        {lat.toFixed(5)}, {lon.toFixed(5)}
-                        {distance != null
-                          ? ` - ${t("map.mAway", { count: Math.round(distance) })}`
-                          : ""}
-                      </span>
-                      {isCollected ? (
-                        <span className="poi-row__badge">{t("filter.collected")}</span>
-                      ) : (
-                        <span className="poi-row__badge poi-row__badge--muted">
-                          {t("filter.notCollected")}
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <BottomSheet
-            poi={selected}
-            onClose={handleClose}
-            userPosition={userPos}
-            isCollected={selected ? visitedIds.has(selected.properties.id) : false}
-            onCollected={handleCollected}
-          />
-        </div>
+      <div className="map-attribution" data-testid="tiles-attribution">
+        {t("map.orbitAttribution", { provider: activeProvider.attribution })}
+      </div>
+
+      <FilterSheet
+        open={sheets.filters}
+        onClose={() => setSheets(closeMapSheets())}
+        categories={categories}
+        category={category}
+        collected={collected}
+        search={search}
+        total={total}
+        visibleCount={filteredPois.length}
+        isAuthed={authed}
+        onCategoryChange={handleCategoryChange}
+        onCollectedChange={handleCollectedChange}
+        onSearchChange={handleSearchChange}
+      />
+
+      <SettingsSheet
+        open={sheets.settings}
+        onClose={() => setSheets(closeMapSheets())}
+        authed={authed}
+        isAdmin={isAdmin}
+      />
+
+      {sheets.list && (
+        <ListPanel
+          pois={sortedPois}
+          visitedIds={visitedIds}
+          userPos={userPos}
+          categories={categories}
+          search={search}
+          category={category}
+          collected={collected}
+          isAuthed={authed}
+          onSearchChange={handleSearchChange}
+          onCategoryChange={handleCategoryChange}
+          onCollectedChange={handleCollectedChange}
+          onSelect={handleSelect}
+          onClose={() => setSheets(closeMapSheets())}
+        />
       )}
 
-      <footer className="map-footer">
-        <span data-testid="tiles-attribution">
-          {t("map.orbitAttribution", { provider: activeProvider.attribution })}
-        </span>
-        <span>
-          {t("map.footerNote").split("GET /pois/map?bbox=")[0]}
-          <code>GET /pois/map?bbox=</code>
-          {t("map.footerNote").split("GET /pois/map?bbox=")[1] ?? ""}
-        </span>
-      </footer>
+      <BottomSheet
+        poi={selected}
+        onClose={handleClose}
+        userPosition={userPos}
+        isCollected={selected ? visitedIds.has(selected.properties.id) : false}
+        onCollected={handleCollected}
+      />
     </div>
   );
 }

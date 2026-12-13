@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { I18nKey } from "@su-tu/shared";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { useI18n } from "../i18n/LanguageContext";
+import { AdminMovePinMap } from "../components/AdminMovePinMap";
+import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
 import {
   createInvitation,
   fetchMe,
@@ -494,6 +496,13 @@ export function AdminPage() {
     }
   }, [ingestLimit, ingestSource, loadIngestStatus]);
 
+  const moveLatValue = Number(moveLat);
+  const moveLonValue = Number(moveLon);
+  const moveLatNum =
+    moveLat.trim() !== "" && Number.isFinite(moveLatValue) ? moveLatValue : null;
+  const moveLonNum =
+    moveLon.trim() !== "" && Number.isFinite(moveLonValue) ? moveLonValue : null;
+
   if (meLoading) {
     return <div style={{ padding: 24 }}>{t("common.loading")}</div>;
   }
@@ -505,7 +514,6 @@ export function AdminPage() {
         <p>
           {t("admin.loginToContinue")} <Link to="/profile">{t("nav.login")}</Link>
         </p>
-        <LanguageToggle />
       </div>
     );
   }
@@ -523,18 +531,47 @@ export function AdminPage() {
   }
 
   return (
-    <div data-testid="admin-page" style={{ padding: 24, maxWidth: 900, margin: "0 auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>{t("admin.stagingReview")}</h1>
-        <Link to="/">{t("nav.backToMap")}</Link>
-      </header>
-      <LanguageToggle />
-      {error && (
-        <div data-testid="admin-error" role="alert" style={{ color: "red", margin: "12px 0" }}>
-          {error}
+    <div className="admin-shell" data-testid="admin-page">
+      <header className="admin-topbar">
+        <Link to="/" className="admin-brand" aria-label={t("nav.backToMap")}>
+          <span
+            className="admin-brand__mark"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: SOUTOK_LOGO_SVG }}
+          />
+          <span>su-tu</span>
+        </Link>
+        <div className="admin-topbar__titles">
+          <h1 className="admin-topbar__title">{t("admin.title")}</h1>
+          <span className="admin-topbar__subtitle">{t("admin.subtitle")}</span>
         </div>
-      )}
-      {listLoading && items.length === 0 ? (
+        <div className="admin-topbar__actions">
+          <Link to="/" className="btn btn--ghost btn--small">
+            {t("nav.backToMap")}
+          </Link>
+        </div>
+      </header>
+
+      <main className="admin-main">
+        <nav className="admin-toc" aria-label={t("admin.title")}>
+          <a href="#admin-content">{t("admin.groupContent")}</a>
+          <a href="#admin-pois">{t("admin.groupPois")}</a>
+          <a href="#admin-ingestion">{t("admin.groupIngestion")}</a>
+          <a href="#admin-taxonomy">{t("admin.groupTaxonomy")}</a>
+          <a href="#admin-users">{t("admin.groupUsers")}</a>
+        </nav>
+
+        {error && (
+          <div className="admin-alert admin-alert--error" data-testid="admin-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        <section className="admin-group" id="admin-content">
+          <h2 className="admin-group__title">{t("admin.groupContent")}</h2>
+          <p className="admin-group__hint">{t("admin.groupContentHint")}</p>
+          <div className="admin-card">
+            {listLoading && items.length === 0 ? (
         <div>{t("admin.loadingStaging")}</div>
       ) : items.length === 0 ? (
         <div>
@@ -580,10 +617,17 @@ export function AdminPage() {
           ))}
         </ul>
       )}
+          </div>
+        </section>
+
+        <section className="admin-group" id="admin-pois">
+          <h2 className="admin-group__title">{t("admin.groupPois")}</h2>
+          <p className="admin-group__hint">{t("admin.groupPoisHint")}</p>
+          <div className="admin-card">
       <section
+        className="admin-subsection"
         data-testid="move-pin-section"
         data-testid-admin-move="admin-move-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
         <h2>{t("admin.movePin")}</h2>
         <p>{t("admin.moveDesc")}</p>
@@ -613,6 +657,15 @@ export function AdminPage() {
             })}
           </div>
         )}
+        <AdminMovePinMap
+          poi={movePoi}
+          lat={moveLatNum}
+          lon={moveLonNum}
+          onPick={(nextLat, nextLon) => {
+            setMoveLat(nextLat.toFixed(6));
+            setMoveLon(nextLon.toFixed(6));
+          }}
+        />
         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
           <label>
             {t("admin.newLat")}{" "}
@@ -660,10 +713,10 @@ export function AdminPage() {
         )}
       </section>
       <section
+        className="admin-subsection"
         data-testid="status-section"
         data-testid-poi-status="poi-status-section"
         data-testid-admin-status="admin-status-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
         <h2>{t("admin.hideRestore")}</h2>
         <p>{t("admin.hideDesc")}</p>
@@ -727,11 +780,18 @@ export function AdminPage() {
           </div>
         )}
       </section>
+          </div>
+        </section>
+
+        <section className="admin-group" id="admin-ingestion">
+          <h2 className="admin-group__title">{t("admin.groupIngestion")}</h2>
+          <p className="admin-group__hint">{t("admin.groupIngestionHint")}</p>
+          <div className="admin-card">
       <section
+        className="admin-subsection"
         data-testid="ingest-section"
         data-testid-admin-ingest="admin-ingest-section"
         data-testid-ingest="ingest-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
         <h2>{t("admin.ingestTitle")}</h2>
         <p>{t("admin.ingestDesc")}</p>
@@ -826,13 +886,20 @@ export function AdminPage() {
           </div>
         )}
       </section>
+          </div>
+        </section>
+
+        <section className="admin-group" id="admin-taxonomy">
+          <h2 className="admin-group__title">{t("admin.groupTaxonomy")}</h2>
+          <p className="admin-group__hint">{t("admin.groupTaxonomyHint")}</p>
+          <div className="admin-card">
       <section
+        className="admin-subsection"
         data-testid="category-section"
         data-testid-category="category-section"
         data-testid-admin-category="admin-category-section"
         data-testid-config="config-section"
         data-testid-category-config="category-config-section"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
         <h2>{t("admin.categoryTitle")}</h2>
         <p>{t("admin.categoryDesc")}</p>
@@ -986,10 +1053,17 @@ export function AdminPage() {
           </div>
         )}
       </section>
+          </div>
+        </section>
+
+        <section className="admin-group" id="admin-users">
+          <h2 className="admin-group__title">{t("admin.groupUsers")}</h2>
+          <p className="admin-group__hint">{t("admin.groupUsersHint")}</p>
+          <div className="admin-card">
       <section
+        className="admin-subsection"
         data-testid="invitations-section"
         data-testid-admin-invitations="admin-invitations"
-        style={{ border: "1px solid #ddd", padding: 12, marginTop: 24 }}
       >
         <h2>{t("admin.invitationsTitle")}</h2>
         <p>{t("admin.invitationsDesc")}</p>
@@ -1131,6 +1205,9 @@ export function AdminPage() {
           <div className="hint--muted">{t("admin.invitationEmpty")}</div>
         )}
       </section>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }

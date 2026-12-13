@@ -1,14 +1,17 @@
 /**
- * Client-side clustering helpers for map and list per §9.2 + §10.
+ * Client-side clustering for launch volume per §9.2 + §10.
  *
  * Pure helpers with no maplibre deps so vitest can import this file
- * without a DOM. MapView renders server-provided items; this module keeps
- * a dependency-free grid clustering fallback plus the filters, list
- * ordering, bbox helpers, and visit-history join.
+ * without a DOM. MapView keeps supercluster for rendering; this module
+ * provides a dependency-free grid fallback plus thin supercluster
+ * wrappers so tests can prove the full 1605-POI dataset stays
+ * interactive without network calls.
  *
  * Grid groups POIs into screen-space cells sized from the visible
  * region deltas. Tap on a cluster zooms in, tap on a POI opens detail.
  */
+
+import Supercluster from "supercluster";
 
 export type ClusterRegion = {
   latitude: number;
@@ -297,13 +300,84 @@ export function nextZoomForCluster(currentZoom: number): number {
   return Math.min(Math.floor(currentZoom) + 2, 16);
 }
 
+// ---------------------------------------------------------------------------
+// Supercluster wrappers used by MapView (§10: client-side supercluster).
+// Kept thin so tests can time the exact render path MapView uses:
+// load once, then getClusters(bbox, zoom) per region update.
+// ---------------------------------------------------------------------------
+
+export type SuperclusterPointProps = {
+  id: number;
+  category_slug: string;
+  name: string;
+};
+
+export type SuperclusterPoint = GeoJSON.Feature<GeoJSON.Point, SuperclusterPointProps>;
+
+export function toSuperclusterPoints<T extends ClusterablePoi & { properties: { name?: unknown } }>(
+  pois: T[],
+): SuperclusterPoint[] {
+  return pois.map((p) => ({
+    type: "Feature" as const,
+    geometry: { type: "Point" as const, coordinates: p.geometry.coordinates as [number, number] },
+    properties: {
+      id: p.properties.id,
+      category_slug: p.properties.category_slug,
+      name: String((p.properties as Record<string, unknown>).name ?? `#${p.properties.id}`),
+    },
+  }));
+}
+
+export type ClusterIndex = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getClusters: (bbox: [number, number, number, number], zoom: number) => any[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getClusterExpansionZoom: (clusterId: number) => number;
+};
+
+/** Build a supercluster index over the given POIs (MapView render path). */
+export function createClusterIndex<T extends ClusterablePoi & { properties: { name?: unknown } }>(
+  pois: T[],
+  opts?: { radius?: number; maxZoom?: number; minPoints?: number },
+): ClusterIndex {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const Cls = Supercluster as unknown as new (opts: any) => ClusterIndex & {
+    load: (points: SuperclusterPoint[]) => void;
+  };
+  const index = new Cls({
+    radius: opts?.radius ?? 50,
+    maxZoom: opts?.maxZoom ?? 16,
+    minPoints: opts?.minPoints ?? 2,
+  });
+  index.load(toSuperclusterPoints(pois));
+  return index;
+}
+
+/** Convenience for tests: index once, query 20 bbox/zoom pairs via callback. */
+export function queryClustersForBboxZoom(
+  index: ClusterIndex,
+  bbox: string,
+  zoom: number,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): any[] {
+  const parsed = parseBbox(bbox);
+  const bounds: [number, number, number, number] = parsed ?? [-180, -85, 180, 85];
+  return index.getClusters(bounds, Math.max(0, Math.min(16, Math.floor(zoom))));
+}
+
+/** Compute p95 of a sample list. */
+export function p95Of(samples: number[]): number {
+  if (samples.length === 0) return 0;
+  const ordered = [...samples].sort((a, b) => a - b);
+  const idx = Math.max(0, Math.ceil(0.95 * ordered.length) - 1);
+  return ordered[idx];
+}
+
 export type HistoryVisit = {
   id: number;
   poi_id: number;
   visited_at?: string | null;
   distance_m?: number | null;
-  poi_name?: string | null;
-  poi_category_slug?: string | null;
 };
 
 export type HistoryPoi = {
@@ -325,15 +399,15 @@ function historyTimeValue(visitedAt: string | null): number {
 }
 
 /**
- * Join already fetched visits with an optional in-memory POI set.
- * Resolves each visit to the POI name embedded in the visits payload first,
- * then to the in-memory POI set, and falls back to a POI id label. Orders
+ * Join already fetched visits with the already loaded POI set in memory.
+ * Resolves each visit to its POI name from the in-memory POI set first and
+ * falls back to a POI id label when the POI is not loaded. Orders
  * newest-first by visited_at with missing dates last. Pure and network-free
  * so rendering history never triggers a request.
  */
 export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends HistoryPoi>(
   visits: TVisit[] | null | undefined,
-  pois?: TPoi[] | null,
+  pois: TPoi[] | null | undefined,
 ): Array<HistoryEntry & { visit: TVisit }> {
   if (!visits || !Array.isArray(visits)) return [];
   const names = new Map<number, string>();
@@ -350,11 +424,7 @@ export function buildVisitHistory<TVisit extends HistoryVisit, TPoi extends Hist
   }
   const entries = visits.map((visit) => {
     const poiId = visit.poi_id;
-    const payloadName =
-      typeof visit.poi_name === "string" && visit.poi_name.trim().length > 0
-        ? visit.poi_name
-        : null;
-    const name = payloadName ?? names.get(poiId) ?? `POI ${poiId}`;
+    const name = names.get(poiId) ?? `POI ${poiId}`;
     const visitedAt =
       typeof visit.visited_at === "string" && visit.visited_at.length > 0
         ? visit.visited_at

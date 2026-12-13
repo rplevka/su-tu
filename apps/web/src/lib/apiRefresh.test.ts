@@ -487,14 +487,14 @@ describe("stats plus history plus map plus list plus tabs still covered", () => 
     expect(t).toContain("history-login-hint");
     expect(t).toContain("profile.loginForHistory");
     expect(en).toContain("Log in to see your visit history");
-    expect(t).toContain("buildVisitHistory(visits)");
+    expect(t).toContain("buildVisitHistory(visits, pois)");
   });
 
   it("keeps Map plus List behavior with search plus collected plus tabs", () => {
     const page = read(mapPagePath);
-    expect(page).toContain("useMapPois");
-    expect(page).toContain("usePoiSearch");
-    expect(page).toContain("usePoiList");
+    expect(page).toContain("usePois");
+    expect(page).toContain("filterPoisByCategory");
+    expect(page).toContain("filterPoisByCollected");
     expect(page).toContain("FilterBar");
     expect(page).toContain("BottomSheet");
     expect(page).toContain("locate-btn");

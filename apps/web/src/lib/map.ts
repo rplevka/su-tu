@@ -5,19 +5,12 @@
 export const CZ_CENTER: [number, number] = [15.5, 49.8];
 export const CZ_ZOOM = 7;
 
-/** GeoJSON polygon feature shape returned by circlePolygon for map sources. */
-export type PolygonFeature = {
-  type: "Feature";
-  geometry: { type: "Polygon"; coordinates: [number, number][][] };
-  properties: Record<string, unknown>;
-};
-
 export function circlePolygon(
   lon: number,
   lat: number,
   radiusM: number,
   steps = 64,
-): PolygonFeature {
+): GeoJSON.Feature<GeoJSON.Polygon> {
   const coords: [number, number][] = [];
   const R = 6371000;
   const toRad = (d: number) => (d * Math.PI) / 180;

@@ -225,45 +225,11 @@ export async function patchCategoryConfig(
   return data;
 }
 
-export type CollectedFilter = "all" | "collected" | "not_collected";
-export type PoiMapMode = "points" | "clusters";
-export type PoiClusterProperties = {
-  cell_id: string;
-  cluster: true;
-  count: number;
-  category_counts: Record<string, number>;
-};
-export type PoiClusterFeature = {
-  type: "Feature";
-  geometry: { type: "Point"; coordinates: [number, number] };
-  properties: PoiClusterProperties;
-};
-export type PoiMapResponse =
-  | {
-      type: "FeatureCollection";
-      mode: "points";
-      features: PoiFeature[];
-      total: number;
-      bbox: string;
-      zoom: number;
-      truncated: boolean;
-    }
-  | {
-      type: "FeatureCollection";
-      mode: "clusters";
-      features: PoiClusterFeature[];
-      total: number;
-      bbox: string;
-      zoom: number;
-      truncated: boolean;
-    };
-
 export type FetchPoisParams = {
   bbox?: string | null;
   category?: string | null;
   status?: string;
   search?: string | null;
-  collected?: CollectedFilter;
   limit?: number;
   offset?: number;
 };
@@ -275,7 +241,6 @@ export async function fetchPois(params: FetchPoisParams): Promise<PoiFeatureColl
   if (params.status) q.set("status", params.status);
   else q.set("status", "published");
   if (params.search) q.set("search", params.search);
-  if (params.collected && params.collected !== "all") q.set("collected", params.collected);
   if (params.limit != null) q.set("limit", String(params.limit));
   if (params.offset != null) q.set("offset", String(params.offset));
   const suffix = q.toString() ? `?${q.toString()}` : "";
@@ -288,78 +253,102 @@ export async function fetchPois(params: FetchPoisParams): Promise<PoiFeatureColl
   return data;
 }
 
-export type FetchPoiMapParams = {
-  bbox: string;
-  zoom: number;
-  category?: string | null;
-  collected?: CollectedFilter | null;
-};
-
-/** GET /pois/map - viewport points or grid clusters per §13.1. */
-export async function fetchPoiMap(params: FetchPoiMapParams): Promise<PoiMapResponse> {
-  const q = new URLSearchParams();
-  q.set("bbox", params.bbox);
-  q.set("zoom", String(params.zoom));
-  q.set("status", "published");
-  if (params.category) q.set("category", params.category);
-  if (params.collected && params.collected !== "all") q.set("collected", params.collected);
-  const res = await apiFetch(`/pois/map?${q.toString()}`);
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`GET /pois/map failed ${res.status}: ${text.slice(0, 200)}`);
-  }
-  return (await res.json()) as PoiMapResponse;
-}
-
-export type FetchPoisNearParams = {
-  lat: number;
-  lon: number;
-  radiusM?: number;
-  category?: string | null;
-  status?: string;
-  collected?: CollectedFilter | null;
-  limit?: number;
-  offset?: number;
-};
-
-/** GET /pois/near - POIs ordered by distance from a point per §13.1. */
-export async function fetchPoisNear(
-  params: FetchPoisNearParams,
-): Promise<PoiFeatureCollection> {
-  const q = new URLSearchParams();
-  q.set("lat", String(params.lat));
-  q.set("lon", String(params.lon));
-  q.set("radius_m", String(params.radiusM ?? 500000));
-  if (params.category) q.set("category", params.category);
-  q.set("status", params.status ?? "published");
-  if (params.collected && params.collected !== "all") q.set("collected", params.collected);
-  if (params.limit != null) q.set("limit", String(params.limit));
-  if (params.offset != null) q.set("offset", String(params.offset));
-  const res = await apiFetch(`/pois/near?${q.toString()}`);
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`GET /pois/near failed ${res.status}: ${text.slice(0, 200)}`);
-  }
-  return (await res.json()) as PoiFeatureCollection;
-}
-
 export async function fetchPoiById(id: number): Promise<PoiFeature> {
   const res = await apiFetch(`/pois/${id}`);
   if (!res.ok) throw new Error(`GET /pois/${id} failed ${res.status}`);
   return (await res.json()) as PoiFeature;
 }
 
+/**
+ * Load the full published dataset through the existing paged POI endpoint
+ * per §10 + §13.3.
+ *
+ * Follows limit/offset/total until all published POIs are in memory:
+ * - pages with `limit=pageSize` and increasing `offset`
+ * - merges pages without duplicates by POI id (last wins, stable sort by id)
+ * - tolerates `total` growing between pages by re-reading latest `total`
+ *   each iteration and continuing until unique count >= latest total or an
+ *   empty page arrives (plus a maxPages guard against runaway growth).
+ *
+ * Keeps bbox/category/search/status params identical on every page so the
+ * caller can keep the current viewport bbox request when usable and fall
+ * back to global loading otherwise (see usePois effectiveBbox).
+ */
+export type FetchAllPoisParams = FetchPoisParams & {
+  pageSize?: number;
+  maxPages?: number;
+};
+
+/** Merge page feature lists without duplicates by POI id (last wins). */
+export function mergePoiFeaturesDeduped(...pages: PoiFeature[][]): PoiFeature[] {
+  const byId = new Map<number, PoiFeature>();
+  for (const page of pages) {
+    for (const f of page) {
+      const id = (f as PoiFeature | undefined)?.properties?.id;
+      if (typeof id === "number" && !Number.isNaN(id)) {
+        byId.set(id, f);
+      }
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.properties.id - b.properties.id);
+}
+
+export async function fetchAllPois(
+  params: FetchPoisParams & { pageSize?: number; maxPages?: number },
+): Promise<PoiFeatureCollection> {
+  const rawSize = params.pageSize ?? params.limit ?? 100;
+  const pageSize = Math.min(Math.max(Math.floor(rawSize), 1), 100);
+  const startOffset = params.offset ?? 0;
+  const maxPages = params.maxPages ?? 500;
+
+  const base: FetchPoisParams = {
+    bbox: params.bbox ?? undefined,
+    category: params.category ?? undefined,
+    status: params.status ?? "published",
+    search: params.search ?? undefined,
+  };
+
+  const merged = new Map<number, PoiFeature>();
+  let total = Number.POSITIVE_INFINITY;
+  let offset = startOffset;
+  let pagesFetched = 0;
+
+  while (merged.size < total && pagesFetched < maxPages) {
+    const page = await fetchPois({ ...base, limit: pageSize, offset });
+    const pageTotal =
+      typeof page.total === "number" && Number.isFinite(page.total) ? page.total : merged.size;
+    total = pageTotal;
+    const features = Array.isArray(page.features) ? page.features : [];
+    for (const f of features) {
+      const id = (f as PoiFeature | undefined)?.properties?.id;
+      if (typeof id === "number" && !Number.isNaN(id)) {
+        merged.set(id, f);
+      }
+    }
+    pagesFetched += 1;
+    if (features.length === 0) break;
+    if (merged.size >= total) break;
+    // Advance server offset by returned count so a short last page does not
+    // skip rows when total grew between pages.
+    offset += features.length;
+  }
+
+  const features = Array.from(merged.values()).sort(
+    (a, b) => a.properties.id - b.properties.id,
+  );
+  const finalTotal = Number.isFinite(total) ? Math.max(total, features.length) : features.length;
+  return {
+    type: "FeatureCollection",
+    features,
+    total: finalTotal,
+    limit: pageSize,
+    offset: startOffset,
+  };
+}
+
 /** Visits /me - for collected filter. Returns set of visited poi_ids. */
 export async function fetchMyVisits(): Promise<
-  {
-    id: number;
-    poi_id: number;
-    visited_at?: string;
-    distance_m?: number;
-    client_uuid?: string;
-    poi_name?: string | null;
-    poi_category_slug?: string | null;
-  }[]
+  { id: number; poi_id: number; visited_at?: string; distance_m?: number; client_uuid?: string }[]
 > {
   const res = await apiFetch("/visits/me");
   if (res.status === 401) {
@@ -1177,3 +1166,16 @@ export async function fetchMyPoints(
   return (await res.json()) as PointsHistoryResponse;
 }
 
+/** Check if bbox string is valid and within 2deg limit (§13.3). Returns true if usable. */
+export function isBboxUsable(bbox: string | null | undefined): boolean {
+  if (!bbox) return false;
+  const parts = bbox.split(",").map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return false;
+  const [minLon, minLat, maxLon, maxLat] = parts;
+  if (minLon >= maxLon || minLat >= maxLat) return false;
+  if (minLon < -180 || maxLon > 180 || minLat < -90 || maxLat > 90) return false;
+  const width = maxLon - minLon;
+  const height = maxLat - minLat;
+  if (width > 2 || height > 2) return false;
+  return true;
+}
