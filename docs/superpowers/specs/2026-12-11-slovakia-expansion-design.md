@@ -102,6 +102,28 @@ regenerate the Czech boundary from relation 51684 when needed.
 stays the Czech boundary so existing commands do not change. The Slovak run
 passes the Slovakia file explicitly.
 
+## Confluence bank pins
+
+The confluence extractor and loader keep the OSM crossing coordinate. The
+bank pin pass is a separate mandatory step:
+
+```bash
+uv run python -m etl.bank_pins \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --candidates etl/fixtures/osm_confluences_sk.json \
+  --out /tmp/opencode/su-tu-pbf/bank-pins-sk.json
+
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json --dry-run
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json
+```
+
+It moves `wedge_tip` and `synthetic_bank` rows to the upstream bank, caps
+movement at 300 m, and preserves primary keys, visits, and metadata. Run it
+after every confluence load and before `assign_country`. The 2026-12-11
+Slovakia load missed this step. The 2026-12-13 repair moved 4,750 rows.
+
 ## Pipelines
 
 Slovakia PBF:
@@ -130,6 +152,14 @@ uv run python -m etl.pbf_confluences \
 uv run python -m etl.load_pbf_confluences \
   --json etl/fixtures/osm_confluences_sk.json \
   --source-version osm-pbf-sk-2026-12-11
+
+uv run python -m etl.bank_pins \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --candidates etl/fixtures/osm_confluences_sk.json \
+  --out /tmp/opencode/su-tu-pbf/bank-pins-sk.json
+
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json
 
 uv run python -m etl.pbf_springs \
   --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \

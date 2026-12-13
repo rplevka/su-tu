@@ -36,12 +36,14 @@
 ### Task 1: Download Slovakia PBF and build country boundaries
 
 **Files:**
+
 - Create: `apps/api/etl/country_boundaries.py`
 - Test: `apps/api/tests/test_country_boundaries.py`
 - Create: `apps/api/etl/fixtures/slovakia_boundary.geojson`
 - Regenerate: `apps/api/etl/fixtures/czechia_boundary.geojson`
 
 **Interfaces:**
+
 - Consumes: `_iter_fields`, `_iter_packed`, `_iter_primitive_groups`, `assemble_rings`, `iter_pbf_blobs`, `read_node_coords`, `read_way_refs` from `etl.pbf_confluences`.
 - Produces: `read_boundary_ways(path: Path, relation_id: int) -> tuple[int, ...]`; `build_boundary(path: Path, relation_id: int, *, simplify_deg: float = 0.0001) -> BaseGeometry`; `load_boundary(path: Path) -> BaseGeometry`; `main(argv: Sequence[str] | None = None) -> int`.
 
@@ -96,10 +98,12 @@ git commit -m "feat(etl): build country boundary polygons"
 ### Task 2: Assign physical country to every POI
 
 **Files:**
+
 - Create: `apps/api/etl/assign_country.py`
 - Test: `apps/api/tests/test_assign_country.py`
 
 **Interfaces:**
+
 - Consumes: `load_boundary` from Task 1.
 - Produces: `country_for_point(czech: BaseGeometry, slovak: BaseGeometry, lon: float, lat: float) -> str | None`; `assign_country(session: AsyncSession, *, dry_run: bool) -> dict[str, int]`; CLI.
 
@@ -139,12 +143,14 @@ git commit -m "feat(etl): assign physical country metadata"
 ### Task 3: Slovakia stream boundary and confluence prefilter
 
 **Files:**
+
 - Modify: `apps/api/etl/pbf_stream_sources.py`
 - Modify: `apps/api/etl/load_pbf_confluences.py`
 - Test: `apps/api/tests/test_pbf_stream_sources.py`
 - Test: `apps/api/tests/test_load_pbf_confluences.py` (create if absent)
 
 **Interfaces:**
+
 - `pbf_stream_sources.main` gains `--boundary PATH`.
 - `load_pbf_confluences` produces `load_confluence_rows(session: AsyncSession, rows: list[LaunchCandidate]) -> dict[str, int]` that pre-filters existing published `soutok` rows within 100 m before `apply_launch_to_pois`.
 
@@ -177,6 +183,7 @@ git commit -m "feat(etl): add country boundary and confluence dedup"
 ### Task 4: Generate Slovak fixtures, load, verify, document
 
 **Files:**
+
 - Create: `apps/api/etl/fixtures/osm_confluences_sk.json`
 - Create: `apps/api/etl/fixtures/osm_springs_sk.json`
 - Create: `apps/api/etl/fixtures/osm_stream_sources_sk.json`
@@ -205,7 +212,27 @@ uv run python -m etl.pbf_stream_sources \
 
 Use the commands in the spec. Record inserted, skipped exists, skipped nearby, and total for each.
 
-- [ ] **Step 3: Assign country and verify**
+- [ ] **Step 3: Run the mandatory bank pin pass**
+
+After the confluence load and before country assignment, run the bank pin
+dry-run and apply. The loader inserts the crossing and does not move pins.
+
+```bash
+cd apps/api
+uv run python -m etl.bank_pins \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --candidates etl/fixtures/osm_confluences_sk.json \
+  --out /tmp/opencode/su-tu-pbf/bank-pins-sk.json
+
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json --dry-run
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json
+```
+
+Verify `pin_rule` counts and spot-check that moved pins sit on the bank.
+
+- [ ] **Step 4: Assign country and verify**
 
 Run `etl.assign_country` dry-run and apply. Verify:
 
@@ -215,8 +242,11 @@ Run `etl.assign_country` dry-run and apply. Verify:
 - No cross-border 100 m duplicate pairs.
 - Czech seed ids 3,4,5 remain.
 - Rerun all three loaders: inserted zero.
+- Confluence rows moved by the bank pass have `pin_rule=wedge_tip` or
+  `synthetic_bank`; rows without a bank point are listed as `no_bank` in the
+  bank JSON.
 
-- [ ] **Step 4: Update docs and commit**
+- [ ] **Step 5: Update docs and commit**
 
 Add Slovakia commands, counts, country assignment, and hide rollback to the ETL README. Update `docs/design.md` scope and decision log.
 

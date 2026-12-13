@@ -464,6 +464,8 @@ ODbL attribution: stream sources are derived from OpenStreetMap contributors.
 
 Slovakia uses the same local Geofabrik pipeline as Czechia.
 
+Download and verify the PBF:
+
 ```
 mkdir -p /workspace/su-tu/tmp/pbf
 curl -L -o /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
@@ -471,7 +473,11 @@ curl -L -o /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
 curl -L -o /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf.md5 \
   https://download.geofabrik.de/europe/slovakia/slovakia-latest.osm.pbf.md5
 cd /workspace/su-tu/tmp/pbf && md5sum -c slovakia-latest.osm.pbf.md5
+```
 
+Generate the three fixtures:
+
+```
 cd apps/api
 
 uv run python -m etl.pbf_confluences \
@@ -486,11 +492,35 @@ uv run python -m etl.pbf_stream_sources \
   --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
   --boundary etl/fixtures/slovakia_boundary.geojson \
   --out etl/fixtures/osm_stream_sources_sk.json
+```
 
+Load the confluences and run the mandatory bank pin pass:
+
+```
 uv run python -m etl.load_pbf_confluences \
   --json etl/fixtures/osm_confluences_sk.json \
   --source-version osm-pbf-sk-2026-12-11
 
+uv run python -m etl.bank_pins \
+  --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
+  --candidates etl/fixtures/osm_confluences_sk.json \
+  --out /tmp/opencode/su-tu-pbf/bank-pins-sk.json
+
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json --dry-run
+DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
+  --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json
+```
+
+The confluence loader inserts the fixture crossing. The bank pass is mandatory
+for every confluence import. It moves both `wedge_tip` and `synthetic_bank`
+rows to the upstream bank, caps movement at 300 m, and preserves primary keys,
+visits, and metadata. Without it, the rows keep the mid-water crossing and have
+no `pin_rule`.
+
+Load the springs, stream sources, and assign country:
+
+```
 uv run python -m etl.load_pbf_springs \
   --json etl/fixtures/osm_springs_sk.json \
   --source-version osm-pbf-sk-2026-12-11
@@ -507,6 +537,10 @@ Snapshot 2026-12-11: 5,053 Slovak confluence candidates, 2,414 importable
 springs, 4,616 stream sources. Loaded 4,851 confluences, 2,284 springs, and
 4,435 stream sources, for 11,570 new POIs. After country assignment:
 15,660 CZ, 11,460 SK, 581 null, 27,701 total.
+
+The 2026-12-11 load missed the bank pin pass. The 2026-12-13 repair selected
+4,866 candidates with a bank point, matched 4,750 live rows, and wrote 1,069
+`wedge_tip` plus 3,797 `synthetic_bank` pins. Maximum move was 296.8 m.
 
 `metadata.country` is physical location from the CZ and SK boundary
 polygons, not the source extract. Run `etl.assign_country` after an admin
