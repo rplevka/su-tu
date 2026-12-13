@@ -1,31 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
+import Supercluster from "supercluster";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { PoiFeature } from "../lib/api";
+import { CZ_CENTER, CZ_ZOOM, bboxFromMapBounds, circlePolygon } from "../lib/map";
 import {
-  CZ_CENTER,
-  CZ_ZOOM,
-  bboxFromMapBounds,
-  circlePolygon,
-  type PolygonFeature,
-} from "../lib/map";
-import { nextZoomForCluster } from "../lib/clustering";
-import type { MapClusterItem, MapItem } from "../lib/mapItems";
+  nextZoomForCluster,
+  toSuperclusterPoints,
+} from "../lib/clustering";
 import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
+import { markerBadge } from "../lib/markerBadge";
 
 type MapViewProps = {
-  items: MapItem[];
-  selectedPoi: PoiFeature | null;
-  flyToPoi?: PoiFeature | null;
-  onFlyComplete?: () => void;
+  pois: PoiFeature[];
+  selectedId: number | null;
   onSelect: (poi: PoiFeature) => void;
   userPosition: GeoPosition | null;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
   initialCenter?: [number, number];
   initialZoom?: number;
   visitedIds?: Set<number>;
+  categoryColors: Record<string, string>;
 };
 
 /**
@@ -41,50 +38,53 @@ export function getSelectedTargetRadius(categorySlug: string | null | undefined)
 
 /**
  * Build the collection target circle for the selected POI.
- * Takes the already-resolved feature (no network requests) and returns null
- * when nothing is selected.
+ * Resolves the selected POI from the already-loaded pois array in memory
+ * (no network requests); returns null when nothing is selected or when
+ * selectedId matches no POI in pois.
  */
-export function getSelectedTargetFeature(selected: PoiFeature | null): PolygonFeature | null {
+export function getSelectedTargetFeature(
+  pois: PoiFeature[],
+  selectedId: number | null,
+): GeoJSON.Feature<GeoJSON.Polygon> | null {
+  if (selectedId == null) return null;
+  const selected = pois.find((f) => f.properties.id === selectedId);
   if (!selected) return null;
   const [lon, lat] = selected.geometry.coordinates;
   const radius = getSelectedTargetRadius(selected.properties.category_slug);
   return circlePolygon(lon, lat, radius);
 }
 
-function itemKey(item: MapItem): string {
-  return item.kind === "cluster" ? `cluster-${item.id}` : `poi-${item.feature.properties.id}`;
-}
-
-function clusterSize(count: number): number {
-  return count < 10 ? 36 : count < 50 ? 44 : 52;
-}
-
 export function MapView({
-  items,
-  selectedPoi,
-  flyToPoi,
-  onFlyComplete,
+  pois,
+  selectedId,
   onSelect,
   userPosition,
   onBoundsChange,
   initialCenter = CZ_CENTER,
   initialZoom = CZ_ZOOM,
   visitedIds,
+  categoryColors,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const markersMapRef = useRef<Map<string, maplibregl.Marker>>(new Map());
-  // Latest cluster item per marker key. Server cell_id is viewport-relative
-  // (gx:gy), so a reused key can identify a different cell after a pan.
-  // Click handlers must read this, never creation-time closure data.
-  const clusterItemsRef = useRef<Map<string, MapClusterItem>>(new Map());
+  const clusterRef = useRef<Supercluster>(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    new (Supercluster as unknown as new (opts: any) => Supercluster)({
+      radius: 50,
+      maxZoom: 16,
+      minPoints: 2,
+    }),
+  );
+  const poiMapRef = useRef<Map<number, PoiFeature>>(new Map());
+  const hasFittedRef = useRef(false);
+  const prevZoomRef = useRef<number | null>(null);
   const visitedIdsRef = useRef<Set<number> | undefined>(visitedIds);
-  const selectedIdRef = useRef<number | null>(selectedPoi?.properties.id ?? null);
-  const onSelectRef = useRef(onSelect);
+  const selectedIdRef = useRef<number | null>(selectedId);
+  const categoryColorsRef = useRef<Record<string, string>>(categoryColors);
   const onBoundsChangeRef = useRef(onBoundsChange);
-  const onFlyCompleteRef = useRef(onFlyComplete);
-  const flewToPoiRef = useRef<number | null>(null);
+  const updateClustersRef = useRef<(zoom: number) => void>(() => {});
   const [styleReady, setStyleReady] = useState(false);
   const styleReadyRef = useRef(false);
 
@@ -92,17 +92,14 @@ export function MapView({
     visitedIdsRef.current = visitedIds;
   }, [visitedIds]);
   useEffect(() => {
-    selectedIdRef.current = selectedPoi?.properties.id ?? null;
-  }, [selectedPoi]);
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
   useEffect(() => {
-    onSelectRef.current = onSelect;
-  }, [onSelect]);
+    categoryColorsRef.current = categoryColors;
+  }, [categoryColors]);
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
   }, [onBoundsChange]);
-  useEffect(() => {
-    onFlyCompleteRef.current = onFlyComplete;
-  }, [onFlyComplete]);
 
   // Init map
   useEffect(() => {
@@ -135,7 +132,11 @@ export function MapView({
       const bbox = bboxFromMapBounds(bounds);
       const c = mapRef.current.getCenter();
       onBoundsChangeRef.current(bbox, [c.lng, c.lat], z);
-      // Pan keeps markers moving continuously via map's Marker update on move.
+      // Only recluster when zoom integer changes; pan keeps markers moving continuously via map's Marker update on move
+      if (prevZoomRef.current !== z) {
+        prevZoomRef.current = z;
+        updateClustersRef.current(z);
+      }
     };
 
     map.on("load", () => {
@@ -188,7 +189,10 @@ export function MapView({
           paint: { "line-color": "#f59e0b", "line-width": 2, "line-opacity": 0.8 },
         });
       }
+      prevZoomRef.current = Math.floor(map.getZoom());
       handleMoveEnd();
+      // initial clusters with global bbox
+      updateClustersRef.current(prevZoomRef.current);
     });
     map.on("moveend", handleMoveEnd);
 
@@ -196,7 +200,6 @@ export function MapView({
       // cleanup markers
       for (const m of markersMapRef.current.values()) m.remove();
       markersMapRef.current.clear();
-      clusterItemsRef.current.clear();
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
       styleReadyRef.current = false;
@@ -207,14 +210,26 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Render the server-provided items. Diff against existing markers so
-  // panning does not recreate every marker; recreate POI markers only when
-  // their selected or collected styling changes.
+  // Update supercluster when pois change - points built via shared
+  // clustering helper so launch-volume behavior is tested without a DOM.
   useEffect(() => {
-    if (!mapRef.current) return;
-    renderItems(items);
+    const points = toSuperclusterPoints(pois);
+    // load expects array
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (clusterRef.current as any).load(points);
+    poiMapRef.current = new Map(pois.map((f) => [f.properties.id, f]));
+    if (mapRef.current) {
+      const z = Math.floor(mapRef.current.getZoom());
+      prevZoomRef.current = z;
+      updateClustersRef.current(z);
+    }
+    // if first load and pois exist, maybe fit? keep center CZ for now
+    if (!hasFittedRef.current && pois.length > 0 && mapRef.current) {
+      hasFittedRef.current = true;
+      // Don't auto-fit to keep Czechia view stable; user can locate
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, selectedPoi, visitedIds]);
+  }, [pois]);
 
   // Update user location marker + accuracy circle
   // Keep separate user marker ref
@@ -309,10 +324,10 @@ export function MapView({
   }, [userPosition, styleReady]);
 
   // Collection target circle for the selected POI.
-  // Takes the already-resolved feature (no network requests); radius from
-  // categoryTokens defaultRadiusM with 50 m fallback for unknown slugs.
-  // Dedicated selected-target source/layer keeps the existing user-accuracy
-  // circle behavior unchanged.
+  // Resolves the selected POI from the already-loaded pois array in memory
+  // (no network requests); radius from categoryTokens defaultRadiusM with
+  // 50 m fallback for unknown slugs. Dedicated selected-target source/layer
+  // keeps the existing user-accuracy circle behavior unchanged.
   useEffect(() => {
     if (!mapRef.current || !styleReady) return;
     const map = mapRef.current;
@@ -353,7 +368,7 @@ export function MapView({
     };
 
     ensureSelectedTargetSource();
-    const feature = getSelectedTargetFeature(selectedPoi);
+    const feature = getSelectedTargetFeature(pois, selectedId);
     try {
       if (map.isStyleLoaded() && map.getSource("selected-target")) {
         const src = map.getSource("selected-target") as maplibregl.GeoJSONSource;
@@ -362,7 +377,15 @@ export function MapView({
     } catch {
       // ignore - style not ready
     }
-  }, [selectedPoi, styleReady]);
+  }, [pois, selectedId, styleReady]);
+
+  // When selected or collected state changes, re-render clusters (update styles)
+  useEffect(() => {
+    if (!mapRef.current) return;
+    const z = Math.floor(mapRef.current.getZoom());
+    updateClustersRef.current(z);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, visitedIds, categoryColors]);
 
   // Center on user when userPosition changes externally should fly
   useEffect(() => {
@@ -372,58 +395,54 @@ export function MapView({
     mapRef.current.flyTo({ center: [userPosition.lon, userPosition.lat], zoom: 14, essential: true });
   }, [userPosition]);
 
-  // Deep-link fly: once per POI id, center the map on the selected feature.
-  useEffect(() => {
-    if (!mapRef.current || !flyToPoi) return;
-    const id = flyToPoi.properties.id;
-    if (flewToPoiRef.current === id) return;
-    flewToPoiRef.current = id;
-    const [lon, lat] = flyToPoi.geometry.coordinates;
-    mapRef.current.flyTo({ center: [lon, lat], zoom: 14, essential: true });
-    onFlyCompleteRef.current?.();
-  }, [flyToPoi]);
-
-  function renderItems(nextItems: MapItem[]) {
+  function updateClusters(zoom: number) {
     if (!mapRef.current) return;
-    // Diff to keep existing markers for continuous movement; only marker
-    // set changes (server zoom change) or style changes cause recreation.
+    // Use global bbox so markers persist across pan and move continuously via Marker update on move.
+    // Viewport culling via getClusters(bbox, zoom) caused discrete pop when panning across tile boundaries.
+    // Global bbox keeps all points clustered globally; off-screen markers are positioned outside viewport but still move continuously.
+    // For hobby scale (<5k) this is fine. For larger scale, use buffered viewport (e.g., expand bounds by 50%).
+    const bbox: [number, number, number, number] = [-180, -85, 180, 85];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const clusters: any[] = (clusterRef.current as any).getClusters(bbox, zoom);
+    // Diff to keep existing markers for continuous movement; only cluster threshold (zoom) causes discrete change
     const newKeys = new Set<string>();
-    const toCreate: MapItem[] = [];
+    const toCreate: any[] = [];
 
-    for (const item of nextItems) {
-      const key = itemKey(item);
+    for (const cluster of clusters) {
+      const isCluster = cluster.properties.cluster as boolean | undefined;
+      const key = isCluster
+        ? `cluster-${cluster.properties.cluster_id as number}`
+        : `poi-${cluster.properties.id as number}`;
       newKeys.add(key);
-      // Keep the latest cluster data for click handlers even when the marker
-      // itself is only moved in place below.
-      if (item.kind === "cluster") clusterItemsRef.current.set(key, item);
       const existing = markersMapRef.current.get(key);
-      if (!existing) {
-        toCreate.push(item);
-        continue;
-      }
-      if (item.kind === "cluster") {
-        existing.setLngLat([item.lon, item.lat]);
-        const el = existing.getElement();
-        const newText = String(item.count);
-        if (el.textContent !== newText) el.textContent = newText;
-        const size = clusterSize(item.count);
-        el.style.width = `${size}px`;
-        el.style.height = `${size}px`;
-      } else {
-        const [lon, lat] = item.feature.geometry.coordinates;
+      if (existing) {
+        const [lon, lat] = cluster.geometry.coordinates as [number, number];
         existing.setLngLat([lon, lat]);
-        const props = item.feature.properties;
-        const isSelected = selectedIdRef.current === props.id;
-        const isCollected = visitedIdsRef.current?.has(props.id) ?? false;
-        const el = existing.getElement();
-        const hasCollected = el.classList.contains("poi-marker--collected");
-        const hasSelected = el.classList.contains("poi-marker--selected");
-        if (hasCollected !== isCollected || hasSelected !== isSelected) {
-          // style changed, recreate marker to update colors/badge
-          existing.remove();
-          markersMapRef.current.delete(key);
-          toCreate.push(item);
+        if (isCluster) {
+          const count = cluster.properties.point_count as number;
+          const abbrev = cluster.properties.point_count_abbreviated as string | number;
+          const el = existing.getElement();
+          const newText = String(abbrev ?? count);
+          if (el.textContent !== newText) el.textContent = newText;
+        } else {
+          const props = cluster.properties as { id: number; category_slug: string; name: string };
+          const isSelected = selectedIdRef.current === props.id;
+          const isCollected = visitedIdsRef.current?.has(props.id) ?? false;
+          const el = existing.getElement();
+          const hasCollected = el.classList.contains("poi-marker--collected");
+          const hasSelected = el.classList.contains("poi-marker--selected");
+          const desiredColor =
+            categoryColorsRef.current[props.category_slug] ?? "#1e40af";
+          const hasColor = el.dataset.categoryColor === desiredColor;
+          if (hasCollected !== isCollected || hasSelected !== isSelected || !hasColor) {
+            // style changed, recreate marker to update colors/badge
+            existing.remove();
+            markersMapRef.current.delete(key);
+            toCreate.push(cluster);
+          }
         }
+      } else {
+        toCreate.push(cluster);
       }
     }
 
@@ -432,19 +451,31 @@ export function MapView({
       if (!newKeys.has(key)) {
         marker.remove();
         markersMapRef.current.delete(key);
-        clusterItemsRef.current.delete(key);
       }
     }
 
-    for (const item of toCreate) {
-      const key = itemKey(item);
-      if (item.kind === "cluster") {
-        const count = item.count;
+    for (const cluster of clusters) {
+      const isClusterCheck = cluster.properties.cluster as boolean | undefined;
+      const keyCheck = isClusterCheck
+        ? `cluster-${cluster.properties.cluster_id as number}`
+        : `poi-${cluster.properties.id as number}`;
+      if (!toCreate.some((c) => {
+        const ic = c.properties.cluster as boolean | undefined;
+        const kc = ic ? `cluster-${c.properties.cluster_id as number}` : `poi-${c.properties.id as number}`;
+        return kc === keyCheck;
+      })) {
+        continue;
+      }
+      const [lon, lat] = cluster.geometry.coordinates as [number, number];
+      const isCluster = cluster.properties.cluster as boolean | undefined;
+      if (isCluster) {
+        const count = cluster.properties.point_count as number;
+        const abbrev = cluster.properties.point_count_abbreviated as string | number;
         const el = document.createElement("div");
         el.className = "cluster-marker";
-        el.textContent = String(count);
+        el.textContent = String(abbrev ?? count);
         // dynamic size
-        const size = clusterSize(count);
+        const size = count < 10 ? 36 : count < 50 ? 44 : 52;
         el.style.width = `${size}px`;
         el.style.height = `${size}px`;
         el.style.display = "flex";
@@ -460,62 +491,65 @@ export function MapView({
         el.style.cursor = "pointer";
         el.addEventListener("click", () => {
           // Click on a cluster zooms in centered on the cluster.
-          // Read the latest item for this key: server cell_id is
-          // viewport-relative (gx:gy), so the marker may have been reused for
-          // a different cell since this element was created.
-          const latest = clusterItemsRef.current.get(key);
-          if (!latest) return;
-          mapRef.current?.easeTo({
-            center: [latest.lon, latest.lat],
-            zoom: nextZoomForCluster(mapRef.current?.getZoom() ?? initialZoom),
-            duration: 400,
-          });
+          let expansionZoom: number;
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            expansionZoom = (clusterRef.current as any).getClusterExpansionZoom(
+              cluster.properties.cluster_id,
+            ) as number;
+          } catch {
+            expansionZoom = nextZoomForCluster(mapRef.current?.getZoom() ?? 7);
+          }
+          if (!Number.isFinite(expansionZoom)) {
+            expansionZoom = nextZoomForCluster(mapRef.current?.getZoom() ?? 7);
+          }
+          mapRef.current?.easeTo({ center: [lon, lat], zoom: expansionZoom, duration: 400 });
         });
-        const marker = new maplibregl.Marker({ element: el })
-          .setLngLat([item.lon, item.lat])
-          .addTo(mapRef.current);
-        markersMapRef.current.set(key, marker);
+        const marker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(mapRef.current);
+        markersMapRef.current.set(keyCheck, marker);
       } else {
-        const poi = item.feature;
-        const props = poi.properties;
+        const props = cluster.properties as { id: number; category_slug: string; name: string };
+        const poi = poiMapRef.current.get(props.id);
         const cat = props.category_slug as string;
         const el = document.createElement("div");
         const isSelected = selectedIdRef.current === props.id;
         const isCollected = visitedIdsRef.current?.has(props.id) ?? false;
-        const token = (categoryTokens as Record<string, { color: string; label: string }>)[cat];
-        const baseColor = token?.color ?? (cat === "soutok" ? "#1e40af" : "#0e7490");
-        const bg = isSelected ? "#f59e0b" : baseColor;
-        // Keep same category shape/color from tokens, differentiate collected via green ring + check badge + opacity per §9.4
-        el.className = `poi-marker poi-marker--${cat}${isSelected ? " poi-marker--selected" : ""}${isCollected ? " poi-marker--collected" : " poi-marker--not-collected"}`;
-        el.style.width = "28px";
-        el.style.height = "28px";
+        const baseColor = categoryColorsRef.current[cat] ?? "#1e40af";
+        const badge = markerBadge(cat, baseColor);
+        // Circular brand badge with a white ring. Selected uses an amber ring,
+        // collected keeps a green ring plus a check badge per §9.4.
+        el.className = `poi-marker poi-marker--${cat} ${badge.className}${isSelected ? " poi-marker--selected" : ""}${isCollected ? " poi-marker--collected" : " poi-marker--not-collected"}`;
+        el.dataset.categoryColor = baseColor;
+        el.style.width = "40px";
+        el.style.height = "40px";
         el.style.borderRadius = "50%";
-        el.style.background = bg;
+        el.style.background = badge.background;
         el.style.border = "2px solid white";
+        // No overflow clip: the collected check badge sits outside the circle.
         if (isSelected) {
-          el.style.boxShadow = "0 0 0 3px rgba(245,158,11,0.5), 0 2px 8px rgba(0,0,0,0.3)";
+          el.style.boxShadow = "0 0 0 3px rgba(245,158,11,0.65), 0 2px 8px rgba(0,0,0,0.3)";
           el.style.opacity = "1";
+          el.style.zIndex = "2";
         } else if (isCollected) {
           el.style.boxShadow = "0 0 0 3px #16a34a, 0 2px 6px rgba(0,0,0,0.3)";
-          el.style.opacity = "1";
+          // No inline opacity here: map.css mutes the generic badge variant.
         } else {
           el.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
-          el.style.opacity = "0.88";
+          el.style.opacity = "0.9";
         }
         el.style.display = "flex";
         el.style.alignItems = "center";
         el.style.justifyContent = "center";
         el.style.cursor = "pointer";
-        el.style.fontSize = "14px";
+        el.style.fontSize = "16px";
         el.style.color = "white";
-        el.title = props.name;
+        el.title = poi?.properties.name ?? props.name;
         if (isCollected) {
-          el.setAttribute("aria-label", `${props.name} - collected`);
+          el.setAttribute("aria-label", `${poi?.properties.name ?? props.name} - collected`);
         } else {
-          el.setAttribute("aria-label", `${props.name} - not collected`);
+          el.setAttribute("aria-label", `${poi?.properties.name ?? props.name} - not collected`);
         }
-        // icon text: soutok merging arrows, pramen droplet - same shape per §9.4, badge differentiates
-        el.textContent = cat === "soutok" ? "≋" : "💧";
+        el.innerHTML = badge.html;
         if (isCollected) {
           const badge = document.createElement("div");
           badge.textContent = "✓";
@@ -540,23 +574,44 @@ export function MapView({
           el.appendChild(badge);
         }
         el.addEventListener("click", () => {
-          onSelectRef.current(poi);
+          const full = poi ?? (poiMapRef.current.get(props.id) as PoiFeature | undefined);
+          if (full) onSelect(full);
+          else {
+            // fallback create minimal feature
+            const fallback: PoiFeature = {
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [lon, lat] },
+              properties: {
+                id: props.id,
+                slug: null,
+                name: props.name,
+                category_id: 0,
+                category_slug: cat,
+                source: "",
+                confidence: "high",
+                status: "published",
+                metadata: {},
+              },
+              id: props.id,
+            };
+            onSelect(fallback);
+          }
         });
-        const marker = new maplibregl.Marker({ element: el })
-          .setLngLat(poi.geometry.coordinates as [number, number])
-          .addTo(mapRef.current);
-        markersMapRef.current.set(key, marker);
+        const marker = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(mapRef.current);
+        markersMapRef.current.set(keyCheck, marker);
       }
     }
     // keep array ref in sync for legacy cleanup
     markersRef.current = Array.from(markersMapRef.current.values());
   }
+  // keep ref in sync so handleMoveEnd (created once) always calls latest impl that reads refs
+  updateClustersRef.current = updateClusters;
 
   return (
     <div
       ref={containerRef}
       className="map-container"
-      style={{ width: "100%", height: "100%", minHeight: 400 }}
+      style={{ width: "100%", height: "100%" }}
       data-testid="map-container"
     />
   );

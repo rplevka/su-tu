@@ -29,15 +29,17 @@ describe("gamification web routes", () => {
     expect(read("routes/RulesPage.tsx")).toContain("rules-page");
   });
 
-  it("links leaderboard and rules from the map header and about page", () => {
+  it("links leaderboard and rules from the map settings sheet and about page", () => {
     const map = read("routes/MapPage.tsx");
-    expect(map).toContain('to="/leaderboard"');
-    expect(map).toContain('to="/rules"');
-    expect(map).toContain("nav.leaderboard");
-    expect(map).toContain("nav.rules");
+    const settings = read("components/SettingsSheet.tsx");
+    expect(map).toContain("SettingsSheet");
+    expect(settings).toContain('to="/leaderboard"');
+    expect(settings).toContain('to="/rules"');
+    expect(settings).toContain("nav.leaderboard");
+    expect(settings).toContain("nav.rules");
     const app = read("App.tsx");
-    expect(app).toContain('to="/leaderboard"');
-    expect(app).toContain('to="/rules"');
+    expect(app).toContain('path="/leaderboard"');
+    expect(app).toContain('path="/rules"');
   });
 });
 
@@ -139,7 +141,7 @@ describe("gamification bottom sheet", () => {
     const src = read("components/BottomSheet.tsx");
     expect(src).toContain("points-value");
     expect(src).toContain("next-revisit");
-    expect(src).toContain("points_value");
+    expect(src).toContain("pointsValue");
     expect(src).toContain("next_revisit_at");
   });
 

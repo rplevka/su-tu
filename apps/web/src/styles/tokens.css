@@ -1,0 +1,50 @@
+/**
+ * Web design tokens (2026-12-11 web and Android UI port).
+ * Values come from docs/superpowers/specs/2026-12-11-web-android-ui-design.md.
+ */
+:root {
+  /* Colors */
+  --color-primary: #1e40af;
+  --color-primary-strong: #1e3a8a;
+  --color-ink: #0f172a;
+  --color-body: #334155;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8fafc;
+  --color-surface-raised: #f1f5f9;
+  --color-brand-field: #bfe3f2;
+  --color-brand-water: #0b3352;
+  --color-success: #16a34a;
+  --color-warning: #f59e0b;
+  --color-danger: #b91c1c;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-control: 0 2px 8px rgba(15, 23, 42, 0.18);
+  --shadow-sheet: 0 -8px 30px rgba(15, 23, 42, 0.18);
+  --shadow-focus: 0 0 0 3px rgba(30, 64, 175, 0.25);
+
+  /* Typography */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-18: 18px;
+  --text-22: 22px;
+  --text-28: 28px;
+  --weight-bold: 700;
+  --weight-heavy: 800;
+
+  /* Controls */
+  --control-size: 44px;
+  --icon-size: 22px;
+}

@@ -5,7 +5,7 @@ import { useLeaderboard } from "../hooks/useLeaderboard";
 import { useCategories } from "../hooks/useCategories";
 import { fetchMyLeaderboard, isAuthenticated } from "../lib/api";
 import type { LeaderboardPeriod } from "../lib/api";
-import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
+import { useI18n } from "../i18n/LanguageContext";
 
 export function LeaderboardPage() {
   const { t } = useI18n();
@@ -41,7 +41,6 @@ export function LeaderboardPage() {
           <Link to="/rules" className="btn btn--ghost btn--small">
             {t("nav.rules")}
           </Link>
-          <LanguageToggle />
         </nav>
       </header>
 

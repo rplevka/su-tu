@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  clusterPois,
   filterPois,
   filterPoisByCategory,
   filterPoisByCollected,
@@ -16,9 +17,10 @@ const webRoot = path.resolve(here, "../..");
 const fixturePath = path.join(webRoot, "test", "fixtures", "pois-1605.json");
 const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
+const listPanelPath = path.join(webRoot, "src", "components", "ListPanel.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
 const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
@@ -359,111 +361,104 @@ describe("mocked typing keeps loader call count stable while visible set narrows
 
   it("map page excludes search text from network loader params", () => {
     const page = read(mapPagePath);
-    expect(page.includes("useMapPois")).toBe(true);
-    expect(page.includes("usePoiSearch")).toBe(true);
-    expect(page.includes("usePoiList")).toBe(true);
-    expect(page.includes("mapResponseToItems")).toBe(true);
+    expect(page.includes("usePois")).toBe(true);
+    expect(page.includes("filterPoisBySearch")).toBe(true);
     expect(page.includes("sortPoisForList")).toBe(true);
+    expect(page.includes("filteredPois")).toBe(true);
     expect(page.includes("sortedPois")).toBe(true);
+    expect(page.includes("no extra network request per keystroke")).toBe(true);
     expect(page.includes("handleSearchChange")).toBe(true);
-    // The map loader carries viewport plus filters, never search text.
-    const mapStart = page.indexOf("useMapPois({");
-    expect(mapStart >= 0).toBe(true);
-    const mapEnd = page.indexOf("});", mapStart);
-    const loaderSlice = page.slice(mapStart, mapEnd);
+    // Loader block must not carry search text - keystrokes never refetch.
+    const useIdx = page.indexOf("usePois({");
+    expect(useIdx >= 0).toBe(true);
+    const loaderSlice = page.slice(useIdx, useIdx + 400);
     expect(loaderSlice.includes("bbox")).toBe(true);
     expect(loaderSlice.includes("category")).toBe(true);
-    expect(loaderSlice.includes("search:")).toBe(false);
-    // Search has its own debounced hook, gated on a non-empty query.
-    const searchStart = page.indexOf("usePoiSearch({");
-    expect(searchStart >= 0).toBe(true);
-    expect(page.includes("search.trim()")).toBe(true);
+    expect(loaderSlice.includes("search")).toBe(false);
+    // Shared filtered set in order: category then collected then search.
+    const catIdx = page.indexOf("filterPoisByCategory");
+    const collIdx = page.indexOf("filterPoisByCollected");
+    const searchIdx = page.indexOf("filterPoisBySearch");
+    expect(catIdx >= 0 && collIdx >= 0 && searchIdx >= 0).toBe(true);
+    expect(catIdx < collIdx && collIdx < searchIdx).toBe(true);
+    expect(page.includes("pois={filteredPois}")).toBe(true);
   });
 });
 
 describe("map plus list toggle sharing same filter state", () => {
   it("has map plus list toggle", () => {
     const page = read(mapPagePath);
-    expect(page.includes("view-toggle")).toBe(true);
-    expect(page.includes("tab-map")).toBe(true);
-    expect(page.includes("tab-list")).toBe(true);
-    expect(page.includes(">Map<") || page.includes('"map"')).toBe(true);
-    expect(page.includes(">List<") || page.includes('"list"')).toBe(true);
-    expect(page.includes("mapItems")).toBe(true);
+    expect(page.includes("map-page")).toBe(true);
+    expect(page.includes("open-list")).toBe(true);
+    expect(page.includes("ListPanel")).toBe(true);
+    expect(page.includes("filteredPois")).toBe(true);
     expect(page.includes("sortedPois")).toBe(true);
   });
 
   it("list shows visible count plus empty state plus rows", () => {
     const page = read(mapPagePath);
+    const list = read(listPanelPath);
     const en = read(sharedEnPath);
-    expect(page.includes("list-count")).toBe(true);
-    expect(page.includes("map.places") || page.includes("places")).toBe(true);
+    expect(list.includes("list-count")).toBe(true);
+    expect(list.includes("map.places") || list.includes("places")).toBe(true);
     expect(en.includes("places")).toBe(true);
-    expect(page.includes("list-empty")).toBe(true);
-    expect(page.includes("map.listEmpty")).toBe(true);
+    expect(list.includes("list-empty")).toBe(true);
+    expect(list.includes("map.listEmpty")).toBe(true);
     expect(en.includes("No places match")).toBe(true);
-    expect(page.includes("poi-list")).toBe(true);
-    expect(page.includes("list-row-")).toBe(true);
-    expect(page.includes("haversineMeters")).toBe(true);
-    expect(page.includes("map.mAway")).toBe(true);
+    expect(list.includes("poi-list")).toBe(true);
+    expect(list.includes("list-row-")).toBe(true);
+    expect(list.includes("haversineMeters")).toBe(true);
+    expect(list.includes("map.mAway")).toBe(true);
     expect(en.includes("m away")).toBe(true);
-    expect(page.includes("toFixed")).toBe(true);
+    expect(list.includes("toFixed")).toBe(true);
     expect(page.includes("handleSelect")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("selected")).toBe(true);
   });
 
   it("rows show name plus category plus collected state plus distance plus coords", () => {
-    const page = read(mapPagePath);
+    const list = read(listPanelPath);
     const en = read(sharedEnPath);
-    expect(page.includes("poi.properties.name") || page.includes("properties.name")).toBe(true);
-    expect(page.includes("category_slug")).toBe(true);
-    expect(page.includes("collected")).toBe(true);
-    expect(page.includes("filter.notCollected")).toBe(true);
+    expect(list.includes("poi.properties.name") || list.includes("properties.name")).toBe(true);
+    expect(list.includes("category_slug")).toBe(true);
+    expect(list.includes("collected")).toBe(true);
+    expect(list.includes("filter.notCollected")).toBe(true);
     expect(en.includes("Not collected")).toBe(true);
-    expect(page.includes("haversineMeters")).toBe(true);
-    expect(page.includes("map.mAway")).toBe(true);
-    expect(page.includes("toFixed")).toBe(true);
+    expect(list.includes("haversineMeters")).toBe(true);
+    expect(list.includes("map.mAway")).toBe(true);
+    expect(list.includes("toFixed")).toBe(true);
   });
 });
 
 describe("existing map clustering plus filters plus detail plus locate still covered", () => {
-  it("renders server-provided map items without client supercluster", () => {
+  it("keeps client-side clustering over full dataset", () => {
+    const mod = { clusterPois };
+    const pois = loadFixture();
+    const region = {
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const items = mod.clusterPois(pois as any, region);
+    expect(items.length > 0).toBe(true);
+    expect(items.length < pois.length).toBe(true);
     const view = read(mapViewPath);
-    expect(view.includes("Supercluster")).toBe(false);
-    expect(view.includes("getClusters")).toBe(false);
-    expect(view.includes("getClusterExpansionZoom")).toBe(false);
-    expect(view.includes("toSuperclusterPoints")).toBe(false);
-    expect(view.includes("MapItem")).toBe(true);
-    expect(view.includes("items")).toBe(true);
-    expect(view.includes("nextZoomForCluster")).toBe(true);
+    expect(view.includes("supercluster") || view.includes("Supercluster")).toBe(true);
+    expect(view.includes("getClusters")).toBe(true);
+    expect(view.includes("getClusterExpansionZoom")).toBe(true);
     expect(view.includes("easeTo")).toBe(true);
-    expect(view.includes("poi-marker--collected")).toBe(true);
-    // Cluster click handlers must read the latest item per marker key, because
-    // server cell_id is viewport-relative and reused across pans.
-    expect(view.includes("clusterItemsRef")).toBe(true);
-    expect(view.includes("clusterItemsRef.current.get(key)")).toBe(true);
-  });
-
-  it("map page uses server map data and no full POI load", () => {
-    const page = read(mapPagePath);
-    expect(page.includes("usePois")).toBe(false);
-    expect(page.includes("fetchAllPois")).toBe(false);
-    expect(page.includes("useMapPois")).toBe(true);
-    expect(page.includes("usePoiSearch")).toBe(true);
-    expect(page.includes("usePoiList")).toBe(true);
-    expect(page.includes("usePoiById")).toBe(true);
-    expect(page.includes("mapResponseToItems")).toBe(true);
-    expect(page.includes("selectedPoi")).toBe(true);
-    expect(page.includes("filterPoisBySearch")).toBe(false);
-    expect(page.includes("filterPoisByCollected")).toBe(false);
+    expect(view.includes("nextZoomForCluster")).toBe(true);
+    expect(view.includes("onSelect")).toBe(true);
+    expect(view.includes("toSuperclusterPoints")).toBe(true);
   });
 
   it("keeps filters plus detail plus locate", () => {
     const page = read(mapPagePath);
-    expect(page.includes("mapItems")).toBe(true);
-    expect(page.includes("sortedPois")).toBe(true);
-    expect(page.includes("FilterBar")).toBe(true);
+    expect(page.includes("filterPoisByCategory")).toBe(true);
+    expect(page.includes("filterPoisByCollected")).toBe(true);
+    expect(page.includes("FilterSheet")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("onSelect") || page.includes("handleSelect")).toBe(true);
     expect(page.includes("selected")).toBe(true);
@@ -480,8 +475,8 @@ describe("existing map clustering plus filters plus detail plus locate still cov
     const sheet = read(bottomSheetPath);
     expect(sheet.includes("bottom-sheet")).toBe(true);
     const filterBar = read(filterBarPath);
-    expect(filterBar.includes("chip-soutok")).toBe(true);
-    expect(filterBar.includes("chip-pramen")).toBe(true);
+    expect(filterBar.includes("filter-sheet")).toBe(true);
+    expect(filterBar.includes("categories")).toBe(true);
     const geo = read(geolocationPath);
     expect(geo.includes("getCurrentPosition")).toBe(true);
     expect(geo.includes("locate")).toBe(true);

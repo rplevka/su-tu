@@ -14,7 +14,8 @@ const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const loginFormPath = path.join(webRoot, "src", "components", "LoginForm.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const sharedEnPath = path.join(webRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
 
@@ -212,15 +213,16 @@ describe("profile history section below stats card", () => {
     expect(t.lastIndexOf("history-section") > t.indexOf("profile-page")).toBe(true);
   });
 
-  it("joins already fetched visits with no extra request", () => {
+  it("joins already fetched visits with already loaded POIs with no extra request", () => {
     const t = read(profilePath);
     expect(t.includes("buildVisitHistory")).toBe(true);
     expect(t.includes("visitHistory")).toBe(true);
     expect(t.includes("no extra network request to render history")).toBe(true);
     expect(t.includes("newest-first")).toBe(true);
+    expect(t.includes("usePois")).toBe(true);
     expect(t.includes("useVisits")).toBe(true);
     expect(t.includes("fetchMyVisits")).toBe(true);
-    expect(t.includes("buildVisitHistory(visits)")).toBe(true);
+    expect(t.includes("buildVisitHistory(visits, pois)")).toBe(true);
     expect(t.includes("fetchPoiById")).toBe(false);
     const idx = t.indexOf("visitHistory");
     const slice = t.slice(idx, idx + 900);
@@ -240,23 +242,13 @@ describe("profile history section below stats card", () => {
     expect(t.includes("map.mAway")).toBe(true);
   });
 
-  it("resolves names from the payload with POI id fallback", () => {
+  it("resolves names in-memory first with POI id fallback", () => {
     const c = read(clusteringPath);
     expect(c.includes("buildVisitHistory")).toBe(true);
     const poiFallback = "POI " + "${";
     expect(c.includes(poiFallback)).toBe(true);
     const t = read(profilePath);
-    expect(t.includes("buildVisitHistory(visits)")).toBe(true);
-  });
-
-  it("resolves history names from visits without a full POI load", () => {
-    const t = read(profilePath);
-    expect(t.includes("usePois")).toBe(false);
-    expect(t.includes("fetchAllPois")).toBe(false);
-    expect(t.includes("buildVisitHistory(visits)")).toBe(true);
-    expect(t.includes("poi_name")).toBe(true);
-    expect(t.includes("total_pois")).toBe(true);
-    expect(t.includes('["pois"]')).toBe(true);
+    expect(t.includes("buildVisitHistory(visits, pois)")).toBe(true);
   });
 
   it("tolerates logged-out state via visitsUnauthorized", () => {
@@ -478,10 +470,12 @@ describe("stats plus login plus share plus export plus delete plus map still wor
 
   it("keeps login form plus logout", () => {
     const t = read(profilePath);
-    expect(t.includes("login-hint")).toBe(true);
-    expect(t.includes("login-email")).toBe(true);
-    expect(t.includes("login-password")).toBe(true);
-    expect(t.includes("login-submit")).toBe(true);
+    const login = read(loginFormPath);
+    expect(t.includes("<LoginForm")).toBe(true);
+    expect(login.includes("login-hint")).toBe(true);
+    expect(login.includes("login-email")).toBe(true);
+    expect(login.includes("login-password")).toBe(true);
+    expect(login.includes("login-submit")).toBe(true);
     expect(t.includes("logout-button")).toBe(true);
   });
 
@@ -500,16 +494,16 @@ describe("stats plus login plus share plus export plus delete plus map still wor
     expect(en.includes("Back to map")).toBe(true);
     expect(t.includes("/?poi=")).toBe(true);
     const page = read(mapPagePath);
-    expect(page.includes("useMapPois")).toBe(true);
-    expect(page.includes("usePoiSearch")).toBe(true);
-    expect(page.includes("usePoiList")).toBe(true);
-    expect(page.includes("FilterBar")).toBe(true);
+    expect(page.includes("usePois")).toBe(true);
+    expect(page.includes("filterPoisByCategory")).toBe(true);
+    expect(page.includes("filterPoisByCollected")).toBe(true);
+    expect(page.includes("FilterSheet")).toBe(true);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("locate-btn")).toBe(true);
     expect(page.includes("useGeolocation")).toBe(true);
     const filterBar = read(filterBarPath);
-    expect(filterBar.includes("chip-soutok")).toBe(true);
-    expect(filterBar.includes("chip-pramen")).toBe(true);
+    expect(filterBar.includes("filter-sheet")).toBe(true);
+    expect(filterBar.includes("categories")).toBe(true);
     const view = read(mapViewPath);
     expect(view.includes("visitedIds")).toBe(true);
     expect(view.includes("poi-marker--collected")).toBe(true);

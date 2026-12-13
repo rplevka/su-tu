@@ -10,7 +10,6 @@ import {
   deleteMe,
   deleteVisit,
   patchMe,
-  login,
   register,
   logoutLocal,
   isAuthenticated,
@@ -18,62 +17,11 @@ import {
 import { useStats } from "../hooks/useStats";
 import { useAuthConfig } from "../hooks/useAuthConfig";
 import { registrationGate } from "../lib/registrationMode";
+import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
-
-function LoginForm({ onSuccess }: { onSuccess: () => void }) {
-  const { t } = useI18n();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const handle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr(null);
-    setLoading(true);
-    try {
-      await login(email, password);
-      onSuccess();
-      // reload to trigger queries re-evaluation (isAuthenticated uses localStorage)
-      window.location.reload();
-    } catch (e2) {
-      setErr((e2 as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handle} className="profile-login">
-      <h3>{t("auth.loginTitle")}</h3>
-      <div data-testid="login-hint">{t("auth.loginHint")}</div>
-      <input
-        type="email"
-        placeholder={t("auth.email")}
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        required
-        className="profile-input"
-        data-testid="login-email"
-      />
-      <input
-        type="password"
-        placeholder={t("auth.password")}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
-        className="profile-input"
-        data-testid="login-password"
-      />
-      <button type="submit" className="btn btn--primary" disabled={loading} data-testid="login-submit">
-        {loading ? "..." : t("auth.login")}
-      </button>
-      {err && <div className="profile-error">{err}</div>}
-    </form>
-  );
-}
+import { LoginForm } from "../components/LoginForm";
 
 function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
   const { t } = useI18n();
@@ -200,14 +148,20 @@ export function ProfilePage() {
   void fetchMyVisits;
   void fetchStats;
 
+  // Already loaded POI set via usePois - single paged full load through
+  // GET /pois, reused for history name resolution in memory.
+  const poisQ = usePois({ status: "published", limit: 100 });
+
   const visits = visitsQ.data ?? [];
+  const pois = poisQ.data?.features ?? [];
 
   const visitHistory = useMemo(() => {
-    // In-memory only - joins already fetched visits with no extra network request to render history.
-    // Names resolve from visit.poi_name in the GET /visits/me payload first,
-    // then a POI id fallback, ordered newest-first by visited_at.
-    return buildVisitHistory(visits);
-  }, [visits]);
+    // In-memory only - joins already fetched visits with the already loaded
+    // POI set, no extra network request to render history. Names resolve
+    // from the in-memory POI set first with a POI id fallback, ordered
+    // newest-first by visited_at.
+    return buildVisitHistory(visits, pois);
+  }, [visits, pois]);
 
   const patchMut = useMutation({
     mutationFn: (name: string) => patchMe(name),
@@ -294,7 +248,6 @@ export function ProfilePage() {
       await deleteVisit(visitId);
       await qc.invalidateQueries({ queryKey: ["visits", "me"] });
       await qc.invalidateQueries({ queryKey: ["me", "stats"] });
-      await qc.invalidateQueries({ queryKey: ["pois"] });
     } catch (e) {
       setUndoErrors((prev) => ({ ...prev, [visitId]: (e as Error).message }));
     } finally {
@@ -503,7 +456,7 @@ export function ProfilePage() {
                 </div>
                 <div className="hint--muted" data-testid="stats-local">
                   {t("profile.onThisMap", {
-                    loaded: stats?.total_pois ?? 0,
+                    loaded: pois.length,
                     collected: visitHistory.length,
                   })}
                 </div>

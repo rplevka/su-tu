@@ -2,7 +2,6 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildVisitHistory } from "./clustering";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
@@ -11,7 +10,7 @@ const clusteringPath = path.join(here, "clustering.ts");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 
 function read(p: string): string {
@@ -103,8 +102,8 @@ describe("client-side clustering over full dataset", () => {
     expect(typeof mod.filterPoisByCategory).toBe("function");
     expect(typeof mod.filterPoisByCollected).toBe("function");
     expect(typeof mod.nextRegionForCluster).toBe("function");
-    expect(typeof mod.nextZoomForCluster).toBe("function");
     expect(typeof mod.bboxFromRegion).toBe("function");
+    expect(typeof mod.createClusterIndex).toBe("function");
   });
 
   it("wide region clusters launch volume without losing POIs", async () => {
@@ -172,14 +171,13 @@ describe("client-side clustering over full dataset", () => {
       }
     }
     expect(covered).toBe(402);
-    // MapPage must keep the category filter wired so the UI stays client-side
-    // on the filter bar while the server returns the viewport data.
+    // MapPage must wire the helper so the UI filter stays client-side.
     const page = read(mapPagePath);
-    expect(page.includes('searchParams.get("category")')).toBe(true);
-    expect(page.includes("FilterBar")).toBe(true);
+    expect(page.includes("filterPoisByCategory")).toBe(true);
+    expect(page.includes("FilterSheet")).toBe(true);
     const filterBar = read(filterBarPath);
-    expect(filterBar.includes("chip-soutok")).toBe(true);
-    expect(filterBar.includes("chip-pramen")).toBe(true);
+    expect(filterBar.includes("filter-sheet")).toBe(true);
+    expect(filterBar.includes("categories")).toBe(true);
   });
 
   it("clusters keep collected versus not styling info", async () => {
@@ -237,10 +235,11 @@ describe("client-side clustering over full dataset", () => {
     }
     const view = read(mapViewPath);
     expect(view.includes("cluster")).toBe(true);
+    expect(view.includes("getClusterExpansionZoom")).toBe(true);
     expect(view.includes("easeTo")).toBe(true);
     expect(view.includes("nextZoomForCluster")).toBe(true);
     expect(view.includes("onSelect")).toBe(true);
-    expect(view.includes("MapItem")).toBe(true);
+    expect(view.includes("toSuperclusterPoints")).toBe(true);
     const page = read(mapPagePath);
     expect(page.includes("BottomSheet")).toBe(true);
     expect(page.includes("onSelect") || page.includes("handleSelect")).toBe(true);
@@ -263,23 +262,11 @@ describe("client-side clustering over full dataset", () => {
     expect(geo.includes("locate")).toBe(true);
   });
 
-  it("MapView renders server-provided items instead of client supercluster", () => {
+  it("MapView still clusters client-side via supercluster", () => {
     const view = read(mapViewPath);
-    expect(view.includes("Supercluster")).toBe(false);
-    expect(view.includes("getClusters")).toBe(false);
-    expect(view.includes("MapItem")).toBe(true);
-    expect(view.includes("items")).toBe(true);
+    expect(view.includes("supercluster") || view.includes("Supercluster")).toBe(true);
+    expect(view.includes("getClusters")).toBe(true);
     expect(view.includes("resolveMapStyle")).toBe(true);
-  });
-});
-
-describe("visit history name resolution", () => {
-  it("prefers poi_name from the visits payload", () => {
-    const entries = buildVisitHistory([
-      { id: 1, poi_id: 42, visited_at: "2026-12-01T10:00:00Z",
-        poi_name: "Pramen X", poi_category_slug: "pramen" },
-    ]);
-    expect(entries[0].name).toBe("Pramen X");
   });
 });
 
@@ -317,6 +304,50 @@ describe("timed render over full dataset stays interactive", () => {
     expect(
       p95 < 400,
       `p95 render ${p95.toFixed(2)}ms exceeds 400ms: ${ordered.map((s) => s.toFixed(2)).join(",")}`,
+    ).toBe(true);
+  });
+
+  it("20 bbox/zoom updates via supercluster render path keep p95 under 400ms", async () => {
+    const mod = await import("./clustering");
+    const pois = loadFixture();
+    expect(pois.length).toBe(1605);
+    const index = mod.createClusterIndex(pois);
+    // Center each bbox on a real POI so every viewport contains at least
+    // one marker even at tight zoom; deltas still cover wide to tight.
+    const cases: Array<{ bbox: string; zoom: number }> = [];
+    for (let i = 0; i < 20; i++) {
+      const anchor = pois[(i * 80 + 7) % pois.length] as {
+        geometry: { coordinates: [number, number] };
+      };
+      const [anchorLon, anchorLat] = anchor.geometry.coordinates;
+      const zoomShift = i % 4;
+      const latitudeDelta = [2.5, 1.0, 0.3, 0.08][zoomShift];
+      const longitudeDelta = [4.0, 1.6, 0.5, 0.12][zoomShift];
+      const bbox = mod.bboxFromRegion({
+        latitude: anchorLat,
+        longitude: anchorLon,
+        latitudeDelta,
+        longitudeDelta,
+      });
+      const zoom = [7, 9, 11, 14][zoomShift];
+      cases.push({ bbox, zoom });
+    }
+    expect(new Set(cases.map((c) => c.bbox)).size).toBe(20);
+    expect(new Set(cases.map((c) => c.zoom)).size >= 3).toBe(true);
+
+    const samples: number[] = [];
+    for (const { bbox, zoom } of cases) {
+      const start = performance.now();
+      const clusters = mod.queryClustersForBboxZoom(index, bbox, zoom);
+      expect(clusters.length > 0).toBe(true);
+      const elapsed = performance.now() - start;
+      samples.push(elapsed);
+    }
+    const p95 = mod.p95Of(samples);
+    const ordered = [...samples].sort((a, b) => a - b);
+    expect(
+      p95 < 400,
+      `p95 supercluster ${p95.toFixed(2)}ms exceeds 400ms: ${ordered.map((s) => s.toFixed(2)).join(",")}`,
     ).toBe(true);
   });
 });

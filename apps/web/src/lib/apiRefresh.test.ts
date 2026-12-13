@@ -8,10 +8,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "../..");
 const apiPath = path.join(webRoot, "src", "lib", "api.ts");
 const profilePath = path.join(webRoot, "src", "routes", "ProfilePage.tsx");
+const loginFormPath = path.join(webRoot, "src", "components", "LoginForm.tsx");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 const clusteringPath = path.join(webRoot, "src", "lib", "clustering.ts");
 const fixturePath = path.join(webRoot, "test", "fixtures", "pois-1605.json");
@@ -471,11 +472,13 @@ describe("stats plus history plus map plus list plus tabs still covered", () => 
 
   it("keeps login form plus logout", () => {
     const t = read(profilePath);
-    expect(t).toContain("login-hint");
-    expect(t).toContain("login-email");
-    expect(t).toContain("login-password");
-    expect(t).toContain("login-submit");
+    const loginForm = read(loginFormPath);
+    expect(t).toContain("LoginForm");
     expect(t).toContain("logout-button");
+    expect(loginForm).toContain("login-hint");
+    expect(loginForm).toContain("login-email");
+    expect(loginForm).toContain("login-password");
+    expect(loginForm).toContain("login-submit");
   });
 
   it("keeps history section with count plus empty plus login hint", () => {
@@ -487,21 +490,21 @@ describe("stats plus history plus map plus list plus tabs still covered", () => 
     expect(t).toContain("history-login-hint");
     expect(t).toContain("profile.loginForHistory");
     expect(en).toContain("Log in to see your visit history");
-    expect(t).toContain("buildVisitHistory(visits)");
+    expect(t).toContain("buildVisitHistory(visits, pois)");
   });
 
   it("keeps Map plus List behavior with search plus collected plus tabs", () => {
     const page = read(mapPagePath);
-    expect(page).toContain("useMapPois");
-    expect(page).toContain("usePoiSearch");
-    expect(page).toContain("usePoiList");
-    expect(page).toContain("FilterBar");
+    expect(page).toContain("usePois");
+    expect(page).toContain("filterPoisByCategory");
+    expect(page).toContain("filterPoisByCollected");
+    expect(page).toContain("FilterSheet");
     expect(page).toContain("BottomSheet");
     expect(page).toContain("locate-btn");
     expect(page).toContain("useGeolocation");
     const filterBar = read(filterBarPath);
-    expect(filterBar).toContain("chip-soutok");
-    expect(filterBar).toContain("chip-pramen");
+    expect(filterBar).toContain("filter-sheet");
+    expect(filterBar).toContain("categories");
     const view = read(mapViewPath);
     expect(view).toContain("visitedIds");
     expect(view).toContain("poi-marker--collected");
