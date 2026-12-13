@@ -9,6 +9,7 @@ from etl.stream_network import (
     add_lake_bridges,
     build_stream_graph,
     choose_anchor,
+    choose_traversal_mouth,
     classify_confidence,
     nearest_node,
     normalize_name,
@@ -78,6 +79,7 @@ def test_walk_upstream_stays_in_anchored_component():
     result = walk_upstream(graph, "test", 1)
 
     assert result.node_id == 3
+    assert result.unvisited_nearby is False
 
 
 def test_nearest_node_uses_name_group_and_radius():
@@ -412,3 +414,69 @@ def test_lake_bridge_skips_pair_already_gap_bridged():
     assert result.node_id == 4
     assert result.max_gap_m > 0
     assert result.max_lake_bridge_m == 0
+
+
+def test_choose_traversal_mouth_starts_at_upstream_end_with_longer_tail():
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.52, 49.50),
+        4: (12.53, 49.50),
+        5: (12.54, 49.50),
+        6: (12.55, 49.50),
+        7: (12.56, 49.50),
+    }
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2, 3, 4, 5, 6, 7))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.56, 49.50, ("Test", "Other")),
+    ]
+
+    mouth = choose_traversal_mouth(graph, "test", 12.56, 49.50, confluences)
+
+    assert mouth is not None
+    assert mouth.node_id == 7
+    assert mouth.is_leaf is True
+    assert mouth.confluence_id == 7
+    assert mouth.kind == "confluence"
+    # An interior start would walk into the longer downstream tail.
+    assert walk_upstream(graph, "test", 3).node_id == 7
+    assert walk_upstream(graph, "test", mouth.node_id).node_id == 1
+
+
+def test_choose_traversal_mouth_marks_interior_relation_mouth():
+    refs_by_way = {10: (1, 2, 3), 11: (3, 4, 5)}
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.52, 49.50),
+        4: (12.53, 49.50),
+        5: (12.54, 49.50),
+    }
+    graph = build_stream_graph(
+        [NetworkWay(10, "Test", refs_by_way[10]), NetworkWay(11, "Test", refs_by_way[11])],
+        coords,
+    )
+
+    mouth = choose_traversal_mouth(graph, "test", 12.52, 49.50, [])
+
+    assert mouth is not None
+    assert mouth.node_id == 3
+    assert mouth.is_leaf is False
+    assert mouth.kind == "relation_mouth"
+
+
+def test_lake_split_without_bridge_is_low():
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.52, 49.50),
+        4: (12.53, 49.50),
+    }
+    ways = [NetworkWay(10, "Test", (1, 2)), NetworkWay(11, "Test", (3, 4))]
+    graph = build_stream_graph(ways, coords)
+    add_gap_bridges(graph, max_gap_m=30.0)
+    result = walk_upstream(graph, "test", 1)
+
+    assert result.node_id == 2
+    assert result.unvisited_nearby is True
+    assert classify_confidence(Anchor(1, "confluence", 7, 0.0), result, None, [], "test") == "low"

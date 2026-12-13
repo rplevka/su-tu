@@ -153,7 +153,7 @@ def test_build_candidates_publishes_high_confidence_source():
     )
     ways = [NetworkWay(10, "Test", (1, 2, 3))]
     coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
-    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5201, 49.5001, ("Test", "Other"))]
 
     candidates, stats = build_candidates(
         [relation], ways, coords, [], confluences, [], {10: (1, 2, 3)}, "test"
@@ -161,6 +161,7 @@ def test_build_candidates_publishes_high_confidence_source():
 
     assert len(candidates) == 1
     assert candidates[0]["relation_id"] == 100
+    assert candidates[0]["node_id"] == 1
     assert candidates[0]["source_confidence"] == "high"
     assert candidates[0]["anchor_confluence_id"] == 7
     assert stats["skipped_no_anchor"] == 0
@@ -177,8 +178,8 @@ def test_build_candidates_skips_source_at_published_spring():
     )
     ways = [NetworkWay(10, "Test", (1, 2, 3))]
     coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
-    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
-    springs = [SpringAnchor(99, "Prameň Testu", 12.5201, 49.5001)]
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5201, 49.5001, ("Test", "Other"))]
+    springs = [SpringAnchor(99, "Prameň Testu", 12.5001, 49.5001)]
 
     candidates, stats = build_candidates(
         [relation], ways, coords, [], confluences, springs, {10: (1, 2, 3)}, "test"
@@ -192,15 +193,15 @@ def test_build_candidates_emits_head_node_in_fixture_shape():
     relation = _relation(102, (10,), ("main_stream",))
     ways = [NetworkWay(10, "Test", (1, 2, 3))]
     coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
-    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5201, 49.5001, ("Test", "Other"))]
 
     candidates, _stats = build_candidates(
         [relation], ways, coords, [], confluences, [], {10: (1, 2, 3)}, "test-version"
     )
 
     candidate = candidates[0]
-    assert candidate["node_id"] == 3
-    assert candidate["lon"] == 12.52
+    assert candidate["node_id"] == 1
+    assert candidate["lon"] == 12.50
     assert candidate["lat"] == 49.50
     assert candidate["way_id"] == 10
     assert candidate["member_role"] == "main_stream"
@@ -251,8 +252,8 @@ def test_build_candidates_records_gap_bridge_and_endpoint_way():
     )
 
     candidate = candidates[0]
-    assert candidate["node_id"] == 4
-    assert candidate["way_id"] == 11
+    assert candidate["node_id"] == 1
+    assert candidate["way_id"] == 10
     assert candidate["gap_snapped_m"] > 0
     assert candidate["source_confidence"] == "medium"
 
@@ -381,3 +382,26 @@ def test_read_confluences_list_payload_anchors_candidate() -> None:
     )
 
     assert candidates[0]["anchor_confluence_id"] == 7
+
+
+def test_build_candidates_marks_interior_mouth_low():
+    relation = _relation(106, (10, 11), ("main_stream", "main_stream"))
+    ways = [
+        NetworkWay(10, "Test", (1, 2, 3)),
+        NetworkWay(11, "Test", (3, 4, 5)),
+    ]
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.52, 49.50),
+        4: (12.53, 49.50),
+        5: (12.54, 49.50),
+    }
+
+    candidates, _stats = build_candidates(
+        [relation], ways, coords, [], [], [], {10: (1, 2, 3), 11: (3, 4, 5)}, "test"
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0]["source_confidence"] == "low"
+    assert candidates[0]["anchor_confluence_id"] is None

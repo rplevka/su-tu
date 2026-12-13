@@ -54,6 +54,7 @@ class StreamGraph:
     adjacency: dict[str, dict[int, list[GraphEdge]]]
     endpoints: dict[str, list[int]]
     polygons: list[WaterPolygon]
+    downstream_ends: dict[str, set[int]]
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,7 @@ class UpstreamResult:
     max_lake_bridge_m: float
     branch_count: int
     at_confluence: bool
+    unvisited_nearby: bool = False
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,17 @@ class Anchor:
     kind: str
     confluence_id: int | None
     distance_m: float
+
+
+@dataclass(frozen=True)
+class TraversalMouth:
+    """Leaf where the upstream walk starts, kept apart from anchor metadata."""
+
+    node_id: int
+    is_leaf: bool
+    confluence_id: int | None
+    distance_m: float
+    kind: str
 
 
 def normalize_name(name: str) -> str:
@@ -202,12 +215,15 @@ def build_stream_graph(
     appear in way refs are still registered so callers can anchor on them.
     """
     adjacency: dict[str, dict[int, list[GraphEdge]]] = {}
+    downstream_ends: dict[str, set[int]] = {}
     for way in ways:
         key = normalize_name(way.name)
         if not key:
             continue
         nodes = adjacency.setdefault(key, {})
         refs = way.node_refs
+        if refs:
+            downstream_ends.setdefault(key, set()).add(refs[-1])
         for node_id in refs:
             nodes.setdefault(node_id, [])
         for first, second in zip(refs, refs[1:], strict=False):
@@ -230,6 +246,7 @@ def build_stream_graph(
         adjacency=adjacency,
         endpoints=endpoints,
         polygons=list(polygons),
+        downstream_ends=downstream_ends,
     )
 
 
@@ -326,6 +343,14 @@ def walk_upstream(graph: StreamGraph, name: str, anchor_node: int) -> UpstreamRe
 
     branch_count = sum(1 for node in visited if _degree(group[node]) > 2)
     lon, lat = graph.coords[farthest_node]
+    unvisited_nearby = False
+    if farthest_gap == 0.0 and farthest_lake == 0.0:
+        for node_id in group:
+            if node_id in visited or node_id not in graph.coords:
+                continue
+            if _distance_m((lon, lat), graph.coords[node_id]) <= 2000.0:
+                unvisited_nearby = True
+                break
     return UpstreamResult(
         node_id=farthest_node,
         lon=lon,
@@ -335,6 +360,7 @@ def walk_upstream(graph: StreamGraph, name: str, anchor_node: int) -> UpstreamRe
         max_lake_bridge_m=farthest_lake,
         branch_count=branch_count,
         at_confluence=_degree(group[farthest_node]) > 2,
+        unvisited_nearby=unvisited_nearby,
     )
 
 
@@ -367,6 +393,29 @@ def nearest_node(
 def _mentions_name(names: Sequence[str], key: str) -> bool:
     """Return whether any normalized confluence name equals ``key``."""
     return any(normalize_name(item) == key for item in names)
+
+
+def _different_watercourse(names: Sequence[str], key: str) -> bool:
+    """Return whether a confluence names ``key`` plus another watercourse."""
+    normalized = {normalize_name(item) for item in names}
+    normalized.discard("")
+    return key in normalized and bool(normalized - {key})
+
+
+def component_nodes(graph: StreamGraph, name: str, anchor_node: int) -> set[int]:
+    """Return every node reachable from ``anchor_node`` in the name group."""
+    group = graph.adjacency.get(normalize_name(name))
+    if group is None or anchor_node not in group:
+        return set()
+    seen = {anchor_node}
+    queue = deque([anchor_node])
+    while queue:
+        node = queue.popleft()
+        for edge in group[node]:
+            if edge.other not in seen:
+                seen.add(edge.other)
+                queue.append(edge.other)
+    return seen
 
 
 def choose_anchor(
@@ -412,6 +461,68 @@ def choose_anchor(
         return None
     distance = _distance_m((mouth_lon, mouth_lat), graph.coords[node_id])
     return Anchor(node_id, "relation_mouth", None, distance)
+
+
+def choose_traversal_mouth(
+    graph: StreamGraph,
+    name: str,
+    mouth_lon: float,
+    mouth_lat: float,
+    confluences: Sequence[ConfluenceAnchor],
+    max_m: float = 100.0,
+) -> TraversalMouth | None:
+    """Choose the leaf where the upstream walk starts.
+
+    Leaves that are the last node of a way are treated as downstream ends.
+    The downstream candidate nearest a published confluence with a different
+    watercourse wins, so the walk starts at the mouth and cannot run further
+    downstream. Without such a confluence the relation mouth node is kept; the
+    caller marks the result low when it is not a leaf.
+    """
+    key = normalize_name(name)
+    group = graph.adjacency.get(key)
+    if not key or group is None:
+        return None
+    mouth_node = nearest_node(graph, name, mouth_lon, mouth_lat, max_m)
+    if mouth_node is None:
+        return None
+    component = component_nodes(graph, name, mouth_node)
+    leaves = sorted(
+        node_id
+        for node_id, edges in group.items()
+        if node_id in component and node_id in graph.coords and _degree(edges) <= 1
+    )
+    oriented = [node_id for node_id in leaves if node_id in graph.downstream_ends.get(key, ())]
+    candidates = oriented or leaves
+    qualifying = [
+        confluence for confluence in confluences if _different_watercourse(confluence.names, key)
+    ]
+    if candidates and qualifying:
+        best: tuple[float, int, int] | None = None
+        best_confluence: ConfluenceAnchor | None = None
+        for leaf in candidates:
+            for confluence in qualifying:
+                distance = _distance_m(graph.coords[leaf], (confluence.lon, confluence.lat))
+                candidate = (distance, confluence.id, leaf)
+                if best is None or candidate < best:
+                    best = candidate
+                    best_confluence = confluence
+        if best is not None and best_confluence is not None:
+            return TraversalMouth(
+                node_id=best[2],
+                is_leaf=True,
+                confluence_id=best_confluence.id,
+                distance_m=best[0],
+                kind="confluence",
+            )
+    is_leaf = _degree(group[mouth_node]) <= 1
+    return TraversalMouth(
+        node_id=mouth_node,
+        is_leaf=is_leaf,
+        confluence_id=None,
+        distance_m=_distance_m((mouth_lon, mouth_lat), graph.coords[mouth_node]),
+        kind="relation_mouth",
+    )
 
 
 _STEM_SUFFIXES = (
@@ -549,6 +660,8 @@ def classify_confidence(
     )
 
     if spring is None and nearest_same is not None and nearest_same <= 100.0:
+        return "low"
+    if result.unvisited_nearby:
         return "low"
     if result.at_confluence:
         return "low"

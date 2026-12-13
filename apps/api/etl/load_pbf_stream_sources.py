@@ -21,12 +21,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from etl.country_boundaries import load_boundary
+from etl.ingest import haversine_m
 from etl.launch_volume import LaunchCandidate
 from etl.load_pbf_springs import load_rows
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures"
 _CZECH_BOUNDARY = _FIXTURES / "czechia_boundary.geojson"
 _SLOVAK_BOUNDARY = _FIXTURES / "slovakia_boundary.geojson"
+_STREAM_DEDUP_RADIUS_M = 100.0
 
 
 @lru_cache(maxsize=1)
@@ -341,6 +343,148 @@ async def _existing_springs(
     return [(str(row[0]), float(row[1]), float(row[2])) for row in result.all()]
 
 
+def _spring_within_m(
+    row: LaunchCandidate,
+    springs: Sequence[tuple[str, float, float]],
+    radius_m: float = _STREAM_DEDUP_RADIUS_M,
+) -> bool:
+    """Return true when any published spring sits within ``radius_m``."""
+    return any(
+        haversine_m(row.lon, row.lat, spring_lon, spring_lat) <= radius_m
+        for _name, spring_lon, spring_lat in springs
+    )
+
+
+def _stream_relation_id(row: LaunchCandidate) -> int:
+    """Return the relation id used as the dedup tie-break, lower wins."""
+    parsed = _int_or_none(row.metadata.get("osm_relation_id"))
+    if parsed is not None:
+        return parsed
+    tail = row.source_id.rsplit(":", 1)[-1]
+    parsed = _int_or_none(tail)
+    return parsed if parsed is not None else 2**63 - 1
+
+
+def _dedup_order(row: LaunchCandidate) -> tuple[int, int]:
+    """Sort publishable rows by confidence rank, then lower relation id."""
+    confidence = _normalize_source_confidence(row.metadata.get("source_confidence"))
+    rank = 2 if confidence == "high" else 1
+    return (-rank, _stream_relation_id(row))
+
+
+def _dedup_publishable_rows(
+    rows: Sequence[LaunchCandidate],
+) -> tuple[list[LaunchCandidate], list[LaunchCandidate]]:
+    """Keep one row per 100 m cluster and record the losing relation ids.
+
+    The keeper is the highest source confidence, then the lower relation id.
+    """
+    kept: list[LaunchCandidate] = []
+    losers: list[LaunchCandidate] = []
+    for row in sorted(rows, key=_dedup_order):
+        keeper = next(
+            (
+                candidate
+                for candidate in kept
+                if haversine_m(row.lon, row.lat, candidate.lon, candidate.lat)
+                <= _STREAM_DEDUP_RADIUS_M
+            ),
+            None,
+        )
+        if keeper is None:
+            kept.append(row)
+            continue
+        candidate_ids = keeper.metadata.setdefault("candidate_relation_ids", [])
+        relation_id = _stream_relation_id(row)
+        if relation_id not in candidate_ids:
+            candidate_ids.append(relation_id)
+        losers.append(row)
+    return kept, losers
+
+
+async def _stage_low_confidence_rows(
+    session: AsyncSession,
+    rows: list[LaunchCandidate],
+) -> int:
+    """Replace pending staged rows, keeping approved and rejected decisions."""
+    staged = 0
+    for row in rows:
+        decided = await session.scalar(
+            text(
+                "SELECT 1 FROM staging_pois "
+                "WHERE source=:source AND source_id=:source_id "
+                "AND reason='low_confidence_stream_source' "
+                "AND status <> 'pending' LIMIT 1"
+            ),
+            {"source": row.source, "source_id": row.source_id},
+        )
+        if decided is not None:
+            continue
+        await session.execute(
+            text(
+                "DELETE FROM staging_pois "
+                "WHERE source_id=:source_id AND reason='low_confidence_stream_source' "
+                "AND status='pending'"
+            ),
+            {"source_id": row.source_id},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO staging_pois (category_slug, name, geom, source, "
+                "source_id, source_version, confidence, metadata, status, reason) "
+                "VALUES (:category_slug, :name, ST_GeogFromText(:wkt), :source, "
+                ":source_id, :source_version, 'low', CAST(:metadata AS jsonb), "
+                "'pending', 'low_confidence_stream_source')"
+            ),
+            {
+                "category_slug": row.category_slug,
+                "name": row.name,
+                "wkt": f"SRID=4326;POINT({row.lon} {row.lat})",
+                "source": row.source,
+                "source_id": row.source_id,
+                "source_version": row.source_version,
+                "metadata": json.dumps(row.metadata),
+            },
+        )
+        staged += 1
+    return staged
+
+
+async def _refresh_publishable_rows(
+    session: AsyncSession,
+    rows: list[LaunchCandidate],
+) -> int:
+    """Refresh existing stream rows and republish them with new metadata.
+
+    Rows an admin hid stay hidden, so a refresh never revives a moderation
+    decision.
+    """
+    refreshed = 0
+    for row in rows:
+        result = await session.execute(
+            text(
+                "UPDATE pois SET name=:name, geom=ST_GeogFromText(:wkt), "
+                "source_version=:source_version, confidence=:confidence, "
+                "metadata=CAST(:metadata AS jsonb), status='published', "
+                "updated_at=now() "
+                "WHERE source=:source AND source_id=:source_id "
+                "AND metadata->>'point_type'='stream_source' "
+                "AND COALESCE(metadata->>'hidden_by_admin', 'false') <> 'true'"
+            ),
+            {
+                "name": row.name,
+                "wkt": f"SRID=4326;POINT({row.lon} {row.lat})",
+                "source_version": row.source_version,
+                "confidence": row.confidence,
+                "metadata": json.dumps(row.metadata),
+                "source": row.source,
+                "source_id": row.source_id,
+            },
+        )
+        refreshed += int(getattr(result, "rowcount", 0) or 0)
+    return refreshed
+
+
 def _spring_match(
     row: LaunchCandidate,
     grid: Mapping[tuple[int, int], list[tuple[str, float, float]]],
@@ -379,70 +523,6 @@ def _spring_match(
                     if distance <= limit:
                         return True
     return False
-
-
-async def _stage_low_confidence_rows(
-    session: AsyncSession,
-    rows: list[LaunchCandidate],
-) -> int:
-    """Replace staged rows keyed by source id and stream-source reason."""
-    for row in rows:
-        await session.execute(
-            text(
-                "DELETE FROM staging_pois "
-                "WHERE source_id=:source_id AND reason='low_confidence_stream_source'"
-            ),
-            {"source_id": row.source_id},
-        )
-        await session.execute(
-            text(
-                "INSERT INTO staging_pois (category_slug, name, geom, source, "
-                "source_id, source_version, confidence, metadata, status, reason) "
-                "VALUES (:category_slug, :name, ST_GeogFromText(:wkt), :source, "
-                ":source_id, :source_version, 'low', CAST(:metadata AS jsonb), "
-                "'pending', 'low_confidence_stream_source')"
-            ),
-            {
-                "category_slug": row.category_slug,
-                "name": row.name,
-                "wkt": f"SRID=4326;POINT({row.lon} {row.lat})",
-                "source": row.source,
-                "source_id": row.source_id,
-                "source_version": row.source_version,
-                "metadata": json.dumps(row.metadata),
-            },
-        )
-    return len(rows)
-
-
-async def _refresh_publishable_rows(
-    session: AsyncSession,
-    rows: list[LaunchCandidate],
-) -> int:
-    """Refresh existing stream rows and republish them with new metadata."""
-    refreshed = 0
-    for row in rows:
-        result = await session.execute(
-            text(
-                "UPDATE pois SET name=:name, geom=ST_GeogFromText(:wkt), "
-                "source_version=:source_version, confidence=:confidence, "
-                "metadata=CAST(:metadata AS jsonb), status='published', "
-                "updated_at=now() "
-                "WHERE source=:source AND source_id=:source_id "
-                "AND metadata->>'point_type'='stream_source'"
-            ),
-            {
-                "name": row.name,
-                "wkt": f"SRID=4326;POINT({row.lon} {row.lat})",
-                "source_version": row.source_version,
-                "confidence": row.confidence,
-                "metadata": json.dumps(row.metadata),
-                "source": row.source,
-                "source_id": row.source_id,
-            },
-        )
-        refreshed += int(getattr(result, "rowcount", 0) or 0)
-    return refreshed
 
 
 async def _hide_existing_stream_rows(
@@ -493,8 +573,11 @@ async def load_stream_rows(
     """Load stream sources, skipping ones already represented by a named spring.
 
     High and medium source-confidence rows inside CZ or SK are published and
-    existing rows are refreshed. Low rows are staged for review and their
-    existing rows hidden. Candidates outside both countries are skipped and
+    existing rows are refreshed. A row within 100 m of any published spring is
+    dropped so the spring stays the visible pin. Publishable rows within 100 m
+    of each other collapse into one keeper; the losing relation ids are kept in
+    the keeper metadata. Low rows are staged for review, but a spring-blocked
+    low row is never staged. Candidates outside both countries are skipped and
     their existing rows hidden. Published stream rows absent from this batch are
     hidden unless ``hide_stale`` is false.
     """
@@ -527,15 +610,22 @@ async def load_stream_rows(
         kept.append(row)
     low_rows: list[LaunchCandidate] = []
     publishable: list[LaunchCandidate] = []
+    spring_blocked = [row for row in kept if _spring_within_m(row, springs)]
+    spring_blocked_ids = {row.source_id for row in spring_blocked}
     for row in kept:
+        if row.source_id in spring_blocked_ids:
+            continue
         if _normalize_source_confidence(row.metadata.get("source_confidence")) == "low":
             low_rows.append(row)
         else:
             publishable.append(row)
+    publishable, duplicate_losers = _dedup_publishable_rows(publishable)
+    duplicate_loser_ids = {row.source_id for row in duplicate_losers}
     refreshed_existing = await _refresh_publishable_rows(session, publishable)
     staged_low_confidence = await _stage_low_confidence_rows(session, low_rows)
     hidden_low_existing = await _hide_existing_stream_rows(
-        session, {row.source_id for row in low_rows}
+        session,
+        {row.source_id for row in low_rows} | spring_blocked_ids | duplicate_loser_ids,
     )
     await _hide_existing_stream_rows(session, {row.source_id for row in outside_rows})
     stats = await load_rows(session, publishable)
@@ -549,6 +639,8 @@ async def load_stream_rows(
         else 0
     )
     stats["skipped_spring_match"] = skipped_spring_match
+    stats["skipped_spring_nearby"] = len(spring_blocked)
+    stats["deduplicated_publishable"] = len(duplicate_losers)
     stats["total"] = len(rows)
     return stats
 
@@ -622,7 +714,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"skipped_nearby={result['skipped_nearby']} "
         f"skipped_seed_nearby={result['skipped_seed_nearby']} "
         f"skipped_spring_match={result['skipped_spring_match']} "
+        f"skipped_spring_nearby={result['skipped_spring_nearby']} "
         f"skipped_outside_boundary={result['skipped_outside_boundary']} "
+        f"deduplicated_publishable={result['deduplicated_publishable']} "
         f"staged_low_confidence={result['staged_low_confidence']} "
         f"refreshed_existing={result['refreshed_existing']} "
         f"hidden_low_existing={result['hidden_low_existing']} "

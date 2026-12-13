@@ -326,7 +326,8 @@ async def test_load_stream_rows_uses_normal_100m_dedup(db_session) -> None:
                 "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
                 "'test-stream-anchor', 'Anchor', "
                 "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), "
-                "'test', :anchor_id, 'test', 'low', 'published', '{}'::jsonb)"
+                "'test', :anchor_id, 'test', 'low', 'published', "
+                '\'{"point_type": "stream_source"}\'::jsonb)'
             ),
             {"anchor_id": anchor_id},
         )
@@ -896,4 +897,210 @@ async def test_load_stream_rows_hides_existing_outside_boundary_row(db_session) 
         )
         assert status == "hidden"
     finally:
+        await _delete_rows(db_session, [source_id])
+
+
+async def _insert_spring_poi(
+    db_session,
+    source_id: str,
+    *,
+    lon: float = 13.5,
+    lat: float = 49.7,
+    name: str = "Pramen Testu",
+) -> None:
+    await db_session.execute(
+        text(
+            "INSERT INTO pois (category_id, slug, name, geom, source, "
+            "source_id, source_version, confidence, status, metadata) "
+            "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+            ":slug, :name, ST_GeogFromText(:wkt), 'test', :source_id, "
+            "'test', 'medium', 'published', '{}'::jsonb)"
+        ),
+        {
+            "slug": source_id.replace(":", "-"),
+            "name": name,
+            "wkt": f"SRID=4326;POINT({lon} {lat})",
+            "source_id": source_id,
+        },
+    )
+    await db_session.commit()
+
+
+async def _insert_staging_row(
+    db_session,
+    source_id: str,
+    status: str,
+) -> None:
+    await db_session.execute(
+        text(
+            "INSERT INTO staging_pois (category_slug, name, geom, source, "
+            "source_id, source_version, confidence, metadata, status, reason) "
+            "VALUES ('pramen', 'Staged', "
+            "ST_GeogFromText('SRID=4326;POINT(13.5 49.7)'), 'osm', :source_id, "
+            "'test', 'low', '{}'::jsonb, :status, 'low_confidence_stream_source')"
+        ),
+        {"source_id": source_id, "status": status},
+    )
+    await db_session.commit()
+
+
+async def _delete_staging(db_session, source_id: str) -> None:
+    await db_session.execute(
+        text("DELETE FROM staging_pois WHERE source_id=:source_id"),
+        {"source_id": source_id},
+    )
+    await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_skips_row_within_100m_of_any_spring(db_session) -> None:
+    spring_id = "test:proximity-spring"
+    source_id = "osm:relation:test-spring-proximity"
+    row = row_for(source_id, 13.5002, 49.7001, "Neznamy potok")
+    try:
+        await _insert_spring_poi(db_session, spring_id)
+
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["skipped_spring_nearby"] == 1
+        assert stats["inserted"] == 0
+        assert stats["refreshed_existing"] == 0
+        count = await db_session.scalar(
+            text("SELECT count(*) FROM pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert count == 0
+    finally:
+        await _delete_staging(db_session, source_id)
+        await _delete_rows(db_session, [spring_id, source_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_does_not_stage_low_row_near_spring(db_session) -> None:
+    spring_id = "test:proximity-low-spring"
+    source_id = "osm:relation:test-spring-proximity-low"
+    await _insert_stream_poi(
+        db_session,
+        source_id,
+        lon=13.5,
+        lat=49.7,
+        status="published",
+        metadata={"source_confidence": "medium"},
+    )
+    row = row_for(source_id, 13.5, 49.7, "Neznamy potok")
+    row.metadata["source_confidence"] = "low"
+    try:
+        await _insert_spring_poi(db_session, spring_id, name="Jiny pramen")
+
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["skipped_spring_nearby"] == 1
+        assert stats["staged_low_confidence"] == 0
+        staged = await db_session.scalar(
+            text("SELECT count(*) FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert staged == 0
+        status = await db_session.scalar(
+            text("SELECT status FROM pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert status == "hidden"
+    finally:
+        await _delete_staging(db_session, source_id)
+        await _delete_rows(db_session, [spring_id, source_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_dedups_same_name_rows_at_same_point(db_session) -> None:
+    keeper_id = "osm:relation:9001"
+    loser_id = "osm:relation:9002"
+    loser_row = row_for(loser_id, 13.55, 49.65, "Zelezny potok")
+    await _insert_stream_poi(
+        db_session,
+        loser_id,
+        lon=13.55,
+        lat=49.65,
+        name="Zelezny potok",
+        status="published",
+        metadata={"source_confidence": "high"},
+    )
+    keeper_row = row_for(keeper_id, 13.55, 49.65, "Zelezny potok")
+    try:
+        stats = await load_stream_rows(db_session, [keeper_row, loser_row])
+
+        assert stats["deduplicated_publishable"] == 1
+        keeper_status = await db_session.scalar(
+            text("SELECT status FROM pois WHERE source_id=:source_id"),
+            {"source_id": keeper_id},
+        )
+        loser_status = await db_session.scalar(
+            text("SELECT status FROM pois WHERE source_id=:source_id"),
+            {"source_id": loser_id},
+        )
+        metadata = await db_session.scalar(
+            text("SELECT metadata FROM pois WHERE source_id=:source_id"),
+            {"source_id": keeper_id},
+        )
+        assert keeper_status == "published"
+        assert loser_status == "hidden"
+        assert metadata["candidate_relation_ids"] == [9002]
+    finally:
+        await _delete_rows(db_session, [keeper_id, loser_id])
+
+
+@pytest.mark.asyncio
+async def test_load_stream_rows_does_not_revive_admin_hidden_row(db_session) -> None:
+    source_id = "osm:relation:test-admin-hidden"
+    await _insert_stream_poi(
+        db_session,
+        source_id,
+        lon=13.3,
+        lat=49.3,
+        status="hidden",
+        metadata={
+            "source_method": "connected_named_network",
+            "source_confidence": "low",
+            "hidden_by_admin": True,
+        },
+    )
+    row = row_for(source_id, 13.31, 49.31, "Admin hidden stream")
+    row.confidence = "medium"
+    row.metadata.update(
+        {
+            "source_method": "connected_named_network",
+            "source_confidence": "high",
+        }
+    )
+    try:
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["refreshed_existing"] == 0
+        status = await db_session.scalar(
+            text("SELECT status FROM pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert status == "hidden"
+    finally:
+        await _delete_rows(db_session, [source_id])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["approved", "rejected"])
+async def test_load_stream_rows_preserves_moderated_staging_rows(db_session, decision: str) -> None:
+    source_id = f"osm:relation:test-staging-{decision}"
+    await _insert_staging_row(db_session, source_id, decision)
+    row = row_for(source_id, 13.45, 49.45, "Staged kept")
+    row.metadata["source_confidence"] = "low"
+    try:
+        stats = await load_stream_rows(db_session, [row])
+
+        assert stats["staged_low_confidence"] == 0
+        status = await db_session.scalar(
+            text("SELECT status FROM staging_pois WHERE source_id=:source_id"),
+            {"source_id": source_id},
+        )
+        assert status == decision
+    finally:
+        await _delete_staging(db_session, source_id)
         await _delete_rows(db_session, [source_id])

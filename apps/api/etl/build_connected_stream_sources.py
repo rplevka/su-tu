@@ -42,7 +42,7 @@ from etl.stream_network import (
     add_gap_bridges,
     add_lake_bridges,
     build_stream_graph,
-    choose_anchor,
+    choose_traversal_mouth,
     classify_confidence,
     normalize_name,
     snap_to_spring,
@@ -145,15 +145,23 @@ def build_candidates(
             stats["skipped_no_anchor"] += 1
             continue
         mouth_lon, mouth_lat = coords[mouth]
-        anchor = choose_anchor(graph, relation.name, mouth_lon, mouth_lat, confluences)
-        if anchor is None:
+        traversal = choose_traversal_mouth(graph, relation.name, mouth_lon, mouth_lat, confluences)
+        if traversal is None:
             stats["skipped_no_anchor"] += 1
             continue
-        result = walk_upstream(graph, relation.name, anchor.node_id)
+        anchor = Anchor(
+            traversal.node_id,
+            traversal.kind,
+            traversal.confluence_id,
+            traversal.distance_m,
+        )
+        result = walk_upstream(graph, relation.name, traversal.node_id)
         if snap_to_spring(graph, result, relation.name, springs) is not None:
             stats["skipped_spring_endpoint"] += 1
             continue
         confidence = classify_confidence(anchor, result, None, confluences, relation.name)
+        if not traversal.is_leaf:
+            confidence = "low"
         candidates.append(_candidate(relation, index, anchor, confidence, result, source_version))
     stats["candidates"] = len(candidates)
     return candidates, stats

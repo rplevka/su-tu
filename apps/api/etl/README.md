@@ -362,14 +362,23 @@ Confidence rules, first match wins:
 
 1. `low`: the endpoint is within 100 m of a same-name published confluence and
    no spring marks it.
-2. `low`: the endpoint is a junction itself, so it is not a source.
-3. `medium`: the anchor is the relation-mouth fallback, not a published
+2. `low`: same-name nodes stay unvisited within 2 km of the endpoint and the
+   chosen path crossed no bridge. This is the lake-split and disconnected
+   component rule.
+3. `low`: the endpoint is a junction itself, so it is not a source.
+4. `medium`: the anchor is the relation-mouth fallback, not a published
    confluence.
-4. `medium`: the walk crossed a gap bridge (30 m), a lake bridge, or a branch
+5. `medium`: the walk crossed a gap bridge (30 m), a lake bridge, or a branch
    point.
-5. `medium`: a same-name confluence sits within 1 km of the endpoint.
-6. `high`: otherwise, a connected path with no bridge or branch and no
+6. `medium`: a same-name confluence sits within 1 km of the endpoint.
+7. `high`: otherwise, a connected path with no bridge or branch and no
    same-name confluence nearby.
+
+The walk starts at a traversal mouth, not an interior anchor. The mouth is a
+downstream leaf of the same-name component nearest a published confluence with a
+different watercourse, so the walk cannot run downstream. Without such a
+confluence the relation mouth node is used; a relation mouth that is not a leaf
+is forced to `low` and staged.
 
 Spring handling: when the farthest endpoint snaps to a published spring with a
 matching name (within 200 m), the builder skips the relation. The real spring
@@ -377,14 +386,26 @@ stays the visible pin and no duplicate stream row is emitted.
 
 Loader behavior:
 
+- Any candidate within 100 m of a published spring is dropped, whatever its
+  name. The spring wins, and an existing stream row for that source id is
+  hidden. This guard also runs before low rows are staged, so a blocked low row
+  never becomes a future duplicate.
+- Publishable candidates within 100 m of each other collapse to one keeper.
+  Higher source confidence wins, then the lower relation id. The keeper records
+  the losing relation ids in `metadata.candidate_relation_ids`, and the losing
+  rows are hidden.
 - `source_confidence=high` publishes with `pois.confidence=medium`.
 - `source_confidence=medium` publishes with `pois.confidence=low`.
 - `source_confidence=low` never enters `pois`. It is written to
   `staging_pois` with `status='pending'`, `confidence='low'`, and
-  `reason='low_confidence_stream_source'`. Staging rows are replaced by
-  `source_id` on each run.
+  `reason='low_confidence_stream_source'`. Pending staging rows are replaced by
+  `source_id` on each run. Approved and rejected rows keep their moderation
+  decision and are never overwritten.
 - An existing published stream row matched by `source_id` is refreshed (name,
   geometry, version, confidence, metadata) and set to `published`.
+- An existing stream row with `metadata.hidden_by_admin=true` is never refreshed
+  and stays hidden. The current admin hide path does not set this marker yet;
+  any future admin action must set it so a refresh cannot revive the row.
 - An existing published stream row whose new candidate is `low` is set to
   `hidden`.
 - The 5/15/30 km spring-name guard still runs before any of this.
@@ -409,6 +430,24 @@ memory-safe.
 Status 2026-12-12: the relation-only layer below remains hidden in production.
 The connected builder and loader are documented here. The combined fixture is
 regenerated and audited before any live rollout.
+
+### Audit
+
+`etl/audit_connected_stream_sources.py` is the read-only gate for a loaded
+fixture. Run it against the test database before any live rollout:
+
+```
+cd apps/api
+uv run python -m etl.audit_connected_stream_sources \
+  --database-url postgresql+asyncpg://su_tu:su_tu_dev_password@nas.lan:15432/su_tu_test_fix
+```
+
+It reports five checks: published low-confidence stream rows, stream rows
+outside CZ/SK, published stream rows within 100 m of a same-name confluence,
+duplicate stream rows within 100 m, and stream rows within 100 m of a real
+spring. It also prints the named-case table for Nitra, Mostenica, Handlovka,
+Kyjovka, Vltava, and Revuca. The command exits 1 when a check finds a
+violation and writes nothing.
 
 ODbL attribution: stream sources are derived from OpenStreetMap contributors.
 
