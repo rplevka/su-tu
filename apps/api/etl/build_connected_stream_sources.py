@@ -137,23 +137,27 @@ def build_candidates(
     """
     named_ways = [way for way in ways if normalize_name(way.name)]
     unnamed_ways = [way for way in ways if not normalize_name(way.name)]
-    known_way_ids = {way.way_id for way in ways}
+    known_named_way_ids = {way.way_id for way in named_ways}
     extra_ways: list[NetworkWay] = []
     for relation in relations:
         for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
-            if role not in _MOUTH_ROLES or way_id in known_way_ids:
+            if role not in _MOUTH_ROLES or way_id in known_named_way_ids:
                 continue
             refs = refs_by_way.get(way_id)
             if not refs:
                 continue
             extra_ways.append(NetworkWay(way_id, relation.name, refs))
-            known_way_ids.add(way_id)
+            known_named_way_ids.add(way_id)
     all_ways = [*named_ways, *extra_ways]
     graph = build_stream_graph(all_ways, coords, polygons)
     add_gap_bridges(graph)
     add_lake_bridges(graph)
     unnamed_graph = build_stream_graph(
-        [NetworkWay(way.way_id, "unnamed", way.node_refs, way.waterway) for way in unnamed_ways],
+        [
+            NetworkWay(way.way_id, "unnamed", way.node_refs, way.waterway)
+            for way in unnamed_ways
+            if way.way_id not in known_named_way_ids
+        ],
         coords,
     )
 
