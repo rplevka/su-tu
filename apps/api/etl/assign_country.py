@@ -56,7 +56,7 @@ async def assign_country(
         country = country_for_point(czech, slovak, float(row[1]), float(row[2]))
         counts[country or "null"] += 1
         metadata = dict(row[3] or {})
-        if metadata.get("country") != country:
+        if "country" not in metadata or metadata.get("country") != country:
             metadata["country"] = country
             changed.append(
                 {

@@ -21,6 +21,48 @@ def test_country_for_point_uses_physical_location() -> None:
 
 
 @pytest.mark.asyncio
+async def test_assign_country_sets_null_country_when_key_missing(db_session) -> None:
+    suffix = uuid.uuid4().hex[:8]
+    source_id = f"test:country-missing-{suffix}"
+    try:
+        await db_session.execute(
+            text(
+                "INSERT INTO pois (category_id, slug, name, geom, source, "
+                "source_id, source_version, confidence, status, metadata) "
+                "VALUES ((SELECT id FROM categories WHERE slug='pramen'), "
+                ":slug, :name, ST_GeogFromText(:wkt), 'test', :source_id, "
+                "'test', 'low', 'published', CAST('{}' AS jsonb))"
+            ),
+            {
+                "slug": source_id.replace(":", "-"),
+                "name": source_id,
+                "wkt": "SRID=4326;POINT(13.5 48.9)",
+                "source_id": source_id,
+            },
+        )
+        await db_session.commit()
+
+        await assign_country(db_session)
+
+        row = (
+            await db_session.execute(
+                text(
+                    "SELECT metadata ? 'country', metadata->>'country' FROM pois "
+                    "WHERE source_id = :source_id"
+                ),
+                {"source_id": source_id},
+            )
+        ).one()
+        assert row == (True, None)
+    finally:
+        await db_session.execute(
+            text("DELETE FROM pois WHERE source_id = :source_id"),
+            {"source_id": source_id},
+        )
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
 async def test_assign_country_updates_and_is_idempotent(db_session) -> None:
     suffix = uuid.uuid4().hex[:8]
     source_ids = [
