@@ -413,6 +413,9 @@ Loader behavior:
 - An existing published stream row whose new candidate is `low` is set to
   `hidden`.
 - The 5/15/30 km spring-name guard still runs before any of this.
+- OSM spring nodes and wiki/curated seed coordinates are authoritative. A
+  calculated stream source is subordinate when a spring matches its name or
+  sits within 100 m. No external-registry requirement is added.
 - Candidates outside Czechia and Slovakia are skipped and counted as
   `skipped_outside_boundary`. Existing published rows for those source ids are
   hidden, and outside candidates are never published, staged, or refreshed.
