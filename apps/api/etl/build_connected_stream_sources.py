@@ -152,6 +152,10 @@ def build_candidates(
     graph = build_stream_graph(all_ways, coords, polygons)
     add_gap_bridges(graph)
     add_lake_bridges(graph)
+    unnamed_graph = build_stream_graph(
+        [NetworkWay(way.way_id, "unnamed", way.node_refs, way.waterway) for way in unnamed_ways],
+        coords,
+    )
 
     index = ways_by_name_index(all_ways)
     confluence_points = [(item.lon, item.lat) for item in confluences]
@@ -182,7 +186,7 @@ def build_candidates(
             traversal.distance_m,
         )
         result = walk_upstream(graph, relation.name, traversal.node_id)
-        unnamed = walk_unnamed_continuation(unnamed_ways, coords, result.node_id)
+        unnamed = walk_unnamed_continuation(unnamed_graph, result.node_id)
         used_unnamed = unnamed is not None and unnamed.network_distance_m > 0.0
         if unnamed is not None and used_unnamed:
             result = unnamed

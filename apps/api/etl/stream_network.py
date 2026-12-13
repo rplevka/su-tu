@@ -297,24 +297,15 @@ def add_lake_bridges(graph: StreamGraph, max_bridge_m: float = 2000.0) -> None:
 
 
 def walk_unnamed_continuation(
-    ways: Sequence[NetworkWay],
-    coords: Mapping[int, tuple[float, float]],
+    graph: StreamGraph,
     start_node: int,
 ) -> UpstreamResult | None:
     """Walk unnamed waterway ways upstream from a named endpoint.
 
-    The unnamed graph is separate, so the walk cannot enter a named watercourse
-    with a different name. Returns ``None`` when the start node has no unnamed
-    continuation.
+    The unnamed graph is built once by the caller and keyed as ``unnamed``, so
+    the walk cannot enter a named watercourse with a different name. Returns
+    ``None`` when the start node has no unnamed continuation.
     """
-    unnamed = [
-        NetworkWay(way.way_id, "unnamed", way.node_refs, way.waterway)
-        for way in ways
-        if not normalize_name(way.name)
-    ]
-    if not unnamed:
-        return None
-    graph = build_stream_graph(unnamed, coords)
     group = graph.adjacency.get("unnamed")
     if not group or start_node not in group or start_node not in graph.coords:
         return None

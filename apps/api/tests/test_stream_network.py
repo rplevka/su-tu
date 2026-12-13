@@ -523,9 +523,8 @@ def test_choose_traversal_mouth_caps_confluence_distance():
 
 def test_walk_unnamed_continuation_reaches_unnamed_leaf():
     ways = [
-        NetworkWay(10, "Test", (1, 2)),
-        NetworkWay(11, "", (2, 3)),
-        NetworkWay(12, "", (3, 4)),
+        NetworkWay(11, "unnamed", (2, 3)),
+        NetworkWay(12, "unnamed", (3, 4)),
     ]
     coords = {
         1: (12.50, 49.50),
@@ -534,7 +533,7 @@ def test_walk_unnamed_continuation_reaches_unnamed_leaf():
         4: (12.53, 49.50),
     }
 
-    result = walk_unnamed_continuation(ways, coords, 2)
+    result = walk_unnamed_continuation(build_stream_graph(ways, coords), 2)
 
     assert result is not None
     assert result.node_id == 4
