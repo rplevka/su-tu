@@ -23,6 +23,7 @@ type BottomSheetProps = {
   onClose: () => void;
   userPosition: GeoPosition | null;
   isCollected: boolean;
+  pointsValue?: number | null;
   onCollected?: (visit: VisitSuccess) => void;
 };
 
@@ -31,6 +32,7 @@ export function BottomSheet({
   onClose,
   userPosition,
   isCollected,
+  pointsValue,
   onCollected,
 }: BottomSheetProps) {
   const { t } = useI18n();
@@ -38,6 +40,7 @@ export function BottomSheet({
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
+  const [visitResult, setVisitResult] = useState<VisitSuccess | null>(null);
   const [detent, setDetent] = useState<SheetDetent>("peek");
   const dragStartY = useRef<number | null>(null);
   const dragged = useRef(false);
@@ -47,6 +50,7 @@ export function BottomSheet({
     setCollecting(false);
     setCollectMsg(null);
     setCollectOk(false);
+    setVisitResult(null);
     setDetent("peek");
     dragStartY.current = null;
     dragged.current = false;
@@ -80,6 +84,7 @@ export function BottomSheet({
     try {
       const visit = await postVisit(payload);
       setCollectOk(true);
+      setVisitResult(visit);
       setCollectMsg(
         visit.was_already_collected ? t("detail.alreadyCollected") : t("detail.collectedOk"),
       );
@@ -225,6 +230,18 @@ export function BottomSheet({
   const metaEntries = Object.entries(props.metadata ?? {}).filter(([, v]) => v != null && v !== "");
   const peek = detent === "peek";
 
+  const rankNote = visitResult?.revisit_capped
+    ? null
+    : visitResult && (visitResult.points_breakdown?.revisit_awarded ?? 0) > 0
+      ? t("detail.revisitNote")
+      : visitResult?.visit_rank === 1
+        ? t("detail.firstFinder")
+        : visitResult?.visit_rank != null && visitResult.visit_rank <= 10
+          ? t("detail.topTen")
+          : visitResult
+            ? t("detail.regularFinder")
+            : null;
+
   return (
     <Sheet
       title={props.name}
@@ -282,6 +299,13 @@ export function BottomSheet({
               <span className="poi-sheet__collected">{t("detail.notCollectedBadge")}</span>
             )}
           </div>
+
+          {pointsValue != null && (
+            <div className="poi-sheet__points" data-testid="points-value">
+              <strong>{t("detail.pointsValue")}: {pointsValue}</strong>
+              <span className="hint--muted"> - {t("detail.pointsValueHint")}</span>
+            </div>
+          )}
 
           {distance != null && (
             <div className="poi-sheet__distance">
@@ -348,6 +372,35 @@ export function BottomSheet({
             {collectMsg}
           </div>
         )}
+
+        {visitResult && (
+          <div className="visit-points" data-testid="visit-points">
+            <div className="visit-points__award">
+              <strong>
+                {t("detail.visitPoints", { points: visitResult.points_awarded ?? 0 })}
+              </strong>
+              {visitResult.visit_rank != null && (
+                <span className="visit-points__rank" data-testid="visit-rank">
+                  {t("detail.visitRank", { rank: visitResult.visit_rank })}
+                </span>
+              )}
+              {rankNote && <span className="visit-points__note">{rankNote}</span>}
+            </div>
+            {visitResult.revisit_capped && (
+              <div className="visit-points__capped" data-testid="revisit-capped">
+                {t("detail.revisitCapped")}
+              </div>
+            )}
+            {visitResult.next_revisit_at && (
+              <div className="visit-points__next" data-testid="next-revisit">
+                {t("detail.nextRevisit", {
+                  date: new Date(visitResult.next_revisit_at).toLocaleString(),
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {!userPosition && !isCollected && (
           <div className="collect-hint" data-testid="collect-hint">
             {t("detail.locateToEnable")}

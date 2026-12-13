@@ -10,7 +10,7 @@ const clusteringPath = path.join(here, "clustering.ts");
 const mapViewPath = path.join(webRoot, "src", "components", "MapView.tsx");
 const mapPagePath = path.join(webRoot, "src", "routes", "MapPage.tsx");
 const bottomSheetPath = path.join(webRoot, "src", "components", "BottomSheet.tsx");
-const filterBarPath = path.join(webRoot, "src", "components", "FilterBar.tsx");
+const filterBarPath = path.join(webRoot, "src", "components", "FilterSheet.tsx");
 const geolocationPath = path.join(webRoot, "src", "hooks", "useGeolocation.ts");
 
 function read(p: string): string {
@@ -174,10 +174,10 @@ describe("client-side clustering over full dataset", () => {
     // MapPage must wire the helper so the UI filter stays client-side.
     const page = read(mapPagePath);
     expect(page.includes("filterPoisByCategory")).toBe(true);
-    expect(page.includes("FilterBar")).toBe(true);
+    expect(page.includes("FilterSheet")).toBe(true);
     const filterBar = read(filterBarPath);
-    expect(filterBar.includes("chip-soutok")).toBe(true);
-    expect(filterBar.includes("chip-pramen")).toBe(true);
+    expect(filterBar.includes("filter-sheet")).toBe(true);
+    expect(filterBar.includes("categories")).toBe(true);
   });
 
   it("clusters keep collected versus not styling info", async () => {

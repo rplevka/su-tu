@@ -340,6 +340,7 @@ export function MapPage() {
         onClose={handleClose}
         userPosition={userPos}
         isCollected={selected ? visitedIds.has(selected.properties.id) : false}
+        pointsValue={selected?.properties.points_value}
         onCollected={handleCollected}
       />
     </div>
