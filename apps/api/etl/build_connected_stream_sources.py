@@ -123,11 +123,23 @@ def build_candidates(
     spring is counted in ``skipped_spring_endpoint`` because the spring stays
     the visible pin.
     """
-    graph = build_stream_graph(ways, coords, polygons)
+    known_way_ids = {way.way_id for way in ways}
+    extra_ways: list[NetworkWay] = []
+    for relation in relations:
+        for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
+            if role not in _MOUTH_ROLES or way_id in known_way_ids:
+                continue
+            refs = refs_by_way.get(way_id)
+            if not refs:
+                continue
+            extra_ways.append(NetworkWay(way_id, relation.name, refs))
+            known_way_ids.add(way_id)
+    all_ways = [*ways, *extra_ways]
+    graph = build_stream_graph(all_ways, coords, polygons)
     add_gap_bridges(graph)
     add_lake_bridges(graph)
 
-    index = ways_by_name_index(ways)
+    index = ways_by_name_index(all_ways)
     confluence_points = [(item.lon, item.lat) for item in confluences]
     candidates: list[dict[str, Any]] = []
     stats = {
@@ -306,7 +318,7 @@ def _read_pbf_inputs(
                 continue
             refs = refs_by_way.get(way_id)
             if refs:
-                requested.add(refs[-1])
+                requested.update(refs)
 
     coords: dict[int, tuple[float, float]] = {}
     for path in pbf_paths:

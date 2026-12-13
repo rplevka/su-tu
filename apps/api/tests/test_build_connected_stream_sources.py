@@ -407,6 +407,28 @@ def test_build_candidates_marks_interior_mouth_low():
     assert candidates[0]["anchor_confluence_id"] is None
 
 
+def test_build_candidates_includes_relation_member_tunnel_way():
+    relation = _relation(107, (10, 11), ("main_stream", "main_stream"))
+    ways = [NetworkWay(10, "Test", (1, 2))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
+
+    candidates, _stats = build_candidates(
+        [relation],
+        ways,
+        coords,
+        [],
+        confluences,
+        [],
+        {10: (1, 2), 11: (2, 3)},
+        "test",
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0]["node_id"] == 3
+    assert candidates[0]["way_id"] == 11
+
+
 def test_anchor_names_falls_back_to_river_pair() -> None:
     assert _anchor_names(
         {"river_a": "Lohbach", "river_b": "Schwarzbach"},
