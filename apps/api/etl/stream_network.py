@@ -296,7 +296,36 @@ def add_lake_bridges(graph: StreamGraph, max_bridge_m: float = 2000.0) -> None:
                 _add_bridge_edge(graph, key, first, second, distance, "lake")
 
 
-def walk_upstream(graph: StreamGraph, name: str, anchor_node: int) -> UpstreamResult:
+def walk_unnamed_continuation(
+    ways: Sequence[NetworkWay],
+    coords: Mapping[int, tuple[float, float]],
+    start_node: int,
+) -> UpstreamResult | None:
+    """Walk unnamed waterway ways upstream from a named endpoint.
+
+    The unnamed graph is separate, so the walk cannot enter a named watercourse
+    with a different name. Returns ``None`` when the start node has no unnamed
+    continuation.
+    """
+    unnamed = [
+        NetworkWay(way.way_id, "unnamed", way.node_refs, way.waterway)
+        for way in ways
+        if not normalize_name(way.name)
+    ]
+    if not unnamed:
+        return None
+    graph = build_stream_graph(unnamed, coords)
+    group = graph.adjacency.get("unnamed")
+    if not group or start_node not in group or start_node not in graph.coords:
+        return None
+    return walk_upstream(graph, "unnamed", start_node)
+
+
+def walk_upstream(
+    graph: StreamGraph,
+    name: str,
+    anchor_node: int,
+) -> UpstreamResult:
     """Walk the named graph undirected from the anchor and keep the farthest node.
 
     Distance is accumulated along the traversed path. Gap and lake maxima are

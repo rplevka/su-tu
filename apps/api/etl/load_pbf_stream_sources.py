@@ -253,6 +253,8 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
         "gap_snapped_m": _float_or_zero(source.get("gap_snapped_m")),
         "lake_bridge_m": _float_or_zero(source.get("lake_bridge_m")),
         "branch_count": _int_or_zero(source.get("branch_count")),
+        "unnamed_continuation": bool(source.get("unnamed_continuation") or False),
+        "unnamed_length_m": _float_or_zero(source.get("unnamed_length_m")),
     }
     czech_name = str(tags.get("name:cs") or "").strip()
     if czech_name and czech_name != metadata["name"]:

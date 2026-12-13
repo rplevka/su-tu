@@ -33,6 +33,8 @@ def test_stream_source_maps_to_low_confidence_pramen() -> None:
             "waterway": "stream",
             "lon": 16.9086683,
             "lat": 49.1006935,
+            "unnamed_continuation": True,
+            "unnamed_length_m": 123.4,
             "tags": {
                 "name": "Nížkovický potok",
                 "waterway": "stream",
@@ -56,6 +58,8 @@ def test_stream_source_maps_to_low_confidence_pramen() -> None:
     assert row.metadata["requires_review"] is True
     assert row.metadata["source_method"] == "connected_named_network"
     assert row.metadata["source_confidence"] == "low"
+    assert row.metadata["unnamed_continuation"] is True
+    assert row.metadata["unnamed_length_m"] == 123.4
 
 
 def test_stream_source_name_prefers_czech_name() -> None:
@@ -102,6 +106,8 @@ def test_stream_source_metadata_is_complete() -> None:
         "gap_snapped_m": 0.0,
         "lake_bridge_m": 0.0,
         "branch_count": 0,
+        "unnamed_continuation": False,
+        "unnamed_length_m": 0.0,
     }
 
 

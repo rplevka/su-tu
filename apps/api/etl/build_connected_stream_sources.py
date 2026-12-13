@@ -46,6 +46,7 @@ from etl.stream_network import (
     classify_confidence,
     normalize_name,
     snap_to_spring,
+    walk_unnamed_continuation,
     walk_upstream,
 )
 
@@ -78,13 +79,22 @@ def endpoint_way(
 def _candidate(
     relation: WaterwayRelation,
     index: Mapping[str, Sequence[NetworkWay]],
+    unnamed_ways: Sequence[NetworkWay],
     anchor: Anchor,
     confidence: str,
     result: UpstreamResult,
     source_version: str,
+    *,
+    unnamed_continuation: bool = False,
 ) -> dict[str, Any]:
     """Map one resolved relation to the fixture candidate shape."""
-    way = endpoint_way(index, relation.name, result.node_id)
+    group = index.get(normalize_name(relation.name), ())
+    way = next((item for item in group if result.node_id in item.node_refs), None)
+    if way is None:
+        way = next(
+            (item for item in unnamed_ways if result.node_id in item.node_refs),
+            None,
+        )
     roles = dict(zip(relation.member_way_ids, relation.member_roles, strict=False))
     way_id = way.way_id if way is not None else 0
     return {
@@ -103,6 +113,8 @@ def _candidate(
         "gap_snapped_m": result.max_gap_m,
         "lake_bridge_m": result.max_lake_bridge_m,
         "branch_count": result.branch_count,
+        "unnamed_continuation": unnamed_continuation,
+        "unnamed_length_m": result.network_distance_m if unnamed_continuation else 0.0,
     }
 
 
@@ -123,6 +135,8 @@ def build_candidates(
     spring is counted in ``skipped_spring_endpoint`` because the spring stays
     the visible pin.
     """
+    named_ways = [way for way in ways if normalize_name(way.name)]
+    unnamed_ways = [way for way in ways if not normalize_name(way.name)]
     known_way_ids = {way.way_id for way in ways}
     extra_ways: list[NetworkWay] = []
     for relation in relations:
@@ -134,7 +148,7 @@ def build_candidates(
                 continue
             extra_ways.append(NetworkWay(way_id, relation.name, refs))
             known_way_ids.add(way_id)
-    all_ways = [*ways, *extra_ways]
+    all_ways = [*named_ways, *extra_ways]
     graph = build_stream_graph(all_ways, coords, polygons)
     add_gap_bridges(graph)
     add_lake_bridges(graph)
@@ -168,13 +182,32 @@ def build_candidates(
             traversal.distance_m,
         )
         result = walk_upstream(graph, relation.name, traversal.node_id)
+        unnamed = walk_unnamed_continuation(unnamed_ways, coords, result.node_id)
+        used_unnamed = unnamed is not None and unnamed.network_distance_m > 0.0
+        if unnamed is not None and used_unnamed:
+            result = unnamed
         if snap_to_spring(graph, result, relation.name, springs) is not None:
             stats["skipped_spring_endpoint"] += 1
             continue
         confidence = classify_confidence(anchor, result, None, confluences, relation.name)
         if not traversal.is_leaf:
             confidence = "low"
-        candidates.append(_candidate(relation, index, anchor, confidence, result, source_version))
+        if used_unnamed and confidence == "high":
+            confidence = "medium"
+        if used_unnamed and result.branch_count > 0:
+            confidence = "low"
+        candidates.append(
+            _candidate(
+                relation,
+                index,
+                unnamed_ways,
+                anchor,
+                confidence,
+                result,
+                source_version,
+                unnamed_continuation=used_unnamed,
+            )
+        )
     stats["candidates"] = len(candidates)
     return candidates, stats
 
@@ -296,12 +329,12 @@ def _read_pbf_inputs(
     member_ids = {way_id for relation in relations for way_id in relation.member_way_ids}
     for path in pbf_paths:
         if lake_bridges:
-            file_ways, _infra_nodes, file_polygons = read_bank_inputs(path)
+            _named, _infra_nodes, file_polygons = read_bank_inputs(path)
             polygons.extend(file_polygons)
-        else:
-            file_ways, _infra_nodes = read_waterway_ways(path)
+        file_ways, _infra_nodes = read_waterway_ways(path, include_unnamed=True)
         for way in file_ways:
-            if normalize_name(way.name) not in used_names:
+            name_key = normalize_name(way.name)
+            if name_key and name_key not in used_names:
                 continue
             ways_by_id.setdefault(
                 way.way_id,

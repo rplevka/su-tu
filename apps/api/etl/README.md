@@ -327,10 +327,12 @@ ODbL attribution: stream sources are derived from OpenStreetMap contributors.
 inferred stream-source layer. It joins every named `waterway=river|stream` way
 into one in-memory graph per normalized primary name, anchors each waterway
 relation at a published `soutok` or its own mouth, walks upstream, and scores
-the result. Named ways only: an unnamed continuation is not traced. Relation
-member ways tagged `tunnel=yes` or `tunnel=culvert` are included for
-connectivity, so a walk can cross an underground reach and continue to the
-upstream open segment instead of stopping at the tunnel exit.
+the result. Named ways are primary. When the named network ends, a connected
+unnamed continuation is followed to its leaf and marked medium confidence; if
+the unnamed graph branches, the candidate is low. Relation member ways tagged
+`tunnel=yes` or `tunnel=culvert` are included for connectivity, so a walk can
+cross an underground reach and continue to the upstream open segment instead of
+stopping at the tunnel exit.
 
 One combined CZ+SK fixture keeps the loader command unchanged. Build it and
 load it. The CZ and SK extracts overlap on border rivers, so a border relation

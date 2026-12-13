@@ -14,6 +14,7 @@ from etl.stream_network import (
     nearest_node,
     normalize_name,
     snap_to_spring,
+    walk_unnamed_continuation,
     walk_upstream,
 )
 
@@ -518,3 +519,23 @@ def test_choose_traversal_mouth_caps_confluence_distance():
     assert mouth is not None
     assert mouth.kind == "relation_mouth"
     assert mouth.confluence_id is None
+
+
+def test_walk_unnamed_continuation_reaches_unnamed_leaf():
+    ways = [
+        NetworkWay(10, "Test", (1, 2)),
+        NetworkWay(11, "", (2, 3)),
+        NetworkWay(12, "", (3, 4)),
+    ]
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.52, 49.50),
+        4: (12.53, 49.50),
+    }
+
+    result = walk_unnamed_continuation(ways, coords, 2)
+
+    assert result is not None
+    assert result.node_id == 4
+    assert result.network_distance_m > 0

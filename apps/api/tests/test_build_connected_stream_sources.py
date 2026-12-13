@@ -460,3 +460,20 @@ def test_read_confluences_river_pair_metadata_anchors_candidate() -> None:
     anchors = asyncio.run(_read_confluences(_Session()))  # type: ignore[arg-type]
 
     assert [anchor.names for anchor in anchors] == [("Lohbach", "Schwarzbach")]
+
+
+def test_build_candidates_continues_into_unnamed_ways():
+    relation = _relation(108, (10,), ("main_stream",))
+    ways = [NetworkWay(10, "Test", (1, 2)), NetworkWay(11, "", (2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    confluences = [ConfluenceAnchor(7, "Soutok Test a Other", 12.5001, 49.5001, ("Test", "Other"))]
+
+    candidates, _stats = build_candidates(
+        [relation], ways, coords, [], confluences, [], {10: (1, 2)}, "test"
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0]["node_id"] == 3
+    assert candidates[0]["way_id"] == 11
+    assert candidates[0]["source_confidence"] == "medium"
+    assert candidates[0]["unnamed_continuation"] is True
