@@ -542,6 +542,8 @@ The 2026-12-11 load missed the bank pin pass. The 2026-12-13 repair selected
 4,866 candidates with a bank point, matched 4,750 live rows, and wrote 1,069
 `wedge_tip` plus 3,797 `synthetic_bank` pins. Maximum move was 296.8 m.
 
+Country backfill 2026-12-13: 27,775 total, 15,717 CZ, 11,478 SK, 580 null.
+
 `metadata.country` is physical location from the CZ and SK boundary
 polygons, not the source extract. Run `etl.assign_country` after an admin
 publish batch to correct new rows.
