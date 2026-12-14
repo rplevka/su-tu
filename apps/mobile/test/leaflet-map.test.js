@@ -1,0 +1,182 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  leafletFlyToScript,
+  leafletHtml,
+  leafletUpdateScript,
+  leafletUserScript,
+  parseLeafletMessage,
+  zoomForLatitudeDelta,
+} from "../src/lib/leafletMap.ts";
+import { SOUTOK_LOGO_SVG } from "../src/lib/soutokLogo.ts";
+import { SOUTOK_SPRING_SVG } from "../src/lib/soutokSpring.ts";
+
+describe("leaflet map html", () => {
+  it("loads Leaflet inline and OpenStreetMap tiles around the initial center", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(html.includes("Leaflet 1.9.4"), "missing inlined Leaflet source");
+    assert.ok(!html.includes("unpkg.com"), "Leaflet must not depend on a CDN");
+    assert.ok(html.includes("tile.openstreetmap.org"), "missing OSM tile layer");
+    assert.ok(html.includes("OpenStreetMap"), "missing OSM attribution");
+    assert.ok(html.includes("setView([49.8,15.5]"), "missing initial center");
+    assert.ok(html.includes("ReactNativeWebView.postMessage"), "missing native bridge");
+    assert.ok(html.includes("window.updateMap"), "missing marker update hook");
+    assert.ok(html.includes("window.updateUser"), "missing user marker hook");
+    assert.ok(html.includes("window.flyTo"), "missing camera hook");
+    assert.ok(html.includes("user-heading"), "missing heading marker");
+    assert.ok(html.includes("badge-wrap"), "missing brand badge marker");
+    assert.ok(html.includes('0 0 1024 1024'), "missing brand logo viewBox");
+    assert.ok(html.includes("#bfe3f2"), "missing brand disc color");
+    assert.ok(html.includes("grayscale"), "collected markers must turn grey");
+  });
+
+  it("uses the pushed brand badge source", () => {
+    assert.ok(SOUTOK_LOGO_SVG.includes('viewBox="0 0 1024 1024"'), "wrong logo viewBox");
+    assert.ok(SOUTOK_LOGO_SVG.includes("#bfe3f2"), "missing disc field");
+    assert.ok(SOUTOK_LOGO_SVG.includes("#0b3352"), "missing water color");
+  });
+
+  it("uses the spring badge artwork", () => {
+    assert.ok(SOUTOK_SPRING_SVG.includes('viewBox="0 0 1024 1024"'), "wrong spring viewBox");
+    assert.ok(SOUTOK_SPRING_SVG.includes("M512 230"), "missing spring droplet");
+    assert.ok(SOUTOK_SPRING_SVG.includes("#bfe3f2"), "missing spring disc");
+  });
+
+  it("derives integer zoom from latitude delta", () => {
+    assert.equal(zoomForLatitudeDelta(3.5), 7);
+    assert.equal(zoomForLatitudeDelta(0.05), 13);
+    assert.equal(zoomForLatitudeDelta(1000), 1);
+    assert.equal(zoomForLatitudeDelta(0.00001), 19);
+  });
+});
+
+describe("leaflet marker updates", () => {
+  it("serializes POI and cluster markers plus user and target circles", () => {
+    const script = leafletUpdateScript({
+      markers: [
+        {
+          id: 7,
+          kind: "poi",
+          latitude: 50.1,
+          longitude: 14.2,
+          color: "#1e40af",
+          categorySlug: "pramen",
+          title: "Soutok",
+          opacity: 1,
+        },
+        {
+          id: "cluster-1",
+          kind: "cluster",
+          latitude: 50.2,
+          longitude: 14.3,
+          color: "#0f172a",
+          count: 12,
+          opacity: 0.6,
+        },
+      ],
+      user: { lat: 50.0, lon: 14.0, accuracy: 20 },
+      target: { lat: 50.1, lon: 14.2, radius: 50 },
+      selectedId: 7,
+    });
+
+    assert.ok(script.startsWith("window.updateMap("));
+    const payload = JSON.parse(script.slice("window.updateMap(".length, -"); true;".length));
+    assert.equal(payload.markers.length, 2);
+    assert.deepEqual(payload.markers[0], {
+      id: 7,
+      kind: "poi",
+      latitude: 50.1,
+      longitude: 14.2,
+      color: "#1e40af",
+      categorySlug: "pramen",
+      title: "Soutok",
+      opacity: 1,
+    });
+    assert.equal(payload.markers[1].count, 12);
+    assert.deepEqual(payload.user, { lat: 50.0, lon: 14.0, accuracy: 20 });
+    assert.deepEqual(payload.target, { lat: 50.1, lon: 14.2, radius: 50 });
+    assert.equal(payload.selectedId, 7);
+  });
+
+  it("builds a fly-to script with coordinates and duration", () => {
+    const script = leafletFlyToScript(
+      { latitude: 49.2, longitude: 16.6, latitudeDelta: 0.05, longitudeDelta: 0.1 },
+      450,
+    );
+
+    assert.ok(script.includes("window.flyTo(49.2,16.6,0.05,450)"));
+    assert.ok(script.endsWith("true;"));
+  });
+
+  it("updates only the user marker with heading", () => {
+    const script = leafletUserScript({
+      lat: 50,
+      lon: 14,
+      accuracy: 12,
+      heading: 45,
+    });
+
+    assert.ok(script.startsWith("window.updateUser("));
+    const payload = JSON.parse(script.slice("window.updateUser(".length, -"); true;".length));
+    assert.deepEqual(payload, { lat: 50, lon: 14, accuracy: 12, heading: 45 });
+  });
+});
+
+describe("leaflet messages from the webview", () => {
+  it("parses ready", () => {
+    assert.deepEqual(parseLeafletMessage(JSON.stringify({ type: "ready" })), {
+      type: "ready",
+    });
+    assert.deepEqual(parseLeafletMessage(JSON.stringify({ type: "dismiss" })), {
+      type: "dismiss",
+    });
+  });
+
+  it("parses region", () => {
+    assert.deepEqual(
+      parseLeafletMessage(
+        JSON.stringify({
+          type: "region",
+          latitude: 50,
+          longitude: 15,
+          latitudeDelta: 1,
+          longitudeDelta: 2,
+        }),
+      ),
+      {
+        type: "region",
+        region: {
+          latitude: 50,
+          longitude: 15,
+          latitudeDelta: 1,
+          longitudeDelta: 2,
+        },
+      },
+    );
+  });
+
+  it("parses POI and cluster taps", () => {
+    assert.deepEqual(parseLeafletMessage(JSON.stringify({ type: "select", id: 42 })), {
+      type: "select",
+      id: 42,
+    });
+    assert.deepEqual(parseLeafletMessage(JSON.stringify({ type: "cluster", id: "c-1" })), {
+      type: "cluster",
+      id: "c-1",
+    });
+  });
+
+  it("rejects invalid or incomplete messages", () => {
+    assert.equal(parseLeafletMessage("not json"), null);
+    assert.equal(parseLeafletMessage(JSON.stringify({ type: "region", latitude: "x" })), null);
+    assert.equal(parseLeafletMessage(JSON.stringify({ type: "select", id: "42" })), null);
+    assert.equal(parseLeafletMessage(JSON.stringify({ type: "unknown" })), null);
+  });
+});

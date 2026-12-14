@@ -221,6 +221,7 @@ export type MeResponse = {
   role: string;
   created_at: string | null;
   is_active: boolean;
+  avatar_updated_at?: string | null;
 };
 
 export type ProfileResponse = MeResponse;
@@ -286,6 +287,46 @@ export async function updateProfile(display_name: string): Promise<ProfileRespon
   return (await res.json()) as ProfileResponse;
 }
 
+/** PUT /me/avatar - upload a base64 image, max 512 KB server-side. */
+export async function uploadAvatar(
+  image_base64: string,
+  mime: string,
+): Promise<{ avatar_updated_at: string | null }> {
+  const res = await apiFetch("/me/avatar", {
+    method: "PUT",
+    body: JSON.stringify({ image_base64, mime }),
+  });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PUT /me/avatar failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as { avatar_updated_at: string | null };
+}
+
+/** DELETE /me/avatar - remove the current profile picture. */
+export async function deleteAvatar(): Promise<void> {
+  const res = await apiFetch("/me/avatar", { method: "DELETE" });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`DELETE /me/avatar failed ${res.status} ${t.slice(0, 300)}`);
+  }
+}
+
+/** Public avatar URL with a cache-busting timestamp. */
+export function avatarUrl(
+  profile: Pick<MeResponse, "id" | "avatar_updated_at"> | null | undefined,
+): string | null {
+  if (!profile?.avatar_updated_at) return null;
+  const version = encodeURIComponent(profile.avatar_updated_at);
+  return `${getApiBase()}/users/${profile.id}/avatar?v=${version}`;
+}
+
 /** GET /me/export - GDPR export per S12 S13.1. Uses SecureStore bearer via apiFetch. */
 export async function fetchExport(): Promise<Record<string, unknown>> {
   const res = await apiFetch("/me/export");
@@ -344,9 +385,7 @@ export async function deleteProfile(): Promise<{ detail: string; user_id: number
 
 export function getApiBase(): string {
   const envUrl =
-    typeof process !== "undefined"
-      ? (process.env as Record<string, string | undefined>)["EXPO_PUBLIC_API_URL"]
-      : undefined;
+    typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_URL : undefined;
   if (envUrl && envUrl.length > 0) {
     return envUrl.replace(/\/$/, "");
   }
@@ -664,8 +703,22 @@ export function mergePoiFeaturesDeduped(...pages: PoiFeature[][]): PoiFeature[] 
   return Array.from(byId.values()).sort((a, b) => a.properties.id - b.properties.id);
 }
 
+export async function fetchPoiById(id: number): Promise<PoiFeature> {
+  const res = await apiFetch(`/pois/${id}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`GET /pois/${id} failed ${res.status}: ${text.slice(0, 200)}`);
+  }
+  return (await res.json()) as PoiFeature;
+}
+
 export async function fetchAllPois(
-  params: FetchPoisParams & { pageSize?: number; maxPages?: number },
+  params: FetchPoisParams & {
+    pageSize?: number;
+    maxPages?: number;
+    onPage?: (features: PoiFeature[], total: number) => void;
+    shouldStop?: () => boolean;
+  },
 ): Promise<PoiFeatureCollection> {
   const rawSize = params.pageSize ?? params.limit ?? 100;
   const pageSize = Math.min(Math.max(Math.floor(rawSize), 1), 100);
@@ -685,6 +738,7 @@ export async function fetchAllPois(
   let pagesFetched = 0;
 
   while (merged.size < total && pagesFetched < maxPages) {
+    if (params.shouldStop?.()) break;
     const page = await fetchPois({ ...base, limit: pageSize, offset });
     const pageTotal =
       typeof page.total === "number" && Number.isFinite(page.total) ? page.total : merged.size;
@@ -697,6 +751,16 @@ export async function fetchAllPois(
       }
     }
     pagesFetched += 1;
+    if (params.onPage) {
+      const snapshot = Array.from(merged.values()).sort(
+        (a, b) => a.properties.id - b.properties.id,
+      );
+      params.onPage(
+        snapshot,
+        Number.isFinite(total) ? Math.max(total, snapshot.length) : snapshot.length,
+      );
+    }
+    if (params.shouldStop?.()) break;
     if (features.length === 0) break;
     if (merged.size >= total) break;
     // Advance server offset by returned count so a short last page does not

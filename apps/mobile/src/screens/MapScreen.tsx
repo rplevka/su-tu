@@ -1,6 +1,7 @@
 /**
  * Mobile map per 9.3 + 10 + 13.3 + 13.1 + 9.2 + 11 + 13.2 + 9.5.
- * react-native-maps MapView with clustered markers from visible region bbox.
+ * Leaflet + OpenStreetMap inside a WebView with clustered markers from
+ * the visible region bbox. No Google Maps key required.
  * Category filter chips. Collected dimming via visitedIds set.
  * Tap marker shows name, distance, collected state, coords plus Collect.
  * Tap on a cluster zooms in, tap on a POI opens its detail.
@@ -9,16 +10,16 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import MapView, { Circle, Marker, type Region } from "react-native-maps";
+import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
 import { categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
 import type { Locale } from "@su-tu/shared";
 import {
   VisitApiError,
   newClientUuid,
   postVisit,
-  type Category,
   type PoiFeature,
   type PostVisitInput,
   type VisitSuccess,
@@ -32,8 +33,20 @@ import {
   clusterPois,
   nextRegionForCluster,
   type ClusterItem,
+  type ClusterRegion,
 } from "../lib/clustering";
+import {
+  leafletFlyToScript,
+  leafletHtml,
+  leafletUpdateScript,
+  leafletUserScript,
+  parseLeafletMessage,
+} from "../lib/leafletMap";
 import type { MobilePosition } from "../hooks/useLocation";
+import { formatDistance, type Units } from "../lib/units";
+
+export type Region = ClusterRegion;
+
 
 export const CZ_INITIAL_REGION: Region = {
   latitude: 49.8,
@@ -146,9 +159,6 @@ export async function flushPendingQueue(): Promise<void> {
 
 export type MapScreenProps = {
   pois: PoiFeature[];
-  categories: Category[];
-  activeCategory: string | null;
-  onCategoryChange: (slug: string | null) => void;
   visitedIds: Set<number>;
   userLocation: MobilePosition | null;
   selected: PoiFeature | null;
@@ -159,13 +169,11 @@ export type MapScreenProps = {
   locationError: string | null;
   onCollected?: (visit: VisitSuccess) => void;
   locale?: Locale;
+  units: Units;
 };
 
 export default function MapScreen({
   pois,
-  categories,
-  activeCategory,
-  onCategoryChange,
   visitedIds,
   userLocation,
   selected,
@@ -176,17 +184,104 @@ export default function MapScreen({
   locationError,
   onCollected,
   locale = "cs",
+  units,
 }: MapScreenProps) {
   const t = (key: Parameters<typeof tr>[1], params?: Record<string, string | number>) =>
     tr(locale, key, params);
-  const mapRef = useRef<MapView | null>(null);
+  const webRef = useRef<WebView | null>(null);
+  const centerOnFix = useRef(false);
+  const headingRef = useRef(0);
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [heading, setHeading] = useState<number | null>(null);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
   const [visitResult, setVisitResult] = useState<VisitSuccess | null>(null);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
+  const sheetAnim = useRef(new Animated.Value(400)).current;
+  const mapSource = useMemo(
+    () => ({
+      html: leafletHtml(CZ_INITIAL_REGION),
+      baseUrl: "https://su-tu.lan.plevka.cz/",
+    }),
+    [],
+  );
+
+  const sendMap = (script: string) => {
+    webRef.current?.injectJavaScript(script);
+  };
+
+  const animateToRegion = (next: Region, duration = 300) => {
+    sendMap(leafletFlyToScript(next, duration));
+  };
+
+  useEffect(() => {
+    let disposed = false;
+    let subscription: Location.LocationSubscription | null = null;
+    let lastUpdate = 0;
+    Location.watchHeadingAsync((value) => {
+      const now = Date.now();
+      if (now - lastUpdate < 100) return;
+      lastUpdate = now;
+      const raw = value.trueHeading >= 0 ? value.trueHeading : value.magHeading;
+      if (!Number.isFinite(raw)) return;
+      const base = ((headingRef.current % 360) + 360) % 360;
+      let delta = raw - base;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      headingRef.current += delta;
+      setHeading(headingRef.current);
+    })
+      .then((sub) => {
+        if (disposed) sub.remove();
+        else subscription = sub;
+      })
+      .catch(() => {
+        // Compass is optional; the blue dot still works without it.
+      });
+    return () => {
+      disposed = true;
+      subscription?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!centerOnFix.current || !userLocation) return;
+    centerOnFix.current = false;
+    animateToRegion(
+      {
+        latitude: userLocation.lat,
+        longitude: userLocation.lon,
+        latitudeDelta: 0.02,
+        longitudeDelta: 0.02,
+      },
+      500,
+    );
+  }, [userLocation]);
 
   const selectedId = selected?.properties.id ?? null;
+  useEffect(() => {
+    if (selectedId == null) return;
+    sheetAnim.setValue(380);
+    Animated.timing(sheetAnim, {
+      toValue: 0,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [selectedId, sheetAnim]);
+
+  const closeDetail = () => {
+    Animated.timing(sheetAnim, {
+      toValue: 420,
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) onSelect(null);
+    });
+  };
   useEffect(() => {
     setCollecting(false);
     setCollectMsg(null);
@@ -205,33 +300,29 @@ export default function MapScreen({
     [pois, region, visitedIds],
   );
 
-  const handleRegionComplete = (next: Region) => {
-    setRegion(next);
-    onRegionChange(bboxFromRegion(next));
-  };
-
   const handleClusterPress = (cluster: ClusterItem) => {
     const next = nextRegionForCluster(cluster, region);
     setRegion(next);
     onRegionChange(bboxFromRegion(next));
-    if (mapRef.current) {
-      mapRef.current.animateToRegion(next, 300);
-    }
+    animateToRegion(next, 300);
   };
 
   const handleLocatePress = () => {
-    onLocate();
-    if (userLocation && mapRef.current) {
-      mapRef.current.animateToRegion(
+    if (userLocation) {
+      centerOnFix.current = false;
+      animateToRegion(
         {
           latitude: userLocation.lat,
           longitude: userLocation.lon,
-          latitudeDelta: 0.05,
-          longitudeDelta: 0.05,
+          latitudeDelta: 0.02,
+          longitudeDelta: 0.02,
         },
-        500,
+        400,
       );
+    } else {
+      centerOnFix.current = true;
     }
+    onLocate();
   };
 
   const selectedDistance =
@@ -247,19 +338,109 @@ export default function MapScreen({
 
   const selectedCollected = selected ? visitedIds.has(selected.properties.id) : false;
 
-  const accuracyCircleRadius =
-    userLocation != null &&
-    typeof userLocation.accuracy === "number" &&
-    Number.isFinite(userLocation.accuracy)
-      ? userLocation.accuracy
-      : null;
-
   const targetCircleRadius =
     (selected
       ? (categoryTokens as Record<string, { defaultRadiusM?: number }>)[
           selected.properties.category_slug
         ]?.defaultRadiusM
       : undefined) ?? 50;
+
+  useEffect(() => {
+    if (!mapReady) return;
+    const markers = clustered.map((item) => {
+      if (item.kind === "cluster") {
+        return {
+          id: item.id,
+          kind: "cluster" as const,
+          latitude: item.latitude,
+          longitude: item.longitude,
+          color: item.allCollected ? "#15803d" : "#0f172a",
+          count: item.count,
+          opacity: item.allCollected ? 0.6 : 1,
+        };
+      }
+      const poi = item.poi;
+      const [lon, lat] = poi.geometry.coordinates;
+      return {
+        id: poi.properties.id,
+        kind: "poi" as const,
+        latitude: lat,
+        longitude: lon,
+        color: markerColorFor(poi.properties.category_slug),
+        title: poi.properties.name,
+        categorySlug: poi.properties.category_slug,
+        opacity: visitedIds.has(poi.properties.id) ? 0.45 : 1,
+      };
+    });
+    sendMap(
+      leafletUpdateScript({
+        markers,
+        user: userLocation
+          ? {
+              lat: userLocation.lat,
+              lon: userLocation.lon,
+              accuracy: userLocation.accuracy,
+              heading,
+            }
+          : null,
+        target: selected
+          ? {
+              lat: selected.geometry.coordinates[1],
+              lon: selected.geometry.coordinates[0],
+              radius: targetCircleRadius,
+            }
+          : null,
+        selectedId: selected?.properties.id ?? null,
+      }),
+    );
+  }, [mapReady, clustered, userLocation, selected, visitedIds, targetCircleRadius]);
+
+  useEffect(() => {
+    if (!mapReady || !userLocation) return;
+    sendMap(
+      leafletUserScript({
+        lat: userLocation.lat,
+        lon: userLocation.lon,
+        accuracy: userLocation.accuracy,
+        heading,
+      }),
+    );
+  }, [mapReady, userLocation, heading]);
+
+  const handleMapMessage = (event: WebViewMessageEvent) => {
+    const message = parseLeafletMessage(event.nativeEvent.data);
+    if (!message) return;
+    if (message.type === "ready") {
+      setMapReady(true);
+      setMapError(null);
+      return;
+    }
+    if (message.type === "error") {
+      setMapError(message.message);
+      return;
+    }
+    if (message.type === "dismiss") {
+      closeDetail();
+      return;
+    }
+    if (message.type === "region") {
+      setRegion(message.region);
+      onRegionChange(bboxFromRegion(message.region));
+      return;
+    }
+    if (message.type === "select") {
+      const poi = pois.find((item) => item.properties.id === message.id);
+      if (poi) onSelect(poi);
+      return;
+    }
+    if (message.type === "cluster") {
+      const cluster = clustered.find(
+        (item): item is ClusterItem =>
+          item.kind === "cluster" && item.id === message.id,
+      );
+      if (cluster) handleClusterPress(cluster);
+    }
+  };
 
   const collectDisabled = selectedCollected || collecting || userLocation == null;
 
@@ -342,7 +523,14 @@ export default function MapScreen({
             e.code === "MOCK_LOCATION" ||
             e.code === "TOO_FAST")
         ) {
-          setCollectMsg(e.detail);
+          const keyByCode: Record<string, Parameters<typeof t>[0]> = {
+            TOO_FAR: "detail.errorTooFar",
+            BAD_ACCURACY: "detail.errorBadAccuracy",
+            STALE_FIX: "detail.errorStaleFix",
+            MOCK_LOCATION: "detail.errorMockLocation",
+            TOO_FAST: "detail.errorTooFast",
+          };
+          setCollectMsg(t(keyByCode[e.code]) || e.detail);
         } else {
           setCollectMsg(e.detail || t("detail.collectFailed"));
         }
@@ -362,102 +550,27 @@ export default function MapScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.chipsRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <TouchableOpacity
-            style={[styles.chip, activeCategory === null && styles.chipActive]}
-            onPress={() => onCategoryChange(null)}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.chipText, activeCategory === null && styles.chipTextActive]}>
-              {t("filter.all")}
-            </Text>
-          </TouchableOpacity>
-          {categories.map((c) => {
-            const active = activeCategory === c.slug;
-            return (
-              <TouchableOpacity
-                key={c.slug}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => onCategoryChange(active ? null : c.slug)}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {locale === "en" && c.name_en ? c.name_en : c.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+      <View style={styles.map}>
+        <WebView
+          ref={webRef}
+          style={styles.webview}
+          originWhitelist={["*"]}
+          source={mapSource}
+          onMessage={handleMapMessage}
+          onLoadEnd={() => setMapReady(true)}
+          javaScriptEnabled
+          domStorageEnabled
+          setSupportMultipleWindows={false}
+          mixedContentMode="never"
+          applicationNameForUserAgent="su-tu-dev"
+          testID="map-view"
+        />
       </View>
-
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        initialRegion={CZ_INITIAL_REGION}
-        onRegionChangeComplete={handleRegionComplete}
-        showsUserLocation={userLocation !== null}
-        testID="map-view"
-      >
-        {clustered.map((item) => {
-          if (item.kind === "cluster") {
-            const cluster = item;
-            return (
-              <Marker
-                key={cluster.id}
-                coordinate={{ latitude: cluster.latitude, longitude: cluster.longitude }}
-                pinColor={cluster.allCollected ? "#15803d" : "#0f172a"}
-                opacity={cluster.allCollected ? 0.6 : 1.0}
-                title={t("map.places", { count: cluster.count })}
-                description={
-                  cluster.allCollected ? t("map.allCollectedZoom") : t("map.tapToZoom")
-                }
-                onPress={() => handleClusterPress(cluster)}
-                testID={`cluster-${cluster.id}`}
-              />
-            );
-          }
-          const poi = item.poi;
-          const [lon, lat] = poi.geometry.coordinates;
-          const collected = visitedIds.has(poi.properties.id);
-          const color = markerColorFor(poi.properties.category_slug);
-          return (
-            <Marker
-              key={poi.properties.id}
-              coordinate={{ latitude: lat, longitude: lon }}
-              pinColor={color}
-              opacity={collected ? 0.45 : 1.0}
-              title={poi.properties.name}
-              description={collected ? t("detail.collectedBadge") : t("detail.notCollectedBadge")}
-              onPress={() => onSelect(poi)}
-              testID={`marker-${poi.properties.id}`}
-            />
-          );
-        })}
-        {accuracyCircleRadius != null && userLocation && (
-          <Circle
-            center={{ latitude: userLocation.lat, longitude: userLocation.lon }}
-            radius={accuracyCircleRadius}
-            fillColor="rgba(59,130,246,0.15)"
-            strokeColor="rgba(59,130,246,0.6)"
-            strokeWidth={1}
-            testID="accuracy-circle"
-          />
-        )}
-        {selected && (
-          <Circle
-            center={{
-              latitude: selected.geometry.coordinates[1],
-              longitude: selected.geometry.coordinates[0],
-            }}
-            radius={targetCircleRadius}
-            fillColor="rgba(245,158,11,0.12)"
-            strokeColor="rgba(245,158,11,0.8)"
-            strokeWidth={2}
-            testID="target-circle"
-          />
-        )}
-      </MapView>
+      {mapError && (
+        <View style={styles.mapErrorBox}>
+          <Text style={styles.errorText}>{mapError}</Text>
+        </View>
+      )}
 
       {userLocation?.accuracy != null && (
         <View style={styles.accuracyBadge} testID="accuracy-badge">
@@ -468,14 +581,21 @@ export default function MapScreen({
       )}
 
       <TouchableOpacity
-        style={styles.locateButton}
+        style={[styles.locateButton, selected && styles.locateButtonRaised]}
         onPress={handleLocatePress}
         accessibilityRole="button"
+        accessibilityLabel={t("map.locateMe")}
+        accessibilityState={{ busy: locating }}
         testID="locate-button"
       >
-        <Text style={styles.locateText}>
-          {locating ? t("map.locating") : t("map.locateMe")}
-        </Text>
+        <View style={[styles.locateGlyph, locating && styles.locateGlyphBusy]}>
+          <View style={styles.locateRing} />
+          <View style={styles.locateDot} />
+          <View style={[styles.locateTick, styles.locateTickTop]} />
+          <View style={[styles.locateTick, styles.locateTickBottom]} />
+          <View style={[styles.locateTick, styles.locateTickLeft]} />
+          <View style={[styles.locateTick, styles.locateTickRight]} />
+        </View>
       </TouchableOpacity>
 
       {locationError && (
@@ -485,7 +605,13 @@ export default function MapScreen({
       )}
 
       {selected && (
-        <View style={styles.detailCard} testID="poi-detail">
+        <Animated.View
+          style={[
+            styles.detailCard,
+            { transform: [{ translateY: sheetAnim }] },
+          ]}
+          testID="poi-detail"
+        >
           <Text style={styles.detailName}>{selected.properties.name}</Text>
           <Text style={styles.detailMeta}>
             {selected.properties.category_slug === "soutok"
@@ -502,7 +628,7 @@ export default function MapScreen({
           </Text>
           {selectedDistance != null && (
             <Text style={styles.detailMeta} testID="poi-distance">
-              {t("map.mAway", { count: Math.round(selectedDistance) })}
+              {t("map.away", { distance: formatDistance(selectedDistance, units) })}
               {userLocation?.accuracy != null
                 ? ` (${t("map.gpsAccuracy", { count: Math.round(userLocation.accuracy) })})`
                 : ""}
@@ -571,10 +697,10 @@ export default function MapScreen({
               {t("detail.locateToEnable")}
             </Text>
           )}
-          <TouchableOpacity onPress={() => onSelect(null)} accessibilityRole="button">
+          <TouchableOpacity onPress={closeDetail} accessibilityRole="button">
             <Text style={styles.detailClose}>{t("map.close")}</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
       )}
     </View>
   );
@@ -594,6 +720,16 @@ const styles = StyleSheet.create({
   chipText: { color: "#334155", fontSize: 13 },
   chipTextActive: { color: "#fff", fontWeight: "600" },
   map: { flex: 1 },
+  webview: { flex: 1, backgroundColor: "#e5e7eb" },
+  mapErrorBox: {
+    position: "absolute",
+    top: 56,
+    left: 12,
+    right: 12,
+    backgroundColor: "#fef2f2",
+    padding: 8,
+    borderRadius: 8,
+  },
   accuracyBadge: {
     position: "absolute",
     top: 56,
@@ -607,14 +743,51 @@ const styles = StyleSheet.create({
   locateButton: {
     position: "absolute",
     right: 12,
-    bottom: 140,
+    bottom: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: "#fff",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    elevation: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
-  locateText: { color: "#1e40af", fontWeight: "600" },
+  locateButtonRaised: { bottom: 220 },
+  locateGlyph: {
+    width: 26,
+    height: 26,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  locateGlyphBusy: { opacity: 0.45 },
+  locateRing: {
+    position: "absolute",
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: "#1e40af",
+  },
+  locateDot: {
+    position: "absolute",
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#1e40af",
+  },
+  locateTick: {
+    position: "absolute",
+    backgroundColor: "#1e40af",
+    borderRadius: 1,
+  },
+  locateTickTop: { width: 2, height: 5, top: 0, left: 12 },
+  locateTickBottom: { width: 2, height: 5, bottom: 0, left: 12 },
+  locateTickLeft: { width: 5, height: 2, left: 0, top: 12 },
+  locateTickRight: { width: 5, height: 2, right: 0, top: 12 },
   errorBox: {
     position: "absolute",
     left: 12,

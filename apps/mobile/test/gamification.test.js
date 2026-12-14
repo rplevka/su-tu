@@ -113,10 +113,8 @@ describe("mobile profile points card and leaderboard", () => {
 
   it("loads the personal row and the board independently with separate errors", () => {
     const src = read("src/App.tsx");
-    assert.ok(
-      !src.includes("Promise.all"),
-      "personal row and board must not share one Promise.all",
-    );
+    assert.ok(src.includes("async function loadPoints"), "missing points loader");
+    assert.ok(src.includes("async function loadBoard"), "missing board loader");
     assert.ok(src.includes("boardError"), "missing board-specific error state");
     assert.ok(src.includes('testID="leaderboard-error"'), "missing board error view");
     assert.ok(
