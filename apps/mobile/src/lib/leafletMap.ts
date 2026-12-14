@@ -1,0 +1,281 @@
+/**
+ * Leaflet + OpenStreetMap bridge for the Android WebView map.
+ * Leaflet is inlined so the map does not depend on a CDN.
+ */
+
+import { LEAFLET_CSS, LEAFLET_JS } from "./leafletAssets.ts";
+import { SOUTOK_LOGO_SVG } from "./soutokLogo.ts";
+import { SOUTOK_SPRING_SVG } from "./soutokSpring.ts";
+
+export type LeafletRegion = {
+  latitude: number;
+  longitude: number;
+  latitudeDelta: number;
+  longitudeDelta: number;
+};
+
+export type LeafletMarker = {
+  id: number | string;
+  kind: "poi" | "cluster";
+  latitude: number;
+  longitude: number;
+  color: string;
+  title?: string;
+  count?: number;
+  categorySlug?: string;
+  opacity: number;
+};
+
+export type LeafletUser = {
+  lat: number;
+  lon: number;
+  accuracy: number | null;
+  heading?: number | null;
+};
+
+export type LeafletUpdate = {
+  markers: LeafletMarker[];
+  user?: LeafletUser | null;
+  target?: { lat: number; lon: number; radius: number } | null;
+  selectedId?: number | string | null;
+};
+
+export type LeafletMessage =
+  | { type: "ready" }
+  | { type: "error"; message: string }
+  | { type: "dismiss" }
+  | { type: "region"; region: LeafletRegion }
+  | { type: "select"; id: number }
+  | { type: "cluster"; id: string };
+
+/** Match a Google-style latitudeDelta to a Leaflet integer zoom. */
+export function zoomForLatitudeDelta(latitudeDelta: number): number {
+  const delta =
+    Number.isFinite(latitudeDelta) && latitudeDelta > 0 ? latitudeDelta : 3.5;
+  return Math.max(1, Math.min(19, Math.round(Math.log2(360 / delta))));
+}
+
+/** HTML document loaded once by the WebView. */
+export function leafletHtml(center: LeafletRegion): string {
+  const zoom = zoomForLatitudeDelta(center.latitudeDelta);
+  const logoLiteral = JSON.stringify(SOUTOK_LOGO_SVG);
+  const springLiteral = JSON.stringify(SOUTOK_SPRING_SVG);
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<style>${LEAFLET_CSS}</style>
+<style>
+  html, body, #map { height: 100%; margin: 0; background: #e5e7eb; }
+  .pin-wrap, .cluster { box-sizing: border-box; }
+  .badge-wrap { line-height: 0; border-radius: 50%; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45)); }
+  .badge-wrap svg { width: 40px; height: 40px; display: block; }
+  .badge-wrap.collected { filter: grayscale(1) drop-shadow(0 1px 3px rgba(0,0,0,0.35)); opacity: 0.82; }
+  .badge-wrap.selected { filter: drop-shadow(0 0 6px #f59e0b) drop-shadow(0 1px 3px rgba(0,0,0,0.4)); }
+  .user-heading { line-height: 0; }
+  .user-heading svg { transition: transform 140ms linear; }
+  .cluster { display: block; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 600 14px/38px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
+  .leaflet-control-attribution { font-size: 9px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script>${LEAFLET_JS}</script>
+<script>
+  function post(message) {
+    if (window.ReactNativeWebView) {
+      window.ReactNativeWebView.postMessage(JSON.stringify(message));
+    }
+  }
+  window.addEventListener("error", function (event) {
+    post({ type: "error", message: String((event && event.message) || "map failed") });
+  }, true);
+
+  var map = L.map("map", { zoomControl: false, preferCanvas: true })
+    .setView([${center.latitude},${center.longitude}], ${zoom});
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
+
+  var markerLayer = L.layerGroup().addTo(map);
+  var userLayer = L.layerGroup().addTo(map);
+  var targetLayer = L.layerGroup().addTo(map);
+  var logoSvg = ${logoLiteral};
+  var springSvg = ${springLiteral};
+
+  map.on("moveend", function () {
+    var c = map.getCenter();
+    var b = map.getBounds();
+    post({
+      type: "region",
+      latitude: c.lat,
+      longitude: c.lng,
+      latitudeDelta: b.getNorth() - b.getSouth(),
+      longitudeDelta: b.getEast() - b.getWest()
+    });
+  });
+
+  map.on("click", function () {
+    post({ type: "dismiss" });
+  });
+
+  window.updateUser = function (user) {
+    userLayer.clearLayers();
+    if (!user) return;
+    if (typeof user.accuracy === "number" && user.accuracy > 0) {
+      L.circle([user.lat, user.lon], {
+        radius: user.accuracy,
+        color: "#3b82f6",
+        weight: 1,
+        fillColor: "#3b82f6",
+        fillOpacity: 0.15
+      }).addTo(userLayer);
+    }
+    if (typeof user.heading === "number" && isFinite(user.heading)) {
+      var arrow =
+        '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" style="transform:rotate(' + user.heading + 'deg);transform-origin:18px 18px">' +
+        '<path d="M18 1 L23 17 L18 14 L13 17 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<circle cx="18" cy="18" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>' +
+        '</svg>';
+      var headingIcon = L.divIcon({
+        html: '<div class="user-heading">' + arrow + '</div>',
+        className: "",
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
+      });
+      L.marker([user.lat, user.lon], { icon: headingIcon, interactive: false, keyboard: false })
+        .addTo(userLayer);
+    } else {
+      L.circleMarker([user.lat, user.lon], {
+        radius: 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#2563eb",
+        fillOpacity: 1
+      }).addTo(userLayer);
+    }
+  };
+
+  window.updateMap = function (payload) {
+    markerLayer.clearLayers();
+    userLayer.clearLayers();
+    targetLayer.clearLayers();
+    var markers = (payload && payload.markers) || [];
+    markers.forEach(function (m) {
+      var selected = payload && String(payload.selectedId) === String(m.id);
+      var size = m.kind === "cluster" ? 42 : 40;
+      var height = m.kind === "cluster" ? 42 : 40;
+      var html;
+      if (m.kind === "cluster") {
+        html = '<div class="cluster" style="width:42px;height:42px;line-height:38px;background:' + m.color + ';opacity:' + m.opacity + '">' + (m.count || "") + '</div>';
+      } else {
+        var state = m.opacity < 1 ? " collected" : "";
+        if (selected) state += " selected";
+        var markerLogo = m.categorySlug === "pramen" ? springSvg : logoSvg;
+        html = '<div class="badge-wrap' + state + '">' + markerLogo + '</div>';
+      }
+      var icon = L.divIcon({
+        html: html,
+        className: "",
+        iconSize: [size, height],
+        iconAnchor: m.kind === "cluster" ? [21, 21] : [20, 20]
+      });
+      var marker = L.marker([m.latitude, m.longitude], { icon: icon, title: m.title || "" })
+        .addTo(markerLayer);
+      marker.on("click", function (event) {
+        if (event) L.DomEvent.stopPropagation(event);
+        post({ type: m.kind === "cluster" ? "cluster" : "select", id: m.id });
+      });
+    });
+    window.updateUser(payload && payload.user);
+    var target = payload && payload.target;
+    if (target) {
+      L.circle([target.lat, target.lon], {
+        radius: target.radius,
+        color: "#f59e0b",
+        weight: 2,
+        fillColor: "#f59e0b",
+        fillOpacity: 0.12
+      }).addTo(targetLayer);
+    }
+  };
+
+  window.flyTo = function (lat, lon, latDelta, duration) {
+    var zoom = Math.max(1, Math.min(19, Math.round(Math.log2(360 / Math.max(latDelta, 0.00001)))));
+    map.flyTo([lat, lon], zoom, { duration: Math.max(0, duration || 300) / 1000 });
+  };
+
+  post({ type: "ready" });
+</script>
+</body>
+</html>`;
+}
+
+/** Command sent to the WebView whenever visible data changes. */
+export function leafletUpdateScript(payload: LeafletUpdate): string {
+  return `window.updateMap(${JSON.stringify(payload)}); true;`;
+}
+
+/** Update only the user dot, accuracy ring, and heading arrow. */
+export function leafletUserScript(user: LeafletUser): string {
+  return `window.updateUser(${JSON.stringify(user)}); true;`;
+}
+
+/** Command that animates the Leaflet camera to a Google-style region. */
+export function leafletFlyToScript(region: LeafletRegion, duration = 300): string {
+  return `window.flyTo(${region.latitude},${region.longitude},${region.latitudeDelta},${duration}); true;`;
+}
+
+function finiteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+export function parseLeafletMessage(raw: string): LeafletMessage | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null) return null;
+  const message = value as Record<string, unknown>;
+  if (message.type === "ready") return { type: "ready" };
+  if (message.type === "dismiss") return { type: "dismiss" };
+  if (message.type === "error" && typeof message.message === "string") {
+    return { type: "error", message: message.message };
+  }
+  if (
+    message.type === "region" &&
+    finiteNumber(message.latitude) &&
+    finiteNumber(message.longitude) &&
+    finiteNumber(message.latitudeDelta) &&
+    finiteNumber(message.longitudeDelta) &&
+    Math.abs(message.latitude) <= 90 &&
+    Math.abs(message.longitude) <= 360 &&
+    message.latitudeDelta > 0 &&
+    message.longitudeDelta > 0
+  ) {
+    return {
+      type: "region",
+      region: {
+        latitude: message.latitude,
+        longitude: message.longitude,
+        latitudeDelta: message.latitudeDelta,
+        longitudeDelta: message.longitudeDelta,
+      },
+    };
+  }
+  if (
+    message.type === "select" &&
+    typeof message.id === "number" &&
+    Number.isInteger(message.id)
+  ) {
+    return { type: "select", id: message.id };
+  }
+  if (message.type === "cluster" && typeof message.id === "string") {
+    return { type: "cluster", id: message.id };
+  }
+  return null;
+}
