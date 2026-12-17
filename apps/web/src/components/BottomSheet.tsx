@@ -176,6 +176,10 @@ export function BottomSheet({
     userPosition != null
       ? haversineMeters({ lat: userPosition.lat, lon: userPosition.lon }, { lat, lon })
       : null;
+  const effectiveRadiusM =
+    (token.defaultRadiusM as number) + Math.min(userPosition?.accuracy ?? 0, 30);
+  const inRange = distance != null && distance <= effectiveRadiusM;
+  const outOfRange = distance != null && !inRange;
 
   const mapyUrl = mapyCzUrl(lon, lat, props.name);
 
@@ -308,6 +312,23 @@ export function BottomSheet({
             </div>
           )}
 
+          {distance != null && !isCollected && inRange && (
+            <div className="collect-distance-ok" data-testid="collect-distance-ok">
+              {t("detail.withinRadius")}
+            </div>
+          )}
+
+          {outOfRange && !isCollected && (
+            <div
+              className="collect-distance-warning"
+              data-testid="collect-distance-warning"
+              role="alert"
+            >
+              <strong>{t("detail.errorTooFar")}</strong>
+              <span>{t("detail.moveWithin", { radius: Math.round(effectiveRadiusM) })}</span>
+            </div>
+          )}
+
           {props.description && <p className="poi-sheet__desc">{props.description}</p>}
         </div>
 
@@ -316,14 +337,16 @@ export function BottomSheet({
             type="button"
             className="btn btn--primary poi-sheet__collect"
             onClick={handleCollect}
-            disabled={!userPosition || isCollected || collecting}
+            disabled={!userPosition || isCollected || collecting || outOfRange}
             data-testid="collect-btn"
             title={
               isCollected
                 ? t("detail.collectedTitle")
-                : !userPosition
-                  ? t("detail.locateTitle")
-                  : t("detail.collectTitle")
+                : outOfRange
+                  ? t("detail.errorTooFar")
+                  : !userPosition
+                    ? t("detail.locateTitle")
+                    : t("detail.collectTitle")
             }
           >
             <Icon name="check" size={18} />
@@ -333,6 +356,22 @@ export function BottomSheet({
                 ? t("detail.collecting")
                 : t("detail.collect")}
           </button>
+
+          {!userPosition && !isCollected && (
+            <div className="collect-hint" data-testid="collect-hint">
+              {t("detail.locateToEnable")}
+            </div>
+          )}
+
+          {collectMsg && (
+            <div
+              className={collectOk ? "collect-status collect-status--ok" : "collect-status collect-status--error"}
+              data-testid="collect-status"
+              role={collectOk ? "status" : "alert"}
+            >
+              {collectMsg}
+            </div>
+          )}
 
           <div className="poi-sheet__secondary">
             <button type="button" className="btn btn--secondary" onClick={handleCopy}>
@@ -354,16 +393,6 @@ export function BottomSheet({
             </button>
           </div>
         </div>
-
-        {collectMsg && (
-          <div
-            className={collectOk ? "collect-status collect-status--ok" : "collect-status collect-status--error"}
-            data-testid="collect-status"
-            role="status"
-          >
-            {collectMsg}
-          </div>
-        )}
 
         {visitResult && (
           <div className="visit-points" data-testid="visit-points">
@@ -390,12 +419,6 @@ export function BottomSheet({
                 })}
               </div>
             )}
-          </div>
-        )}
-
-        {!userPosition && !isCollected && (
-          <div className="collect-hint" data-testid="collect-hint">
-            {t("detail.locateToEnable")}
           </div>
         )}
 
@@ -449,17 +472,6 @@ export function BottomSheet({
             )}
           </div>
 
-          {distance != null && (
-            <div className="poi-sheet__hint">
-              {distance <= (token.defaultRadiusM as number) ? (
-                <span className="hint--success">{t("detail.withinRadius")}</span>
-              ) : (
-                <span className="hint--muted">
-                  {t("detail.moveWithin", { radius: token.defaultRadiusM as number })}
-                </span>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </Sheet>
