@@ -174,7 +174,8 @@ describe("web silent refresh wiring in shared wrapper", () => {
     }
     expect(t).toContain("display_name");
     expect(t).toContain("slice(0, 300)");
-    expect(t).toContain("slice(0, 200)");
+    expect(t).toContain("apiFailure");
+    expect(t).toContain("ApiError");
     expect(t).toContain("localStorage");
   });
 

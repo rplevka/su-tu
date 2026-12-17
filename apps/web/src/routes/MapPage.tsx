@@ -8,6 +8,7 @@ import { SettingsSheet } from "../components/SettingsSheet";
 import { ListPanel } from "../components/ListPanel";
 import { FloatingControl } from "../components/FloatingControl";
 import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS, mapSheetsOpen } from "../components/sheetStack";
+import { userMessage } from "../lib/errors";
 import { useI18n } from "../i18n/LanguageContext";
 import { usePois } from "../hooks/usePois";
 import { useCategories } from "../hooks/useCategories";
@@ -270,7 +271,7 @@ export function MapPage() {
           )}
           {error && (
             <div className="map-pill map-pill--error" data-testid="map-error">
-              {t("map.loadFailed", { message: (error as Error).message })}
+              {userMessage(error, t, "map.loadFailed")}
             </div>
           )}
           {geoError && (

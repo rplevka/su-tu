@@ -248,22 +248,18 @@ describe("web BottomSheet collect forwards anti-cheat signals and renders server
     expect(src).toContain("userPosition.speed_mps");
   });
 
-  it("shows the server detail string for MOCK_LOCATION and TOO_FAST the same way as TOO_FAR", () => {
+  it("shows a localized friendly message for MOCK_LOCATION and TOO_FAST the same way as TOO_FAR", () => {
     const src = read(bottomSheetPath);
-    expect(src).toContain("TOO_FAR");
-    expect(src).toContain("MOCK_LOCATION");
-    expect(src).toContain("TOO_FAST");
-    expect(src).toContain("e.detail");
-    const idx400 = src.indexOf("400");
+    expect(src).toContain("visitErrorMessageKey");
+    expect(src).not.toContain("e.detail");
+    const idx400 = src.indexOf("e.status === 400");
     expect(idx400 >= 0).toBe(true);
-    const slice = src.slice(idx400, idx400 + 800);
-    expect(slice).toContain("TOO_FAR");
-    expect(slice).toContain("MOCK_LOCATION");
-    expect(slice).toContain("TOO_FAST");
-    expect(slice).toContain("e.detail");
+    const slice = src.slice(idx400, idx400 + 300);
+    expect(slice).toContain("visitErrorMessageKey");
+    expect(slice).toContain("detail.collectFailed");
   });
 
-  it("mocked MOCK_LOCATION response surfaces the server detail", async () => {
+  it("mocked MOCK_LOCATION response still exposes server detail for diagnostics", async () => {
     const serverDetail = "Mock location detected by server";
     vi.stubGlobal("localStorage", makeMemStorage());
     const netMock = vi.fn(async () => {
@@ -297,10 +293,10 @@ describe("web BottomSheet collect forwards anti-cheat signals and renders server
     const err = caught as VisitApiError;
     expect(err.code).toBe("MOCK_LOCATION");
     expect(err.detail).toBe(serverDetail);
-    // BottomSheet renders that server detail string.
+    // BottomSheet maps the code to a localized message instead of raw detail.
     const sheet = read(bottomSheetPath);
-    expect(sheet).toContain("MOCK_LOCATION");
-    expect(sheet).toContain("e.detail");
+    expect(sheet).toContain("visitErrorMessageKey");
+    expect(sheet).not.toContain("e.detail");
   });
 
   it("mocked TOO_FAST response surfaces the server detail", async () => {
@@ -338,8 +334,8 @@ describe("web BottomSheet collect forwards anti-cheat signals and renders server
     expect(err.code).toBe("TOO_FAST");
     expect(err.detail).toBe(serverDetail);
     const sheet = read(bottomSheetPath);
-    expect(sheet).toContain("TOO_FAST");
-    expect(sheet).toContain("e.detail");
+    expect(sheet).toContain("visitErrorMessageKey");
+    expect(sheet).not.toContain("e.detail");
   });
 });
 

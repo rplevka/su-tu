@@ -555,7 +555,7 @@ describe("manual invite code fallback", () => {
     const src = read(registerPath);
     expect(src).toContain("validationRun");
     expect(src).toContain("setValidationRun((run) => run + 1)");
-    expect(src).toContain("}, [token, validationRun]);");
+    expect(src).toContain("}, [token, validationRun, t]);");
   });
 });
 

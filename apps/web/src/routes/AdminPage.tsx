@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { I18nKey } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
+import { UserError, userMessage } from "../lib/errors";
 import { AdminMovePinMap } from "../components/AdminMovePinMap";
 import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
 import {
@@ -106,11 +107,11 @@ export function AdminPage() {
       const data = await listStaging("pending", 50, 0);
       setItems(data.items);
     } catch (e) {
-      setError((e as Error).message);
+      setError(userMessage(e, t));
     } finally {
       setListLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadIngestStatus = useCallback(async () => {
     setIngestStatusLoading(true);
@@ -118,11 +119,11 @@ export function AdminPage() {
       const data = await getIngestStatus();
       setIngestStatus(data);
     } catch (e) {
-      setIngestError((e as Error).message);
+      setIngestError(userMessage(e, t));
     } finally {
       setIngestStatusLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadInvitations = useCallback(async () => {
     setInvListLoading(true);
@@ -131,11 +132,11 @@ export function AdminPage() {
       const data = await listInvitations({ status: invFilter, limit: 50, offset: 0 });
       setInvitations(data.items);
     } catch (e) {
-      setInvError((e as Error).message);
+      setInvError(userMessage(e, t));
     } finally {
       setInvListLoading(false);
     }
-  }, [invFilter]);
+  }, [invFilter, t]);
 
   const loadCategory = useCallback(async () => {
     setCatError(null);
@@ -158,11 +159,11 @@ export function AdminPage() {
     } catch (e) {
       setCategory(null);
       setCatResult(null);
-      setCatError((e as Error).message);
+      setCatError(userMessage(e, t));
     } finally {
       setCatLoading(false);
     }
-  }, [catSlug]);
+  }, [catSlug, t]);
 
   const handleCategorySave = useCallback(async () => {
     setCatError(null);
@@ -175,39 +176,39 @@ export function AdminPage() {
       const accuracyRaw = catAccuracy.trim();
       if (radiusRaw !== "") {
         const n = Number(radiusRaw);
-        if (!Number.isFinite(n)) throw new Error(`Invalid default_radius_m ${catRadius}`);
+        if (!Number.isFinite(n)) throw new UserError("error.invalidNumber", { field: "default_radius_m" });
         config["default_radius_m"] = n;
       }
       if (accuracyRaw !== "") {
         const n = Number(accuracyRaw);
-        if (!Number.isFinite(n)) throw new Error(`Invalid max_accuracy_m ${catAccuracy}`);
+        if (!Number.isFinite(n)) throw new UserError("error.invalidNumber", { field: "max_accuracy_m" });
         config["max_accuracy_m"] = n;
       }
       const basePointsRaw = catBasePoints.trim();
       if (basePointsRaw !== "") {
         const n = Number(basePointsRaw);
-        if (!Number.isFinite(n)) throw new Error(`Invalid base_points ${catBasePoints}`);
+        if (!Number.isFinite(n)) throw new UserError("error.invalidNumber", { field: "base_points" });
         config["base_points"] = n;
       }
       const cooldownRaw = catCooldownDays.trim();
       if (cooldownRaw !== "") {
         const n = Number(cooldownRaw);
         if (!Number.isFinite(n))
-          throw new Error(`Invalid revisit_cooldown_days ${catCooldownDays}`);
+          throw new UserError("error.invalidNumber", { field: "revisit_cooldown_days" });
         config["revisit_cooldown_days"] = n;
       }
       const revisitPctRaw = catRevisitPct.trim();
       if (revisitPctRaw !== "") {
         const n = Number(revisitPctRaw);
         if (!Number.isFinite(n))
-          throw new Error(`Invalid revisit_points_pct ${catRevisitPct}`);
+          throw new UserError("error.invalidNumber", { field: "revisit_points_pct" });
         config["revisit_points_pct"] = n;
       }
       const revisitCapRaw = catRevisitCap.trim();
       if (revisitCapRaw !== "") {
         const n = Number(revisitCapRaw);
         if (!Number.isFinite(n))
-          throw new Error(`Invalid max_paid_revisits_per_year ${catRevisitCap}`);
+          throw new UserError("error.invalidNumber", { field: "max_paid_revisits_per_year" });
         config["max_paid_revisits_per_year"] = n;
       }
       // patch config then refetch current config via getCategory
@@ -231,7 +232,7 @@ export function AdminPage() {
       setCatSuccess(t("admin.categoryUpdated", { slug }));
     } catch (e) {
       setCatResult(null);
-      setCatError((e as Error).message);
+      setCatError(userMessage(e, t));
     } finally {
       setCatSaving(false);
     }
@@ -245,7 +246,7 @@ export function AdminPage() {
     try {
       const days = Number(invDays.trim() === "" ? "7" : invDays.trim());
       if (!Number.isFinite(days) || days < 1 || days > 90) {
-        throw new Error(`Invalid expires_in_days ${invDays}: must be 1..90`);
+        throw new UserError("error.invalidInvitationDays");
       }
       const created = await createInvitation({
         role: invRole,
@@ -258,7 +259,7 @@ export function AdminPage() {
       await loadInvitations();
     } catch (e) {
       setInvCreated(null);
-      setInvError((e as Error).message);
+      setInvError(userMessage(e, t));
     } finally {
       setInvCreating(false);
     }
@@ -274,7 +275,7 @@ export function AdminPage() {
         window.prompt(t("admin.invitationCopy"), invCreated.url);
       }
     } catch (e) {
-      setInvError((e as Error).message);
+      setInvError(userMessage(e, t, "error.clipboardFailed"));
     }
   }, [invCreated, t]);
 
@@ -288,7 +289,7 @@ export function AdminPage() {
         setInvSuccess(t("admin.invitationRevoked", { id }));
         await loadInvitations();
       } catch (e) {
-        setInvError((e as Error).message);
+        setInvError(userMessage(e, t));
       } finally {
         setInvBusyId(null);
       }
@@ -336,12 +337,12 @@ export function AdminPage() {
         await reviewStaging(id, action);
         await loadStaging();
       } catch (e) {
-        setError((e as Error).message);
+        setError(userMessage(e, t));
       } finally {
         setBusyId(null);
       }
     },
-    [loadStaging],
+    [loadStaging, t],
   );
 
   const loadMovePoi = useCallback(async () => {
@@ -351,7 +352,7 @@ export function AdminPage() {
     try {
       const id = Number(movePoiId);
       if (!Number.isFinite(id)) {
-        throw new Error(`Invalid poi id ${movePoiId}`);
+        throw new UserError("error.invalidPoiId");
       }
       const poi = await fetchPoiById(id);
       setMovePoi(poi);
@@ -362,11 +363,11 @@ export function AdminPage() {
       }
     } catch (e) {
       setMovePoi(null);
-      setMoveError((e as Error).message);
+      setMoveError(userMessage(e, t));
     } finally {
       setMoveLoading(false);
     }
-  }, [movePoiId]);
+  }, [movePoiId, t]);
 
   const handleMove = useCallback(async () => {
     setMoveError(null);
@@ -375,7 +376,7 @@ export function AdminPage() {
     try {
       const id = Number(movePoiId);
       if (!Number.isFinite(id)) {
-        throw new Error(`Invalid poi id ${movePoiId}`);
+        throw new UserError("error.invalidPoiId");
       }
       const lat = Number(moveLat);
       const lon = Number(moveLon);
@@ -384,11 +385,11 @@ export function AdminPage() {
       setMovePoi(fresh);
       setMoveSuccess(t("detail.movedTo", { id, lat, lon }));
     } catch (e) {
-      setMoveError((e as Error).message);
+      setMoveError(userMessage(e, t));
     } finally {
       setMoveSaving(false);
     }
-  }, [movePoiId, moveLat, moveLon]);
+  }, [movePoiId, moveLat, moveLon, t]);
 
   const loadStatusPoi = useCallback(async () => {
     setStatusError(null);
@@ -397,17 +398,17 @@ export function AdminPage() {
     try {
       const id = Number(statusPoiId);
       if (!Number.isFinite(id)) {
-        throw new Error(`Invalid poi id ${statusPoiId}`);
+        throw new UserError("error.invalidPoiId");
       }
       const poi = await fetchPoiById(id);
       setStatusPoi(poi);
     } catch (e) {
       setStatusPoi(null);
-      setStatusError((e as Error).message);
+      setStatusError(userMessage(e, t));
     } finally {
       setStatusLoading(false);
     }
-  }, [statusPoiId]);
+  }, [statusPoiId, t]);
 
   const handleStatusChange = useCallback(
     async (status: "published" | "hidden") => {
@@ -417,7 +418,7 @@ export function AdminPage() {
       try {
         const id = Number(statusPoiId);
         if (!Number.isFinite(id)) {
-          throw new Error(`Invalid poi id ${statusPoiId}`);
+          throw new UserError("error.invalidPoiId");
         }
         await setPoiStatus(id, status);
         const fresh = await fetchPoiById(id);
@@ -428,12 +429,12 @@ export function AdminPage() {
           setStatusSuccess(t("detail.restoredMsg", { id }));
         }
       } catch (e) {
-        setStatusError((e as Error).message);
+        setStatusError(userMessage(e, t));
       } finally {
         setStatusSaving(false);
       }
     },
-    [statusPoiId],
+    [statusPoiId, t],
   );
 
   const parseIngestLimit = (raw: string): number | undefined => {
@@ -464,11 +465,11 @@ export function AdminPage() {
       );
     } catch (e) {
       setIngestResult(null);
-      setIngestError((e as Error).message);
+      setIngestError(userMessage(e, t));
     } finally {
       setIngestRunning(false);
     }
-  }, [ingestLimit, ingestSource]);
+  }, [ingestLimit, ingestSource, t]);
 
   const handleIngestApply = useCallback(async () => {
     setIngestError(null);
@@ -490,11 +491,11 @@ export function AdminPage() {
       setIngestSuccess(`Ingest applied: ${data.inserted} inserted from source ${source}`);
     } catch (e) {
       setIngestResult(null);
-      setIngestError((e as Error).message);
+      setIngestError(userMessage(e, t));
     } finally {
       setIngestRunning(false);
     }
-  }, [ingestLimit, ingestSource, loadIngestStatus]);
+  }, [ingestLimit, ingestSource, loadIngestStatus, t]);
 
   const moveLatValue = Number(moveLat);
   const moveLonValue = Number(moveLon);

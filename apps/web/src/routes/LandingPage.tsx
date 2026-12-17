@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/LanguageContext";
 import { useAuthConfig } from "../hooks/useAuthConfig";
+import { userMessage } from "../lib/errors";
 import { registrationGate } from "../lib/registrationMode";
 import { LoginForm } from "../components/LoginForm";
 import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
@@ -32,7 +33,7 @@ export function LandingPage() {
         )}
         {gate === "error" && (
           <div className="landing-note" data-testid="landing-register-error" role="alert">
-            <p>{t("register.configFailed")}</p>
+            <p>{userMessage(authConfigQ.error, t, "register.configFailed")}</p>
             <button
               type="button"
               className="btn btn--ghost btn--small"

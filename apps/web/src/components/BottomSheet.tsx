@@ -5,6 +5,7 @@ import { VisitApiError, haversineMeters, mapyCzUrl, postVisit } from "../lib/api
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
+import { visitErrorMessageKey } from "../lib/errors";
 import {
   enqueuePendingVisit,
   loadPendingVisits,
@@ -106,19 +107,10 @@ export function BottomSheet({
               ? t("detail.rateLimitedWait", { seconds: e.retryAfter })
               : t("detail.rateLimited"),
           );
-        } else if (
-          e.status === 400 &&
-          (e.code === "TOO_FAR" ||
-            e.code === "BAD_ACCURACY" ||
-            e.code === "STALE_FIX" ||
-            e.code === "MOCK_LOCATION" ||
-            e.code === "TOO_FAST")
-        ) {
-          setCollectMsg(e.detail);
-        } else if (e.status === 404 || e.status === 422) {
-          setCollectMsg(e.detail);
+        } else if (e.status === 400 || e.status === 404 || e.status === 422) {
+          setCollectMsg(t(visitErrorMessageKey(e.code)));
         } else {
-          setCollectMsg(e.detail || t("detail.collectFailed"));
+          setCollectMsg(t("detail.collectFailed"));
         }
       } else {
         // Network-level failure enqueues the exact payload that was attempted.
