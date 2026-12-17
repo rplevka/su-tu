@@ -3,6 +3,8 @@
  * Uses packages/shared Zod schemas but validates leniently client-side.
  */
 
+import { ApiError, type ApiProblem } from "./errors";
+
 export type Category = {
   id: number;
   slug: string;
@@ -57,6 +59,54 @@ function getApiBase(): string {
     return envUrl.replace(/\/$/, "");
   }
   return "/api/v1";
+}
+
+function defaultProblemCode(status: number): string {
+  if (status === 401) return "UNAUTHORIZED";
+  if (status === 403) return "FORBIDDEN";
+  if (status === 404) return "NOT_FOUND";
+  if (status === 409) return "CONFLICT";
+  if (status === 410) return "GONE";
+  if (status === 422) return "VALIDATION_ERROR";
+  if (status === 429) return "RATE_LIMITED";
+  if (status >= 500) return "SERVER_ERROR";
+  return "HTTP_ERROR";
+}
+
+function unauthorizedError(): ApiError {
+  return new ApiError(
+    401,
+    { code: "UNAUTHORIZED", title: "Unauthorized", detail: "unauthorized" },
+    "unauthorized",
+  );
+}
+
+/** Parse a problem+json or text error response and throw a typed ApiError. */
+async function apiFailure(res: Response, prefix: string): Promise<never> {
+  const text = await res.text().catch(() => "");
+  let body: Partial<ApiProblem> & { detail?: unknown } = {};
+  try {
+    if (text) body = JSON.parse(text) as Partial<ApiProblem>;
+  } catch {
+    body = {};
+  }
+  const code =
+    typeof body.code === "string" && body.code ? body.code : defaultProblemCode(res.status);
+  const title =
+    typeof body.title === "string" && body.title
+      ? body.title
+      : res.statusText || "Request failed";
+  const detail = typeof body.detail === "string" ? body.detail : text.slice(0, 300);
+  const requestId =
+    typeof body.request_id === "string" ? body.request_id : res.headers.get("X-Request-ID");
+  const technical = text
+    ? `${prefix} ${res.status}: ${text.slice(0, 300)}`
+    : `${prefix} ${res.status}`;
+  throw new ApiError(
+    res.status,
+    { code, title, detail, request_id: requestId },
+    technical,
+  );
 }
 
 function authHeader(): Record<string, string> {
@@ -120,7 +170,7 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
     } catch {
       // ignore clear failure
     }
-    throw new Error("unauthorized");
+    throw unauthorizedError();
   }
   let newAccess: string | undefined;
   let newRefresh: string | undefined;
@@ -139,7 +189,7 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
     } catch {
       // ignore clear failure
     }
-    throw new Error("unauthorized");
+    throw unauthorizedError();
   }
   if (!newAccess || !newRefresh) {
     try {
@@ -152,7 +202,7 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
     } catch {
       // ignore clear failure
     }
-    throw new Error("unauthorized");
+    throw unauthorizedError();
   }
   try {
     localStorage.setItem("access_token", newAccess);
@@ -179,9 +229,7 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
 
 export async function fetchCategories(): Promise<Category[]> {
   const res = await apiFetch("/categories");
-  if (!res.ok) {
-    throw new Error(`GET /categories failed: ${res.status}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /categories failed");
   const data = (await res.json()) as Category[];
   return data;
 }
@@ -191,10 +239,7 @@ export async function fetchCategories(): Promise<Category[]> {
  */
 export async function getCategory(slug: string): Promise<Category> {
   const res = await apiFetch(`/categories/${slug}`);
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /categories/${slug} failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /categories/${slug} failed");
   const data = (await res.json()) as Category;
   return data;
 }
@@ -217,10 +262,7 @@ export async function patchCategoryConfig(
     method: "PATCH",
     body: JSON.stringify({ config }),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`PATCH /admin/categories/${slug} failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "PATCH /admin/categories/${slug} failed");
   const data = (await res.json()) as Category;
   return data;
 }
@@ -245,17 +287,14 @@ export async function fetchPois(params: FetchPoisParams): Promise<PoiFeatureColl
   if (params.offset != null) q.set("offset", String(params.offset));
   const suffix = q.toString() ? `?${q.toString()}` : "";
   const res = await apiFetch(`/pois${suffix}`);
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`GET /pois failed ${res.status}: ${text.slice(0, 200)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /pois failed");
   const data = (await res.json()) as PoiFeatureCollection;
   return data;
 }
 
 export async function fetchPoiById(id: number): Promise<PoiFeature> {
   const res = await apiFetch(`/pois/${id}`);
-  if (!res.ok) throw new Error(`GET /pois/${id} failed ${res.status}`);
+  if (!res.ok) return apiFailure(res, "GET /pois/${id} failed");
   return (await res.json()) as PoiFeature;
 }
 
@@ -353,12 +392,9 @@ export async function fetchMyVisits(): Promise<
   const res = await apiFetch("/visits/me");
   if (res.status === 401) {
     // unauthenticated - return empty, caller handles
-    throw new Error("unauthorized");
+    throw unauthorizedError();
   }
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /visits/me failed ${res.status} ${t.slice(0, 200)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /visits/me failed");
   const data = await res.json();
   // API returns list [] for history (§13.2)
   if (Array.isArray(data))
@@ -387,10 +423,7 @@ export type MeResponse = {
 
 export async function fetchMe(): Promise<MeResponse> {
   const res = await apiFetch("/me");
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /me failed ${res.status} ${t.slice(0, 200)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /me failed");
   return (await res.json()) as MeResponse;
 }
 
@@ -399,10 +432,7 @@ export async function patchMe(display_name: string): Promise<MeResponse> {
     method: "PATCH",
     body: JSON.stringify({ display_name }),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`PATCH /me failed ${res.status} ${t.slice(0, 200)}`);
-  }
+  if (!res.ok) return apiFailure(res, "PATCH /me failed");
   return (await res.json()) as MeResponse;
 }
 
@@ -432,28 +462,19 @@ export type StatsResponse = {
 
 export async function fetchStats(): Promise<StatsResponse> {
   const res = await apiFetch("/me/stats");
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /me/stats failed ${res.status} ${t.slice(0, 200)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /me/stats failed");
   return (await res.json()) as StatsResponse;
 }
 
 export async function fetchExport(): Promise<Record<string, unknown>> {
   const res = await apiFetch("/me/export");
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /me/export failed ${res.status} ${t.slice(0, 200)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /me/export failed");
   return (await res.json()) as Record<string, unknown>;
 }
 
 export async function deleteMe(): Promise<{ detail: string; user_id: number }> {
   const res = await apiFetch("/me", { method: "DELETE" });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`DELETE /me failed ${res.status} ${t.slice(0, 200)}`);
-  }
+  if (!res.ok) return apiFailure(res, "DELETE /me failed");
   return (await res.json()) as { detail: string; user_id: number };
 }
 
@@ -596,10 +617,7 @@ export async function postVisit(input: PostVisitInput): Promise<VisitSuccess> {
   */
 export async function deleteVisit(visitId: number): Promise<number> {
   const res = await apiFetch(`/visits/${visitId}`, { method: "DELETE" });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`DELETE /visits/${visitId} failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "DELETE /visits/${visitId} failed");
   try {
     const data = (await res.json()) as { id?: unknown; deleted_id?: unknown };
     if (typeof data.deleted_id === "number") return data.deleted_id;
@@ -619,10 +637,7 @@ export type AuthConfig = {
 /** GET /auth/config - public switch between open and invite-only registration (§12). */
 export async function fetchAuthConfig(): Promise<AuthConfig> {
   const res = await apiFetch("/auth/config");
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /auth/config failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /auth/config failed");
   return (await res.json()) as AuthConfig;
 }
 
@@ -643,10 +658,7 @@ export async function validateInvitation(token: string): Promise<InvitationValid
     method: "POST",
     body: JSON.stringify({ token }),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`POST /auth/invitations/validate failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "POST /auth/invitations/validate failed");
   return (await res.json()) as InvitationValidation;
 }
 
@@ -688,10 +700,7 @@ export async function createInvitation(
     method: "POST",
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`POST /admin/invitations failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "POST /admin/invitations failed");
   return (await res.json()) as InvitationCreated;
 }
 
@@ -734,20 +743,14 @@ export async function listInvitations(
   q.set("limit", String(params.limit ?? 50));
   q.set("offset", String(params.offset ?? 0));
   const res = await apiFetch(`/admin/invitations?${q.toString()}`);
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /admin/invitations failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /admin/invitations failed");
   return (await res.json()) as InvitationListResponse;
 }
 
 /** POST /admin/invitations/{id}/revoke - revoke a pending or expired invite. */
 export async function revokeInvitation(id: number): Promise<InvitationItem> {
   const res = await apiFetch(`/admin/invitations/${id}/revoke`, { method: "POST" });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`POST /admin/invitations/${id}/revoke failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "POST /admin/invitations/${id}/revoke failed");
   const data = (await res.json()) as { invitation: InvitationItem };
   return data.invitation;
 }
@@ -789,10 +792,7 @@ export async function register(
     method: "POST",
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`Register failed ${res.status} ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "Register failed");
   const data = (await res.json()) as RegisterResponse;
   // On 201 auto-login with the same credentials to store tokens.
   await login(email, password);
@@ -804,10 +804,7 @@ export async function login(email: string, password: string): Promise<void> {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`Login failed ${res.status} ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "Login failed");
   const data = (await res.json()) as {
     access_token?: string;
     access?: string;
@@ -903,10 +900,7 @@ export async function listStaging(
   if (offset != null) q.set("offset", String(offset));
   const suffix = q.toString() ? `?${q.toString()}` : "";
   const res = await apiFetch(`/admin/staging${suffix}`);
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /admin/staging failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /admin/staging failed");
   const data = (await res.json()) as StagingListResponse;
   return data;
 }
@@ -920,10 +914,7 @@ export async function reviewStaging(
     method: "PATCH",
     body: JSON.stringify({ action }),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`PATCH /admin/staging/${id} failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "PATCH /admin/staging/${id} failed");
   try {
     return (await res.json()) as unknown;
   } catch {
@@ -954,10 +945,7 @@ export async function patchPoi(poiId: number, input: PatchPoiInput): Promise<unk
     method: "PATCH",
     body: JSON.stringify({ lat, lon }),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`PATCH /admin/pois/${poiId} failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "PATCH /admin/pois/${poiId} failed");
   try {
     return (await res.json()) as unknown;
   } catch {
@@ -981,10 +969,7 @@ export async function setPoiStatus(poiId: number, status: PoiAdminStatus): Promi
     method: "PATCH",
     body: JSON.stringify({ status }),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`PATCH /admin/pois/${poiId} failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "PATCH /admin/pois/${poiId} failed");
   try {
     return (await res.json()) as unknown;
   } catch {
@@ -1029,10 +1014,7 @@ export async function getIngestStatus(status?: string): Promise<IngestStatusResp
   if (status) q.set("status", status);
   const suffix = q.toString() ? `?${q.toString()}` : "";
   const res = await apiFetch(`/admin/ingest/status${suffix}`);
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /admin/ingest/status failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /admin/ingest/status failed");
   const data = (await res.json()) as IngestStatusResponse;
   return data;
 }
@@ -1060,10 +1042,7 @@ export async function runIngest(opts?: IngestRunOptions): Promise<IngestRunResul
     method: "POST",
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`POST /admin/ingest/run failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "POST /admin/ingest/run failed");
   const data = (await res.json()) as IngestRunResult;
   return data;
 }
@@ -1109,10 +1088,7 @@ export async function fetchLeaderboard(
   params: FetchLeaderboardParams = {},
 ): Promise<LeaderboardResponse> {
   const res = await apiFetch(`/leaderboard?${leaderboardQuery(params)}`);
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /leaderboard failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /leaderboard failed");
   return (await res.json()) as LeaderboardResponse;
 }
 
@@ -1124,10 +1100,7 @@ export async function fetchMyLeaderboard(
   q.set("period", params.period ?? "all");
   if (params.category) q.set("category", params.category);
   const res = await apiFetch(`/leaderboard/me?${q.toString()}`);
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /leaderboard/me failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /leaderboard/me failed");
   return (await res.json()) as LeaderboardItem;
 }
 
@@ -1159,10 +1132,7 @@ export async function fetchMyPoints(
   q.set("limit", String(limit));
   q.set("offset", String(offset));
   const res = await apiFetch(`/points/me?${q.toString()}`);
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`GET /points/me failed ${res.status}: ${t.slice(0, 300)}`);
-  }
+  if (!res.ok) return apiFailure(res, "GET /points/me failed");
   return (await res.json()) as PointsHistoryResponse;
 }
 

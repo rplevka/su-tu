@@ -132,21 +132,18 @@ describe("web BottomSheet offline-safe collect from mocked fix", () => {
     expect(pending).toContain("removePendingVisit");
   });
 
-  it("keeps VisitApiError inline behavior for auth plus rate plus validation codes", () => {
+  it("keeps VisitApiError inline behavior for auth plus rate plus localized validation codes", () => {
     const src = read(bottomSheetPath);
     const en = read(sharedEnPath);
-    expect(src).toContain("TOO_FAR");
-    expect(src).toContain("BAD_ACCURACY");
-    expect(src).toContain("STALE_FIX");
-    expect(src).toContain("MOCK_LOCATION");
-    expect(src).toContain("TOO_FAST");
+    expect(src).toContain("visitErrorMessageKey");
     expect(src).toContain("401");
     expect(src).toContain("429");
-    expect(src).toContain("e.detail");
     expect(src).toContain("detail.loginToCollect");
     expect(en).toContain("Please log in to collect.");
     expect(src).toContain("detail.rateLimited");
     expect(en).toContain("Rate limited.");
+    expect(en).toContain("You are too far from this place.");
+    expect(en).toContain("You are moving too fast.");
   });
 
   it("mocked network failure during collect enqueues the exact payload", async () => {
@@ -337,7 +334,7 @@ describe("web BottomSheet offline-safe collect from mocked fix", () => {
   });
 });
 
-describe("web BottomSheet still renders server detail for MOCK_LOCATION plus TOO_FAST from mocked data", () => {
+describe("web BottomSheet renders friendly localized messages for MOCK_LOCATION plus TOO_FAST from mocked data", () => {
   it("mocked MOCK_LOCATION response surfaces the server detail", async () => {
     const serverDetail = "Mock location detected by server";
     vi.stubGlobal("localStorage", makeMemStorage());
@@ -373,11 +370,11 @@ describe("web BottomSheet still renders server detail for MOCK_LOCATION plus TOO
     expect(err.code).toBe("MOCK_LOCATION");
     expect(err.detail).toBe(serverDetail);
     const sheet = read(bottomSheetPath);
-    expect(sheet).toContain("MOCK_LOCATION");
-    expect(sheet).toContain("e.detail");
+    expect(sheet).toContain("visitErrorMessageKey");
+    expect(sheet).not.toContain("e.detail");
   });
 
-  it("mocked TOO_FAST response surfaces the server detail", async () => {
+  it("mocked TOO_FAST response keeps server detail for diagnostics", async () => {
     const serverDetail = "Too fast movement detected by server";
     vi.stubGlobal("localStorage", makeMemStorage());
     const netMock = vi.fn(async () => {
@@ -412,8 +409,8 @@ describe("web BottomSheet still renders server detail for MOCK_LOCATION plus TOO
     expect(err.code).toBe("TOO_FAST");
     expect(err.detail).toBe(serverDetail);
     const sheet = read(bottomSheetPath);
-    expect(sheet).toContain("TOO_FAST");
-    expect(sheet).toContain("e.detail");
+    expect(sheet).toContain("visitErrorMessageKey");
+    expect(sheet).not.toContain("e.detail");
   });
 });
 

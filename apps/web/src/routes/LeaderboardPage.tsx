@@ -5,6 +5,7 @@ import { useLeaderboard } from "../hooks/useLeaderboard";
 import { useCategories } from "../hooks/useCategories";
 import { fetchMyLeaderboard, isAuthenticated } from "../lib/api";
 import type { LeaderboardPeriod } from "../lib/api";
+import { userMessage } from "../lib/errors";
 import { useI18n } from "../i18n/LanguageContext";
 
 export function LeaderboardPage() {
@@ -77,7 +78,7 @@ export function LeaderboardPage() {
       {boardQ.isLoading && <div className="page-state">{t("common.loading")}</div>}
       {boardQ.error && (
         <div className="page-error">
-          {t("leaderboard.loadFailed", { message: (boardQ.error as Error).message })}
+          {userMessage(boardQ.error, t, "leaderboard.loadFailed")}
         </div>
       )}
 

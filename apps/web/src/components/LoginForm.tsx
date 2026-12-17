@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { I18nKey } from "@su-tu/shared";
 import { login } from "../lib/api";
+import { userMessage } from "../lib/errors";
 import { useI18n } from "../i18n/LanguageContext";
 
 type LoginFormProps = {
@@ -32,7 +33,7 @@ export function LoginForm({
       // Reload so every query re-evaluates after the token lands in storage.
       window.location.reload();
     } catch (e2) {
-      setErr((e2 as Error).message);
+      setErr(userMessage(e2, t));
     } finally {
       setLoading(false);
     }

@@ -14,6 +14,7 @@ import {
   logoutLocal,
   isAuthenticated,
 } from "../lib/api";
+import { userMessage } from "../lib/errors";
 import { useStats } from "../hooks/useStats";
 import { useAuthConfig } from "../hooks/useAuthConfig";
 import { registrationGate } from "../lib/registrationMode";
@@ -43,9 +44,9 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
       // reload to trigger queries re-evaluation (isAuthenticated uses localStorage)
       window.location.reload();
     } catch (e2) {
-      // Inline form error without navigation - duplicate-email (409) and
-      // validation failures (422) stay on the form.
-      setErr((e2 as Error).message);
+      // Inline form error without navigation - duplicate-email and
+      // validation failures stay on the form.
+      setErr(userMessage(e2, t));
     } finally {
       setLoading(false);
     }
@@ -170,7 +171,7 @@ export function ProfilePage() {
       setEditMsg(t("auth.savedAs", { name: data.display_name }));
       setTimeout(() => setEditMsg(null), 2000);
     },
-    onError: (e) => setEditMsg((e as Error).message),
+    onError: (e) => setEditMsg(userMessage(e, t, "error.saveFailed")),
   });
 
   const handleShareMap = async () => {
@@ -219,7 +220,7 @@ export function ProfilePage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      alert((e as Error).message);
+      alert(userMessage(e, t, "error.exportFailed"));
     }
   };
 
@@ -231,7 +232,7 @@ export function ProfilePage() {
       alert(t("profile.accountDeleted"));
       window.location.href = "/";
     } catch (e) {
-      alert((e as Error).message);
+      alert(userMessage(e, t, "error.deleteFailed"));
     }
   };
 
@@ -249,7 +250,7 @@ export function ProfilePage() {
       await qc.invalidateQueries({ queryKey: ["visits", "me"] });
       await qc.invalidateQueries({ queryKey: ["me", "stats"] });
     } catch (e) {
-      setUndoErrors((prev) => ({ ...prev, [visitId]: (e as Error).message }));
+      setUndoErrors((prev) => ({ ...prev, [visitId]: userMessage(e, t, "error.undoFailed") }));
     } finally {
       setUndoPendingId((cur) => (cur === visitId ? null : cur));
     }
@@ -274,7 +275,7 @@ export function ProfilePage() {
             )}
             {registrationState === "error" && (
               <div data-testid="register-mode-error" role="alert" className="profile-error">
-                <p>{t("register.configFailed")}</p>
+                <p>{userMessage(authConfigQ.error, t, "register.configFailed")}</p>
                 <button
                   type="button"
                   className="btn btn--ghost btn--small"
@@ -341,7 +342,7 @@ export function ProfilePage() {
         {meQ.isLoading && <div className="profile-loading">{t("profile.loading")}</div>}
         {meQ.error && (
           <div className="profile-error">
-            {t("profile.loadFailed", { message: (meQ.error as Error).message })}
+            {userMessage(meQ.error, t, "profile.loadFailed")}
           </div>
         )}
         {me && (
@@ -382,7 +383,7 @@ export function ProfilePage() {
           {pointsQ.isLoading && <div>{t("common.loading")}</div>}
           {pointsQ.error && (
             <div className="profile-error">
-              {t("profile.pointsFailed", { message: (pointsQ.error as Error).message })}
+              {userMessage(pointsQ.error, t, "profile.pointsFailed")}
             </div>
           )}
           {pointsQ.data && (
@@ -428,7 +429,7 @@ export function ProfilePage() {
           {statsQ.isLoading && <div>{t("profile.loadingStats")}</div>}
           {statsQ.error && (
             <div className="profile-error">
-              {t("profile.statsFailed", { message: (statsQ.error as Error).message })}
+              {userMessage(statsQ.error, t, "profile.statsFailed")}
             </div>
           )}
           {stats && (
@@ -499,7 +500,7 @@ export function ProfilePage() {
                 {visitsQ.isLoading && <div>{t("map.loading")}</div>}
                 {visitsQ.error && (
                   <div className="profile-error">
-                    {t("profile.statsFailed", { message: (visitsQ.error as Error).message })}
+                    {userMessage(visitsQ.error, t, "profile.statsFailed")}
                   </div>
                 )}
                 {!visitsQ.isLoading && !visitsQ.error && visitHistory.length === 0 && (

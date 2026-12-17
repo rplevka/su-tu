@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { I18nKey } from "@su-tu/shared";
 import { register, validateInvitation, type InvitationValidation } from "../lib/api";
+import { userMessage } from "../lib/errors";
 import { registrationGate } from "../lib/registrationMode";
 import { useAuthConfig } from "../hooks/useAuthConfig";
 import { useI18n } from "../i18n/LanguageContext";
@@ -160,9 +161,9 @@ function RegisterForm({ token, boundEmail, onSuccess }: RegisterFormProps) {
       onSuccess();
     } catch (e2) {
       // Inline form error without navigation - a used, revoked or expired
-      // invitation (410), an invite-only refusal (403) and validation
-      // failures (422) all stay on the form.
-      setErr((e2 as Error).message);
+      // invitation, an invite-only refusal and validation failures all stay
+      // on the form.
+      setErr(userMessage(e2, t));
     } finally {
       setLoading(false);
     }
@@ -273,7 +274,7 @@ export function RegisterPage() {
         if (!cancelled) setValidation(result);
       })
       .catch((e) => {
-        if (!cancelled) setValidationError((e as Error).message);
+        if (!cancelled) setValidationError(userMessage(e, t, "register.checkFailed"));
       })
       .finally(() => {
         if (!cancelled) setValidating(false);
@@ -281,7 +282,7 @@ export function RegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, validationRun]);
+  }, [token, validationRun, t]);
 
   const gate = registrationGate(configQ);
   const invalidReason = validation && !validation.valid ? String(validation.reason ?? "invalid") : "";
@@ -346,7 +347,7 @@ export function RegisterPage() {
         {!done && tokenRead && token && !validating && validationError && (
           <div data-testid="invite-error">
             <div role="alert" className="profile-error">
-              {t("register.checkFailed", { message: validationError })}
+              {validationError}
             </div>
             <button
               type="button"
@@ -398,7 +399,7 @@ export function RegisterPage() {
             )}
             {gate === "error" && (
               <div data-testid="config-error" role="alert" className="profile-error">
-                <p>{t("register.configFailed")}</p>
+                <p>{userMessage(configQ.error, t, "register.configFailed")}</p>
                 <button
                   type="button"
                   className="btn btn--ghost btn--small"

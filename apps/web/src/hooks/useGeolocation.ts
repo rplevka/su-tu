@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { t as translate, detectLocale } from "@su-tu/shared";
+import { geoErrorKey } from "../lib/errors";
 
 export type GeoPosition = {
   lat: number;
@@ -48,7 +49,7 @@ export function useGeolocation() {
         setLoading(false);
       },
       (err) => {
-        setError(err.message || translate(locale, "geo.failed"));
+        setError(translate(locale, geoErrorKey(err.code)));
         setLoading(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
