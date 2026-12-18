@@ -47,6 +47,21 @@ class VisitCreateRequest(BaseModel):
         return v
 
 
+class VisitReviewRequest(BaseModel):
+    """Rating and optional comment attached to a visit in the POI book."""
+
+    rating: int = Field(..., ge=1, le=5, description="1 to 5 stars")
+    comment: str | None = Field(None, max_length=500, description="Optional comment")
+
+    @field_validator("comment")
+    @classmethod
+    def normalize_comment(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        return trimmed or None
+
+
 class VisitResponse(BaseModel):
     """POST success per Appendix A - idempotent 200 plus points breakdown."""
 
@@ -63,6 +78,8 @@ class VisitResponse(BaseModel):
     total_points: int = Field(0, description="user lifetime points after the award")
     next_revisit_at: datetime | None = Field(None, description="cooldown end for this POI")
     revisit_capped: bool = Field(False, description="yearly paid revisit cap reached")
+    rating: int | None = Field(None, description="1 to 5 stars for this visit")
+    comment: str | None = Field(None, description="Optional comment for this visit")
 
     model_config = {"from_attributes": True}
 
@@ -76,6 +93,8 @@ class VisitHistoryItem(BaseModel):
     visited_at: datetime | None = None
     client_uuid: str | None = None
     fix_accuracy_m: float | None = None
+    rating: int | None = None
+    comment: str | None = None
 
     model_config = {"from_attributes": True}
 

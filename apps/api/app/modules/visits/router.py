@@ -20,7 +20,7 @@ from app.modules.gamification import service as gamification_service
 from app.modules.pois.models import Category, Poi
 from app.modules.visits import service
 from app.modules.visits.models import Visit
-from app.modules.visits.schemas import VisitCreateRequest
+from app.modules.visits.schemas import VisitCreateRequest, VisitReviewRequest
 from app.modules.visits.validation import GpsFix, get_strategy
 
 router = APIRouter()
@@ -294,6 +294,43 @@ async def create_visit(
 
 
 # ---------------------------------------------------------------------------
+# PUT /visits/{id}/review - rating and optional comment on own visit
+# ---------------------------------------------------------------------------
+@router.put("/{visit_id}/review")
+async def set_visit_review(
+    visit_id: int,
+    payload: VisitReviewRequest,
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    visit = await service.get_visit_by_id(session, visit_id)
+    if visit is None or visit.deleted_at is not None:
+        return problem_response(404, "Not Found", f"Visit {visit_id} not found", "NOT_FOUND")
+    if visit.user_id != current_user.id:
+        return problem_response(
+            403,
+            "Forbidden",
+            "Visit belongs to another user",
+            "FORBIDDEN",
+            type_url="https://su-tu.cz/errors/forbidden",
+        )
+    now = datetime.now(UTC)
+    visit.rating = payload.rating
+    visit.comment = payload.comment
+    visit.reviewed_at = now
+    await session.commit()
+    return JSONResponse(
+        content={
+            "visit_id": visit.id,
+            "poi_id": visit.poi_id,
+            "rating": visit.rating,
+            "comment": visit.comment,
+            "reviewed_at": now.isoformat(),
+        }
+    )
+
+
+# ---------------------------------------------------------------------------
 # DELETE /visits/{id} - undo own visit within 24h §13.1
 # Soft-deletes the row and reverses its points. Own recent delete succeeds,
 # foreign id is forbidden, older than 24h is expired, missing is not-found.
@@ -385,11 +422,15 @@ async def list_my_visits(
                         "distance_m": v.distance_m,
                         "visited_at": ts,
                         "client_uuid": v.client_uuid,
+                        "rating": v.rating,
+                        "comment": v.comment,
                     },
                     "id": v.id,
                     "poi_id": v.poi_id,
                     "distance_m": v.distance_m,
                     "visited_at": ts,
+                    "rating": v.rating,
+                    "comment": v.comment,
                 }
             )
         # Not visited - check if POI exists to return 404 vs collected false
@@ -433,6 +474,8 @@ async def list_my_visits(
                 "visited_at": v.visited_at.isoformat() if v.visited_at else None,
                 "client_uuid": v.client_uuid,
                 "visited_at_raw": v.visited_at.isoformat() if v.visited_at else None,
+                "rating": v.rating,
+                "comment": v.comment,
             }
         )
     return JSONResponse(content=payload)

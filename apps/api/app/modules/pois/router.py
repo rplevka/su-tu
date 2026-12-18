@@ -16,6 +16,7 @@ from app.core.redis import redis_client
 from app.modules.auth.dependencies import get_optional_current_user
 from app.modules.auth.models import User
 from app.modules.pois import service
+from app.modules.visits import service as visits_service
 
 router = APIRouter()
 
@@ -373,6 +374,19 @@ async def pois_map(
         return JSONResponse(content=payload, headers={"X-Cache": "BYPASS"})
     await _cache_set(ck, payload)
     return JSONResponse(content=payload, headers={"X-Cache": "MISS"})
+
+
+@router.get("/pois/{poi_id}/visits")
+async def get_poi_visit_book(
+    poi_id: int,
+    current_user: User | None = Depends(get_optional_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    viewer_id = current_user.id if current_user is not None else None
+    book = await visits_service.get_poi_visit_book(session, poi_id, viewer_id)
+    if book is None:
+        return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")
+    return JSONResponse(content=book)
 
 
 @router.get("/pois/{poi_id}")
