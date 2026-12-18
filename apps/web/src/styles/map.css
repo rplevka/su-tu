@@ -632,3 +632,154 @@
     transition: none;
   }
 }
+
+/* Visit book and review picker */
+.visit-review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  margin-top: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  background: #eff6ff;
+}
+
+.visit-review__title {
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.visit-review__stars {
+  display: flex;
+  gap: 4px;
+}
+
+.visit-review__star {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #94a3b8;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.visit-review__star--active {
+  color: #f59e0b;
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.visit-review__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.visit-review__comment {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  resize: vertical;
+}
+
+.visit-review__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.visit-review__msg {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #166534;
+}
+
+.visit-book {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.visit-book h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.visit-book__muted,
+.visit-book__last,
+.visit-book__login,
+.visit-book__empty {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.visit-book__count {
+  font-weight: 600;
+  font-size: 13px;
+  color: #334155;
+}
+
+.visit-book__average {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b45309;
+}
+
+.visit-book__list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.visit-book__entry {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: #f8fafc;
+}
+
+.visit-book__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.visit-book__mine {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #dbeafe;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.visit-book__date {
+  margin-left: auto;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.visit-book__stars {
+  margin-top: 2px;
+  color: #f59e0b;
+  letter-spacing: 1px;
+}
+
+.visit-book__comment {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #334155;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
