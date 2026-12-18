@@ -806,6 +806,36 @@ export async function fetchMyVisits(): Promise<MyVisit[]> {
  * so callers can show row-level errors for 403 forbidden plus 404 not-found
  * plus 410 expired without clearing the list.
  */
+/** GET /pois/{id}/visits - visit book, gated by auth on the server. */
+export async function fetchPoiVisitBook(poiId: number): Promise<PoiVisitBook> {
+  const res = await apiFetch(`/pois/${poiId}/visits`);
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /pois/${poiId}/visits failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as PoiVisitBook;
+}
+
+/** PUT /visits/{id}/review - owner sets 1 to 5 stars and optional comment. */
+export async function saveVisitReview(
+  visitId: number,
+  input: { rating: number; comment?: string | null },
+): Promise<VisitReview> {
+  const body: { rating: number; comment?: string | null } = { rating: input.rating };
+  if (input.comment != null && input.comment.trim() !== "") {
+    body.comment = input.comment.trim();
+  }
+  const res = await apiFetch(`/visits/${visitId}/review`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PUT /visits/${visitId}/review failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as VisitReview;
+}
+
 export async function deleteVisit(visitId: number): Promise<number> {
   const res = await apiFetch(`/visits/${visitId}`, { method: "DELETE" });
   if (res.status === 401) {
@@ -869,6 +899,33 @@ export type VisitSuccess = {
   total_points?: number;
   next_revisit_at?: string | null;
   revisit_capped?: boolean;
+};
+
+export type PoiVisitEntry = {
+  visit_id: number;
+  user_id: number;
+  display_name: string;
+  avatar_updated_at: string | null;
+  visited_at: string | null;
+  rating: number | null;
+  comment: string | null;
+  is_mine: boolean;
+};
+
+export type PoiVisitBook = {
+  visit_count: number;
+  last_visit_at: string | null;
+  rating_count?: number;
+  average_rating?: number | null;
+  entries?: PoiVisitEntry[];
+};
+
+export type VisitReview = {
+  visit_id: number;
+  poi_id: number;
+  rating: number;
+  comment: string | null;
+  reviewed_at: string;
 };
 
 export type ProblemJson = {
