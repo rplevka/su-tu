@@ -5,7 +5,7 @@ from datetime import datetime
 import sqlalchemy as sa
 from geoalchemy2 import Geography
 from geoalchemy2.elements import WKBElement
-from sqlalchemy import Index, Text
+from sqlalchemy import CheckConstraint, Index, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -14,9 +14,18 @@ from app.core.db import Base
 class Visit(Base):
     __tablename__ = "visits"
     __table_args__ = (
+        CheckConstraint(
+            "rating IS NULL OR (rating >= 1 AND rating <= 5)",
+            name="visits_rating_check",
+        ),
+        CheckConstraint(
+            "comment IS NULL OR char_length(comment) <= 500",
+            name="visits_comment_check",
+        ),
         Index("ix_visits_user_id", "user_id"),
         Index("ix_visits_poi_id", "poi_id"),
         Index("ix_visits_user_poi_visited", "user_id", "poi_id", sa.text("visited_at DESC")),
+        Index("ix_visits_poi_id_visited_at", "poi_id", sa.text("visited_at DESC")),
         Index("ix_visits_fix_geom", "fix_geom", postgresql_using="gist"),
     )
 
@@ -44,6 +53,11 @@ class Visit(Base):
     )
     validation_code: Mapped[str | None] = mapped_column(Text, nullable=True)
     poi_visit_rank: Mapped[int | None] = mapped_column(sa.Integer, nullable=True)
+    rating: Mapped[int | None] = mapped_column(sa.SmallInteger, nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), nullable=True
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
     )

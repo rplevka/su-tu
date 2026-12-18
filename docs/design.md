@@ -447,6 +447,8 @@ POIs:
   GET  /pois/map?bbox=&zoom=&category=&status=published&collected=all
                                  (map payload: points or server clusters, §10)
   GET  /pois/{id}
+  GET  /pois/{id}/visits         public: {visit_count, last_visit_at}
+                                 signed in: adds entries, rating_count, average_rating
   GET  /pois/near?lat=&lon=&radius_m=&category=&status=published&search=&collected=all
                                  (alternative to bbox for list view)
   collected=all|collected|not_collected; anonymous collected=collected returns
@@ -459,6 +461,7 @@ Visits:
                                  409 REVISIT_COOLDOWN {next_revisit_at} before cooldown
   GET  /visits/me                (history)
   GET  /visits/me?poi_id=        (check if collected)
+  PUT  /visits/{id}/review       {rating: 1..5, comment?} owner only, visit book entry
   DELETE /visits/{id}            (undo own visit within 24h, soft delete + ledger reversal)
 
 Leaderboard (public):
@@ -620,6 +623,9 @@ CREATE TABLE visits (
   is_verified   BOOLEAN NOT NULL DEFAULT TRUE,
   validation_code TEXT,                     -- 'OK'|'TOO_FAR' etc if storing attempts
   poi_visit_rank INT,                       -- first-visit order per POI; null on revisit
+  rating        SMALLINT CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+  comment       TEXT CHECK (comment IS NULL OR char_length(comment) <= 500),
+  reviewed_at   TIMESTAMPTZ,
   deleted_at    TIMESTAMPTZ,                -- 24h undo is a soft delete
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -627,6 +633,7 @@ CREATE INDEX ON visits (user_id);
 CREATE INDEX ON visits (poi_id);
 CREATE INDEX ON visits USING GIST (fix_geom);
 CREATE INDEX ON visits (user_id, poi_id, visited_at DESC);
+CREATE INDEX ON visits (poi_id, visited_at DESC);
 
 -- Append-only points ledger: awards, discovery bonuses, revisits, reversals
 CREATE TABLE point_events (
@@ -803,6 +810,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-11 | Invite-only registration via an `invitations` table with SHA-256-hashed single-use tokens, a `REGISTRATION_MODE` of `open` or `invite`, and free advisory CI scanning (Trivy, OSV-Scanner) | Live app opens to friends only; revocable, expiring, email-bindable invites beat a shared secret; hashes keep raw tokens out of the DB; free scanners need no token or budget. Trivy CRITICAL and HIGH plus OSV are report-only for this slice because the current lockfiles carry known findings - blocking returns after dependency remediation | Yes - flip to `open`, drop the table; make scans blocking |
 | 2026-12-11 | Trivy `v0.77.0` blocks CRITICAL and HIGH findings; dependency remediation fixes the existing lockfile findings; OSV-Scanner stays report-only | A blocking gate keeps vulnerable dependencies out; every finding had a fixed version, so no suppression was needed. OSV stays advisory because it covers a broader advisory feed without a severity filter | Yes - raise or lower the severity threshold |
 | 2026-12-12 | Map clustering moves server-side in `GET /pois/map`; web no longer loads full POI sets or clusters client-side. Points are served at zoom 14+ or at 1000 or fewer POIs per viewport, otherwise a 24x24 grid of clusters | 27,400+ published POIs make full-load and client supercluster untenable; one request per settled viewport keeps payloads bounded and caches per bbox and zoom. Replaces the earlier >10k trigger in §10 with the shipped point limit | Yes - tune `MAP_POINT_LIMIT`, `MAP_POINT_ZOOM`, or grid size |
+| 2026-12-18 | Each visit can carry a 1 to 5 star rating and optional 500 character comment; the POI visit book shows entries only to signed-in users, while anonymous viewers see only visit count and last visit date | Turns visits into a shared log without exposing who visited to anonymous traffic; one review per visit row keeps undo and soft delete consistent; no new social graph or notification system | Yes - add comment-only edits, moderation, or public summaries later |
 
 Append new rows when future sessions change direction - do not edit history.
 

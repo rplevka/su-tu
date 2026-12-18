@@ -268,6 +268,65 @@ async def create_visit(
     return visit, breakdown
 
 
+async def get_poi_visit_book(
+    session: AsyncSession, poi_id: int, viewer_id: int | None
+) -> dict[str, Any] | None:
+    """Visit book for a POI.
+
+    Unauthenticated viewers receive only the visit count and last visit date.
+    Authenticated viewers receive every non-deleted entry with the author,
+    rating, and comment.
+    """
+    poi = await session.get(Poi, poi_id)
+    if poi is None or poi.status != "published":
+        return None
+
+    rows = (
+        await session.execute(
+            select(Visit, User)
+            .join(User, Visit.user_id == User.id)
+            .where(Visit.poi_id == poi_id, Visit.deleted_at.is_(None))
+            .order_by(Visit.visited_at.desc().nullslast(), Visit.id.desc())
+        )
+    ).all()
+    visit_count = len(rows)
+    last_visit = rows[0][0].visited_at if rows else None
+
+    if viewer_id is None:
+        return {
+            "visit_count": visit_count,
+            "last_visit_at": _iso(last_visit),
+        }
+
+    entries: list[dict[str, Any]] = []
+    ratings: list[int] = []
+    for visit, user in rows:
+        visited = visit.visited_at or visit.created_at
+        if visit.rating is not None:
+            ratings.append(visit.rating)
+        entries.append(
+            {
+                "visit_id": visit.id,
+                "user_id": user.id,
+                "display_name": user.display_name,
+                "avatar_updated_at": _iso(user.avatar_updated_at),
+                "visited_at": _iso(visited),
+                "rating": visit.rating,
+                "comment": visit.comment,
+                "is_mine": viewer_id == user.id,
+            }
+        )
+
+    average_rating = round(sum(ratings) / len(ratings), 2) if ratings else None
+    return {
+        "visit_count": visit_count,
+        "last_visit_at": _iso(last_visit),
+        "rating_count": len(ratings),
+        "average_rating": average_rating,
+        "entries": entries,
+    }
+
+
 async def soft_delete_visit(
     session: AsyncSession, *, visit: Visit, now: datetime | None = None
 ) -> bool:
@@ -333,4 +392,6 @@ def format_visit_response(
         "total_points": total_points if total_points is not None else 0,
         "next_revisit_at": _iso(next_revisit_at),
         "revisit_capped": breakdown.revisit_capped if breakdown is not None else False,
+        "rating": visit.rating,
+        "comment": visit.comment,
     }

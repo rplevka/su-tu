@@ -512,6 +512,33 @@ export type VisitSuccess = {
   revisit_capped?: boolean;
 };
 
+export type PoiVisitEntry = {
+  visit_id: number;
+  user_id: number;
+  display_name: string;
+  avatar_updated_at: string | null;
+  visited_at: string | null;
+  rating: number | null;
+  comment: string | null;
+  is_mine: boolean;
+};
+
+export type PoiVisitBook = {
+  visit_count: number;
+  last_visit_at: string | null;
+  rating_count?: number;
+  average_rating?: number | null;
+  entries?: PoiVisitEntry[];
+};
+
+export type VisitReview = {
+  visit_id: number;
+  poi_id: number;
+  rating: number;
+  comment: string | null;
+  reviewed_at: string;
+};
+
 export type ProblemJson = {
   code: string;
   type: string;
@@ -626,6 +653,30 @@ export async function deleteVisit(visitId: number): Promise<number> {
     // empty body - fall through to visitId
   }
   return visitId;
+}
+
+/** GET /pois/{id}/visits - visit book, gated by authentication on the server. */
+export async function fetchPoiVisitBook(poiId: number): Promise<PoiVisitBook> {
+  const res = await apiFetch(`/pois/${poiId}/visits`);
+  if (!res.ok) return apiFailure(res, "GET /pois/${poiId}/visits failed");
+  return (await res.json()) as PoiVisitBook;
+}
+
+/** PUT /visits/{id}/review - owner sets 1 to 5 stars and an optional comment. */
+export async function saveVisitReview(
+  visitId: number,
+  input: { rating: number; comment?: string | null },
+): Promise<VisitReview> {
+  const body: { rating: number; comment?: string | null } = { rating: input.rating };
+  if (input.comment != null && input.comment.trim() !== "") {
+    body.comment = input.comment.trim();
+  }
+  const res = await apiFetch(`/visits/${visitId}/review`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return apiFailure(res, "PUT /visits/${visitId}/review failed");
+  return (await res.json()) as VisitReview;
 }
 
 export type RegistrationMode = "open" | "invite";

@@ -10,7 +10,16 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
@@ -18,9 +27,12 @@ import { categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
 import type { Locale } from "@su-tu/shared";
 import {
   VisitApiError,
+  fetchPoiVisitBook,
   newClientUuid,
   postVisit,
+  saveVisitReview,
   type PoiFeature,
+  type PoiVisitBook,
   type PostVisitInput,
   type VisitSuccess,
 } from "../lib/api";
@@ -198,6 +210,13 @@ export default function MapScreen({
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
   const [visitResult, setVisitResult] = useState<VisitSuccess | null>(null);
+  const [book, setBook] = useState<PoiVisitBook | null>(null);
+  const [bookLoading, setBookLoading] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
   const sheetAnim = useRef(new Animated.Value(400)).current;
   const mapSource = useMemo(
@@ -287,6 +306,30 @@ export default function MapScreen({
     setCollectMsg(null);
     setCollectOk(false);
     setVisitResult(null);
+    setBook(null);
+    setReviewOpen(false);
+    setReviewRating(0);
+    setReviewComment("");
+    setReviewMsg(null);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (selectedId == null) return;
+    let cancelled = false;
+    setBookLoading(true);
+    fetchPoiVisitBook(selectedId)
+      .then((data) => {
+        if (!cancelled) setBook(data);
+      })
+      .catch(() => {
+        if (!cancelled) setBook(null);
+      })
+      .finally(() => {
+        if (!cancelled) setBookLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedId]);
 
   // Replay the pending offline queue on mount with selected set.
@@ -458,6 +501,33 @@ export default function MapScreen({
             ? t("detail.regularFinder")
             : null;
 
+  const refreshBook = async (poiId: number) => {
+    try {
+      setBook(await fetchPoiVisitBook(poiId));
+    } catch {
+      // keep the existing book when refresh fails
+    }
+  };
+
+  const handleSaveReview = async () => {
+    if (!visitResult || reviewRating < 1 || reviewSaving) return;
+    setReviewSaving(true);
+    setReviewMsg(null);
+    try {
+      await saveVisitReview(visitResult.id, {
+        rating: reviewRating,
+        comment: reviewComment,
+      });
+      setReviewMsg(t("detail.reviewSaved"));
+      setReviewOpen(false);
+      if (selectedId != null) void refreshBook(selectedId);
+    } catch {
+      setReviewMsg(t("detail.reviewFailed"));
+    } finally {
+      setReviewSaving(false);
+    }
+  };
+
   const handleCollect = async () => {
     if (!selected || !userLocation || collecting || selectedCollected) return;
     setCollecting(true);
@@ -491,10 +561,15 @@ export default function MapScreen({
       }
       setCollectOk(true);
       setVisitResult(visit);
+      setReviewRating(0);
+      setReviewComment("");
+      setReviewMsg(null);
+      setReviewOpen(!visit.was_already_collected);
       setCollectMsg(
         visit.was_already_collected ? t("detail.alreadyCollected") : t("detail.collectedOk"),
       );
       onCollected?.(visit);
+      void refreshBook(selected.properties.id);
       // Replay the queue on next successful collect.
       try {
         await flushPendingQueue();
@@ -612,6 +687,7 @@ export default function MapScreen({
           ]}
           testID="poi-detail"
         >
+          <ScrollView style={styles.detailScroll} keyboardShouldPersistTaps="handled">
           <Text style={styles.detailName}>{selected.properties.name}</Text>
           <Text style={styles.detailMeta}>
             {selected.properties.category_slug === "soutok"
@@ -692,6 +768,133 @@ export default function MapScreen({
               )}
             </View>
           )}
+          {reviewOpen && visitResult && (
+            <View style={styles.reviewBox} testID="review-form">
+              <Text style={styles.reviewTitle}>{t("detail.reviewPrompt")}</Text>
+              <View style={styles.starRow} accessibilityRole="radiogroup">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <TouchableOpacity
+                    key={star}
+                    style={[
+                      styles.starButton,
+                      reviewRating >= star && styles.starButtonActive,
+                    ]}
+                    accessibilityRole="radio"
+                    accessibilityLabel={t("detail.reviewStarLabel", { stars: star })}
+                    accessibilityState={{ checked: reviewRating === star }}
+                    testID={`review-star-${star}`}
+                    onPress={() => setReviewRating(star)}
+                  >
+                    <Text
+                      style={[
+                        styles.starText,
+                        reviewRating >= star && styles.starTextActive,
+                      ]}
+                    >
+                      ★
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TextInput
+                style={styles.reviewInput}
+                placeholder={t("detail.reviewComment")}
+                maxLength={500}
+                multiline
+                value={reviewComment}
+                onChangeText={setReviewComment}
+                testID="review-comment"
+              />
+              <View style={styles.reviewActions}>
+                <TouchableOpacity
+                  style={[
+                    styles.reviewSave,
+                    (reviewRating < 1 || reviewSaving) && styles.collectButtonDisabled,
+                  ]}
+                  disabled={reviewRating < 1 || reviewSaving}
+                  onPress={() => void handleSaveReview()}
+                  testID="review-save"
+                >
+                  <Text style={styles.collectText}>{t("detail.reviewSave")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.reviewSkip}
+                  disabled={reviewSaving}
+                  onPress={() => {
+                    setReviewOpen(false);
+                    setReviewMsg(null);
+                  }}
+                  testID="review-skip"
+                >
+                  <Text style={styles.detailClose}>{t("detail.reviewSkip")}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+          {reviewMsg && (
+            <Text style={styles.collectOk} testID="review-msg">
+              {reviewMsg}
+            </Text>
+          )}
+          <View style={styles.bookBox} testID="visit-book">
+            <Text style={styles.bookTitle}>{t("detail.bookTitle")}</Text>
+            {bookLoading && (
+              <Text style={styles.detailMeta}>{t("common.loading")}</Text>
+            )}
+            {book && (
+              <>
+                <Text style={styles.detailMeta} testID="visit-book-count">
+                  {t("detail.bookCount", { count: book.visit_count })}
+                </Text>
+                {book.last_visit_at && (
+                  <Text style={styles.detailMeta} testID="visit-book-last">
+                    {t("detail.bookLastVisit", {
+                      date: formatCooldownDate(book.last_visit_at, locale),
+                    })}
+                  </Text>
+                )}
+                {book.entries === undefined ? (
+                  <Text style={styles.detailMeta} testID="visit-book-login">
+                    {t("detail.bookLoginHint")}
+                  </Text>
+                ) : book.entries.length === 0 ? (
+                  <Text style={styles.detailMeta}>{t("detail.bookEmpty")}</Text>
+                ) : (
+                  <>
+                    {book.average_rating != null && (
+                      <Text style={styles.bookAverage} testID="visit-book-average">
+                        {t("detail.bookAverage", {
+                          avg: book.average_rating,
+                          count: book.rating_count ?? 0,
+                        })}
+                      </Text>
+                    )}
+                    {book.entries.map((entry) => (
+                      <View
+                        key={entry.visit_id}
+                        style={styles.bookEntry}
+                        testID={`visit-entry-${entry.visit_id}`}
+                      >
+                        <Text style={styles.bookEntryName}>
+                          {entry.display_name}
+                          {entry.is_mine ? ` - ${t("detail.reviewMine")}` : ""}
+                        </Text>
+                        {entry.rating != null && (
+                          <Text style={styles.bookStars}>
+                            {"★".repeat(entry.rating)}
+                            {"☆".repeat(5 - entry.rating)}
+                          </Text>
+                        )}
+                        {entry.comment && (
+                          <Text style={styles.detailMeta}>{entry.comment}</Text>
+                        )}
+                      </View>
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </View>
           {!userLocation && !selectedCollected && (
             <Text style={styles.collectHint} testID="collect-hint">
               {t("detail.locateToEnable")}
@@ -700,6 +903,7 @@ export default function MapScreen({
           <TouchableOpacity onPress={closeDetail} accessibilityRole="button">
             <Text style={styles.detailClose}>{t("map.close")}</Text>
           </TouchableOpacity>
+          </ScrollView>
         </Animated.View>
       )}
     </View>
@@ -803,11 +1007,73 @@ const styles = StyleSheet.create({
     left: 12,
     right: 12,
     bottom: 12,
+    maxHeight: "78%",
     backgroundColor: "#fff",
     padding: 12,
     borderRadius: 12,
     elevation: 3,
   },
+  detailScroll: { flexGrow: 0 },
+  reviewBox: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#bfdbfe",
+    backgroundColor: "#eff6ff",
+  },
+  reviewTitle: { fontWeight: "700", color: "#1e3a8a" },
+  starRow: { flexDirection: "row", gap: 4, marginTop: 6 },
+  starButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  starButtonActive: { borderColor: "#f59e0b", backgroundColor: "#fffbeb" },
+  starText: { fontSize: 22, color: "#94a3b8" },
+  starTextActive: { color: "#f59e0b" },
+  reviewInput: {
+    marginTop: 8,
+    minHeight: 64,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: "#fff",
+    color: "#0f172a",
+  },
+  reviewActions: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
+  reviewSave: {
+    backgroundColor: "#1e40af",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  reviewSkip: { paddingVertical: 8 },
+  bookBox: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#e2e8f0",
+  },
+  bookTitle: { fontSize: 15, fontWeight: "700", marginBottom: 4 },
+  bookAverage: { fontSize: 13, fontWeight: "600", color: "#b45309", marginTop: 4 },
+  bookEntry: {
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    backgroundColor: "#f8fafc",
+  },
+  bookEntryName: { fontSize: 13, fontWeight: "600", color: "#0f172a" },
+  bookStars: { fontSize: 13, color: "#f59e0b", marginTop: 2 },
   detailName: { fontSize: 16, fontWeight: "600" },
   detailMeta: { fontSize: 13, color: "#475569", marginTop: 2 },
   detailPoints: { fontSize: 13, color: "#1e40af", marginTop: 2, fontWeight: "600" },

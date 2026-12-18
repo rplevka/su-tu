@@ -1,7 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { PoiFeature, PostVisitInput, VisitSuccess } from "../lib/api";
-import { VisitApiError, haversineMeters, mapyCzUrl, postVisit } from "../lib/api";
+import type {
+  PoiFeature,
+  PoiVisitBook,
+  PostVisitInput,
+  VisitSuccess,
+} from "../lib/api";
+import {
+  VisitApiError,
+  fetchPoiVisitBook,
+  haversineMeters,
+  mapyCzUrl,
+  postVisit,
+  saveVisitReview,
+} from "../lib/api";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
@@ -42,20 +54,52 @@ export function BottomSheet({
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
   const [visitResult, setVisitResult] = useState<VisitSuccess | null>(null);
+  const [book, setBook] = useState<PoiVisitBook | null>(null);
+  const [bookLoading, setBookLoading] = useState(false);
+  const [bookError, setBookError] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [detent, setDetent] = useState<SheetDetent>("peek");
   const dragStartY = useRef<number | null>(null);
   const dragged = useRef(false);
 
   const poiId = poi?.properties.id ?? null;
+
+  const refreshBook = useCallback(async (id: number) => {
+    setBookLoading(true);
+    setBookError(null);
+    try {
+      setBook(await fetchPoiVisitBook(id));
+    } catch {
+      setBookError("book_failed");
+    } finally {
+      setBookLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setCollecting(false);
     setCollectMsg(null);
     setCollectOk(false);
     setVisitResult(null);
+    setBook(null);
+    setBookError(null);
+    setReviewOpen(false);
+    setReviewRating(0);
+    setReviewComment("");
+    setReviewMsg(null);
     setDetent("peek");
     dragStartY.current = null;
     dragged.current = false;
   }, [poiId]);
+
+  useEffect(() => {
+    if (poiId == null) return;
+    void refreshBook(poiId);
+  }, [poiId, refreshBook]);
 
   // Replay the pending offline queue on mount with poi set.
   useEffect(() => {
@@ -86,10 +130,15 @@ export function BottomSheet({
       const visit = await postVisit(payload);
       setCollectOk(true);
       setVisitResult(visit);
+      setReviewRating(0);
+      setReviewComment("");
+      setReviewMsg(null);
+      setReviewOpen(!visit.was_already_collected);
       setCollectMsg(
         visit.was_already_collected ? t("detail.alreadyCollected") : t("detail.collectedOk"),
       );
       onCollected?.(visit);
+      if (typeof poiId === "number") void refreshBook(poiId);
       // Replay the queue on next successful collect.
       try {
         await flushPendingQueue();
@@ -220,6 +269,25 @@ export function BottomSheet({
       } catch {
         window.prompt(t("common.copyLink"), shareUrl);
       }
+    }
+  };
+
+  const handleSaveReview = async () => {
+    if (!visitResult || reviewRating < 1 || reviewSaving) return;
+    setReviewSaving(true);
+    setReviewMsg(null);
+    try {
+      await saveVisitReview(visitResult.id, {
+        rating: reviewRating,
+        comment: reviewComment,
+      });
+      setReviewMsg(t("detail.reviewSaved"));
+      setReviewOpen(false);
+      if (typeof poiId === "number") void refreshBook(poiId);
+    } catch {
+      setReviewMsg(t("detail.reviewFailed"));
+    } finally {
+      setReviewSaving(false);
     }
   };
 
@@ -422,6 +490,69 @@ export function BottomSheet({
           </div>
         )}
 
+        {reviewOpen && visitResult && (
+          <div className="visit-review" data-testid="review-form">
+            <div className="visit-review__title">{t("detail.reviewPrompt")}</div>
+            <div className="visit-review__stars" role="radiogroup" aria-label={t("detail.reviewRating")}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  className={`visit-review__star${reviewRating >= star ? " visit-review__star--active" : ""}`}
+                  aria-label={t("detail.reviewStarLabel", { stars: star })}
+                  aria-checked={reviewRating === star}
+                  role="radio"
+                  data-testid={`review-star-${star}`}
+                  onClick={() => setReviewRating(star)}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+            <label className="visit-review__label" htmlFor="visit-review-comment">
+              {t("detail.reviewComment")}
+            </label>
+            <textarea
+              id="visit-review-comment"
+              className="visit-review__comment"
+              data-testid="review-comment"
+              maxLength={500}
+              rows={3}
+              value={reviewComment}
+              onChange={(event) => setReviewComment(event.target.value)}
+            />
+            <div className="visit-review__actions">
+              <button
+                type="button"
+                className="btn btn--primary btn--small"
+                data-testid="review-save"
+                disabled={reviewRating < 1 || reviewSaving}
+                onClick={() => void handleSaveReview()}
+              >
+                {t("detail.reviewSave")}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--small"
+                data-testid="review-skip"
+                disabled={reviewSaving}
+                onClick={() => {
+                  setReviewOpen(false);
+                  setReviewMsg(null);
+                }}
+              >
+                {t("detail.reviewSkip")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {reviewMsg && (
+          <div className="visit-review__msg" data-testid="review-msg" role="status">
+            {reviewMsg}
+          </div>
+        )}
+
         <div
           id="poi-sheet-details"
           className="poi-sheet__details"
@@ -457,6 +588,83 @@ export function BottomSheet({
               </dl>
             </details>
           )}
+
+          <div className="visit-book" data-testid="visit-book">
+            <h3>{t("detail.bookTitle")}</h3>
+            {bookLoading && <div className="visit-book__muted">{t("common.loading")}</div>}
+            {bookError && (
+              <div className="visit-book__error" role="alert">{t("detail.bookFailed")}</div>
+            )}
+            {book && (
+              <>
+                <div className="visit-book__count" data-testid="visit-book-count">
+                  {t("detail.bookCount", { count: book.visit_count })}
+                </div>
+                {book.last_visit_at && (
+                  <div className="visit-book__last" data-testid="visit-book-last">
+                    {t("detail.bookLastVisit", {
+                      date: new Date(book.last_visit_at).toLocaleDateString(),
+                    })}
+                  </div>
+                )}
+                {book.entries === undefined ? (
+                  <div className="visit-book__login" data-testid="visit-book-login">
+                    {t("detail.bookLoginHint")}
+                  </div>
+                ) : book.entries.length === 0 ? (
+                  <div className="visit-book__empty">{t("detail.bookEmpty")}</div>
+                ) : (
+                  <>
+                    {book.average_rating != null && (
+                      <div className="visit-book__average" data-testid="visit-book-average">
+                        {t("detail.bookAverage", {
+                          avg: book.average_rating,
+                          count: book.rating_count ?? 0,
+                        })}
+                      </div>
+                    )}
+                    <ul className="visit-book__list">
+                      {book.entries.map((entry) => (
+                        <li
+                          key={entry.visit_id}
+                          className="visit-book__entry"
+                          data-testid={`visit-entry-${entry.visit_id}`}
+                        >
+                          <div className="visit-book__head">
+                            <strong>{entry.display_name}</strong>
+                            {entry.is_mine && (
+                              <span className="visit-book__mine">
+                                {t("detail.reviewMine")}
+                              </span>
+                            )}
+                            {entry.visited_at && (
+                              <span className="visit-book__date">
+                                {new Date(entry.visited_at).toLocaleDateString()}
+                              </span>
+                            )}
+                          </div>
+                          {entry.rating != null && (
+                            <div
+                              className="visit-book__stars"
+                              aria-label={t("detail.reviewStarLabel", {
+                                stars: entry.rating,
+                              })}
+                            >
+                              {"★".repeat(entry.rating)}
+                              {"☆".repeat(5 - entry.rating)}
+                            </div>
+                          )}
+                          {entry.comment && (
+                            <p className="visit-book__comment">{entry.comment}</p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </>
+            )}
+          </div>
 
           <div className="poi-sheet__coords">
             <div>
