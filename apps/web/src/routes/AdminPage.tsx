@@ -5,6 +5,7 @@ import { useI18n } from "../i18n/LanguageContext";
 import { UserError, userMessage } from "../lib/errors";
 import { AdminMovePinMap } from "../components/AdminMovePinMap";
 import { AdminReviewMap } from "../components/AdminReviewMap";
+import { AdminUsersPanel } from "../components/AdminUsersPanel";
 import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
 import {
   createInvitation,
@@ -1333,6 +1334,7 @@ export function AdminPage() {
           <h2 className="admin-group__title">{t("admin.groupUsers")}</h2>
           <p className="admin-group__hint">{t("admin.groupUsersHint")}</p>
           <div className="admin-card">
+      <AdminUsersPanel currentUserId={me.id} />
       <section
         className="admin-subsection"
         data-testid="invitations-section"
