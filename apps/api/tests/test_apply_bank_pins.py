@@ -35,12 +35,21 @@ def test_select_wedge_rows_keeps_only_wedge_tip() -> None:
                 "pin_lat": 48.001,
                 "moved_m": 8.0,
             },
+            {
+                "source_key": "osm:node:4",
+                "pin_rule": "river_mouth",
+                "original_lon": 17.0,
+                "original_lat": 48.0,
+                "pin_lon": 17.01,
+                "pin_lat": 48.005,
+                "moved_m": 956.0,
+            },
         ]
     }
 
     rows = select_wedge_rows(payload)
 
-    assert [row["source_key"] for row in rows] == ["osm:node:1", "osm:node:3"]
+    assert [row["source_key"] for row in rows] == ["osm:node:1", "osm:node:3", "osm:node:4"]
 
 
 def test_pin_metadata_records_rule_and_original_coordinates() -> None:

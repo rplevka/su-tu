@@ -26,6 +26,8 @@ from etl.pbf_confluences import (
 _M_PER_DEG_LAT = 110_540.0
 _M_PER_DEG_LON = 111_320.0
 _GRID_DEG = 0.01
+LAKE_MIN_AREA_M2 = 10000.0
+RIVER_MOUTH_MAX_M = 3000.0
 
 
 def _norm_angle(value: float) -> float:
@@ -175,6 +177,140 @@ def _to_lon_lat(
     dx, dy = local
     scale = _M_PER_DEG_LON * math.cos(math.radians(lat))
     return lon + dx / scale, lat + dy / _M_PER_DEG_LAT
+
+
+def polygon_area_m2(
+    polygon: Sequence[tuple[float, float]],
+    origin: tuple[float, float],
+) -> float:
+    """Return the planar area of a lon/lat ring in square metres."""
+    points = list(polygon)
+    if len(points) > 1 and points[0] == points[-1]:
+        points = points[:-1]
+    if len(points) < 3:
+        return 0.0
+    local = [_local_vector(origin, point)[:2] for point in points]
+    doubled = 0.0
+    for index, point in enumerate(local):
+        nxt = local[(index + 1) % len(local)]
+        doubled += point[0] * nxt[1] - nxt[0] * point[1]
+    return abs(doubled) / 2.0
+
+
+def _segment_intersection(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    q0: tuple[float, float],
+    q1: tuple[float, float],
+) -> tuple[float, float, float] | None:
+    """Return (t, lon, lat) where segment p0-p1 crosses q0-q1, or None."""
+    r = (p1[0] - p0[0], p1[1] - p0[1])
+    s = (q1[0] - q0[0], q1[1] - q0[1])
+    denom = _cross2(r, s)
+    if abs(denom) < 1e-15:
+        return None
+    qp = (q0[0] - p0[0], q0[1] - p0[1])
+    t = _cross2(qp, s) / denom
+    u = _cross2(qp, r) / denom
+    if -1e-12 <= t <= 1.0 + 1e-12 and -1e-12 <= u <= 1.0 + 1e-12:
+        return t, p0[0] + t * r[0], p0[1] + t * r[1]
+    return None
+
+
+def _first_boundary_crossing(
+    previous: tuple[float, float],
+    point: tuple[float, float],
+    polygon: Sequence[tuple[float, float]],
+) -> tuple[float, float] | None:
+    ring = list(polygon)
+    if len(ring) < 2:
+        return None
+    best: tuple[float, float, float] | None = None
+    for start, end in zip(ring, ring[1:] + ring[:1], strict=True):
+        hit = _segment_intersection(previous, point, start, end)
+        if hit is None:
+            continue
+        if best is None or hit[0] < best[0]:
+            best = hit
+    if best is None:
+        return None
+    return best[1], best[2]
+
+
+def find_river_mouth(
+    polygons: Iterable[Sequence[tuple[float, float]]],
+    *,
+    candidate: ConfluenceCandidate,
+    ways_by_id: Mapping[int, WayRecord],
+    coords: Mapping[int, tuple[float, float]],
+    crossing: tuple[float, float],
+    max_distance_m: float = RIVER_MOUTH_MAX_M,
+    min_area_m2: float = LAKE_MIN_AREA_M2,
+) -> tuple[float, float, float] | None:
+    """Pin where the tributary way first leaves a lake or reservoir.
+
+    The largest-priority tributary way ending at the confluence node is walked
+    upstream. The first intersection with the boundary of a containing water
+    area of at least ``min_area_m2`` becomes the pin. This keeps submerged
+    confluences on the visitable bank at the tributary mouth instead of the
+    middle of the water.
+    """
+    lakes = [
+        list(polygon)
+        for polygon in polygons
+        if polygon_area_m2(polygon, crossing) >= min_area_m2
+    ]
+    if not lakes:
+        return None
+
+    ranked: list[tuple[tuple[int, int, float, int], WayRecord, list[int]]] = []
+    for way_id in sorted(candidate.way_ids):
+        way = ways_by_id.get(way_id)
+        if way is None or way.name not in candidate.names or len(way.node_refs) < 2:
+            continue
+        refs = way.node_refs
+        if refs[-1] == candidate.node_id:
+            upstream_refs = list(reversed(refs[:-1]))
+            endpoint_rank = 0
+        else:
+            try:
+                index = refs.index(candidate.node_id)
+            except ValueError:
+                continue
+            if index <= 0 or index >= len(refs) - 1:
+                continue
+            upstream_refs = list(reversed(refs[:index]))
+            endpoint_rank = 1
+        kind_rank = 0 if way.waterway == "stream" else 1 if way.waterway == "river" else 2
+        ranked.append(((kind_rank, endpoint_rank, way.width_m, way.way_id), way, upstream_refs))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda item: item[0])
+    _, _way, upstream_refs = ranked[0]
+
+    previous = coords.get(candidate.node_id, crossing)
+    for node_ref in upstream_refs:
+        point = coords.get(node_ref)
+        if point is None:
+            break
+        crossings: list[tuple[float, float]] = []
+        for lake in lakes:
+            if point_in_polygon(point, lake):
+                continue
+            hit = _first_boundary_crossing(previous, point, lake)
+            if hit is not None:
+                crossings.append(hit)
+        if crossings:
+            lon, lat = min(
+                crossings,
+                key=lambda hit: _local_vector(crossing, hit)[2],
+            )
+            distance = _local_vector(crossing, (lon, lat))[2]
+            if 0 < distance <= max_distance_m:
+                return lon, lat, distance
+            return None
+        previous = point
+    return None
 
 
 def find_synthetic_bank_vertex(
@@ -377,6 +513,7 @@ def build_bank_pins(
     candidates: Sequence[ConfluenceCandidate],
     *,
     max_distance_m: float = 300.0,
+    river_mouth_max_m: float = RIVER_MOUTH_MAX_M,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     ways, _infra_nodes, polygons = read_bank_inputs(pbf_path)
     ways_by_id = {way.way_id: way for way in ways}
@@ -406,6 +543,7 @@ def build_bank_pins(
         "total": len(candidates),
         "wedge_tip": 0,
         "synthetic_bank": 0,
+        "river_mouth": 0,
         "crossing": 0,
         "no_upstream": 0,
         "no_water": 0,
@@ -439,8 +577,23 @@ def build_bank_pins(
                     excluded_points=excluded_points,
                 )
                 if result is None:
-                    reason = "no_wedge"
-                    stats["no_wedge"] += 1
+                    mouth = find_river_mouth(
+                        containing,
+                        candidate=candidate,
+                        ways_by_id=ways_by_id,
+                        coords=coords,
+                        crossing=original,
+                        max_distance_m=river_mouth_max_m,
+                    )
+                    if mouth is None:
+                        reason = "no_wedge"
+                        stats["no_wedge"] += 1
+                    else:
+                        pin = (mouth[0], mouth[1])
+                        moved_m = mouth[2]
+                        pin_rule = "river_mouth"
+                        reason = "lake_mouth"
+                        stats["river_mouth"] += 1
                 else:
                     pin = (result[0], result[1])
                     moved_m = result[2]
@@ -466,7 +619,7 @@ def build_bank_pins(
                     moved_m = synthetic[2]
                     pin_rule = "synthetic_bank"
                     stats["synthetic_bank"] += 1
-        if pin_rule in ("wedge_tip", "synthetic_bank"):
+        if pin_rule in ("wedge_tip", "synthetic_bank", "river_mouth"):
             stats["max_moved_m"] = max(stats["max_moved_m"], moved_m)
             stats["sum_moved_m"] += moved_m
         else:
@@ -486,7 +639,7 @@ def build_bank_pins(
                 "reason": reason,
             }
         )
-    moved = stats["wedge_tip"] + stats["synthetic_bank"]
+    moved = stats["wedge_tip"] + stats["synthetic_bank"] + stats["river_mouth"]
     if moved:
         stats["avg_moved_m"] = round(stats["sum_moved_m"] / moved, 1)
     else:
@@ -504,6 +657,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--candidates", required=True, help="Candidate JSON from pbf_confluences")
     parser.add_argument("--out", required=True, help="Output JSON path")
     parser.add_argument("--max-distance-m", type=float, default=300.0)
+    parser.add_argument("--river-mouth-max-m", type=float, default=RIVER_MOUTH_MAX_M)
     args = parser.parse_args(argv)
 
     payload = json.loads(Path(args.candidates).read_text(encoding="utf-8"))
@@ -512,13 +666,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         Path(args.pbf),
         candidates,
         max_distance_m=args.max_distance_m,
+        river_mouth_max_m=args.river_mouth_max_m,
     )
     output = {"stats": stats, "candidates": rows}
     Path(args.out).write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(stats, indent=2, ensure_ascii=False))
     printed = 0
     for row in rows:
-        if row["pin_rule"] in ("wedge_tip", "synthetic_bank"):
+        if row["pin_rule"] in ("wedge_tip", "synthetic_bank", "river_mouth"):
             print(
                 f"{row['source_key']} {row['pin_rule']} {row['names']} "
                 f"{row['original_lon']},{row['original_lat']} -> "
