@@ -278,6 +278,47 @@ def test_river_mouth_pins_where_stream_leaves_large_lake() -> None:
     assert distance == pytest.approx(0.005 * 110_540.0, rel=1e-3)
 
 
+def test_river_mouth_follows_connected_same_name_way_upstream() -> None:
+    lake = [
+        (-0.005, -0.005),
+        (-0.005, 0.005),
+        (0.005, 0.005),
+        (0.005, -0.005),
+        (-0.005, -0.005),
+    ]
+    ways = {
+        1: WayRecord(1, "B", (30, 20), waterway="stream", width_m=3.0),
+        2: WayRecord(2, "B", (40, 30), waterway="stream", width_m=3.0),
+    }
+    candidate = ConfluenceCandidate(
+        node_id=20,
+        lon=0.0,
+        lat=0.0,
+        names=("B",),
+        way_ids=(1,),
+    )
+    coords = {20: (0.0, 0.0), 30: (0.0, 0.002), 40: (0.0, 0.008)}
+    by_name_node: dict[tuple[str, int], list[WayRecord]] = {}
+    for way in ways.values():
+        for node_id in way.node_refs:
+            by_name_node.setdefault((way.name, node_id), []).append(way)
+
+    result = find_river_mouth(
+        [lake],
+        candidate=candidate,
+        ways_by_id=ways,
+        coords=coords,
+        crossing=(0.0, 0.0),
+        ways_by_name_node=by_name_node,
+    )
+
+    assert result is not None
+    lon, lat, distance = result
+    assert lon == pytest.approx(0.0, abs=1e-9)
+    assert lat == pytest.approx(0.005, abs=1e-9)
+    assert distance == pytest.approx(0.005 * 110_540.0, rel=1e-3)
+
+
 def test_river_mouth_ignores_small_ponds() -> None:
     pond = [
         (-0.0001, -0.0001),
