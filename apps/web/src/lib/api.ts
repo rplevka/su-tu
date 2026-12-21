@@ -806,6 +806,116 @@ export async function revokeInvitation(id: number): Promise<InvitationItem> {
   return data.invitation;
 }
 
+export type AdminUser = {
+  id: number;
+  email: string;
+  display_name: string;
+  role: string;
+  is_active: boolean;
+  created_at: string | null;
+  last_login_at: string | null;
+  points: number;
+  visit_count: number;
+  last_visit_at: string | null;
+};
+
+export type AdminUserListResponse = {
+  items: AdminUser[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type AdminUserStatusFilter = "all" | "active" | "inactive";
+
+export type ListAdminUsersParams = {
+  q?: string;
+  status?: AdminUserStatusFilter;
+  limit?: number;
+  offset?: number;
+};
+
+/** GET /admin/users - search accounts plus submission and points counters. */
+export async function listAdminUsers(
+  params: ListAdminUsersParams = {},
+): Promise<AdminUserListResponse> {
+  const q = new URLSearchParams();
+  if (params.q?.trim()) q.set("q", params.q.trim());
+  q.set("status", params.status ?? "all");
+  q.set("limit", String(params.limit ?? 50));
+  q.set("offset", String(params.offset ?? 0));
+  const res = await apiFetch(`/admin/users?${q.toString()}`);
+  if (!res.ok) return apiFailure(res, "GET /admin/users failed");
+  return (await res.json()) as AdminUserListResponse;
+}
+
+/** PATCH /admin/users/{id} - activate or deactivate an account. */
+export async function patchAdminUser(
+  userId: number,
+  input: { is_active: boolean },
+): Promise<AdminUser> {
+  const res = await apiFetch(`/admin/users/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return apiFailure(res, "PATCH /admin/users/${userId} failed");
+  return (await res.json()) as AdminUser;
+}
+
+export type AdminVisitStatus = "active" | "removed";
+
+export type AdminVisit = {
+  id: number;
+  user_id: number;
+  poi_id: number;
+  poi_name: string | null;
+  category_slug: string | null;
+  visited_at: string | null;
+  created_at: string | null;
+  distance_m: number | null;
+  rating: number | null;
+  comment: string | null;
+  is_verified: boolean;
+  validation_code: string | null;
+  status: AdminVisitStatus;
+  removed_at: string | null;
+  points: number;
+};
+
+export type AdminVisitListResponse = {
+  user: AdminUser;
+  items: AdminVisit[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type ListAdminVisitsParams = {
+  limit?: number;
+  offset?: number;
+};
+
+/** GET /admin/users/{id}/visits - all submissions, including rejected rows. */
+export async function listAdminUserVisits(
+  userId: number,
+  params: ListAdminVisitsParams = {},
+): Promise<AdminVisitListResponse> {
+  const q = new URLSearchParams();
+  q.set("limit", String(params.limit ?? 50));
+  q.set("offset", String(params.offset ?? 0));
+  const res = await apiFetch(`/admin/users/${userId}/visits?${q.toString()}`);
+  if (!res.ok) return apiFailure(res, "GET /admin/users/${userId}/visits failed");
+  return (await res.json()) as AdminVisitListResponse;
+}
+
+/** POST /admin/visits/{id}/reject - soft-delete a visit and reverse its points. */
+export async function rejectAdminVisit(visitId: number): Promise<AdminVisit> {
+  const res = await apiFetch(`/admin/visits/${visitId}/reject`, { method: "POST" });
+  if (!res.ok) return apiFailure(res, "POST /admin/visits/${visitId}/reject failed");
+  const data = (await res.json()) as { visit: AdminVisit };
+  return data.visit;
+}
+
 export type RegisterResponse = {
   id: number;
   email: string;
