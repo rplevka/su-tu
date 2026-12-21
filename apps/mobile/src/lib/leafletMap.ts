@@ -77,10 +77,20 @@ export function leafletHtml(center: LeafletRegion): string {
   .user-heading svg { transition: transform 140ms linear; }
   .cluster { display: block; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 600 14px/38px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
   .leaflet-control-attribution { font-size: 9px; }
+  .zoom-panel { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 1000; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(255,255,255,0.94); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
+  .zoom-btn { width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; background: #fff; color: #1e293b; font: 600 24px/1 system-ui, sans-serif; box-shadow: 0 1px 2px rgba(0,0,0,0.18); touch-action: manipulation; }
+  .zoom-btn:active { background: #e2e8f0; }
+  .zoom-btn:disabled { opacity: 0.35; }
+  .zoom-slider { writing-mode: vertical-lr; direction: rtl; width: 28px; height: 112px; margin: 0; accent-color: #1e40af; touch-action: none; }
 </style>
 </head>
 <body>
 <div id="map"></div>
+<div class="zoom-panel" id="zoom-panel">
+  <button type="button" class="zoom-btn" id="zoom-in" aria-label="Zoom in">+</button>
+  <input type="range" class="zoom-slider" id="zoom-slider" min="1" max="19" step="1" aria-label="Zoom">
+  <button type="button" class="zoom-btn" id="zoom-out" aria-label="Zoom out">-</button>
+</div>
 <script>${LEAFLET_JS}</script>
 <script>
   function post(message) {
@@ -92,7 +102,7 @@ export function leafletHtml(center: LeafletRegion): string {
     post({ type: "error", message: String((event && event.message) || "map failed") });
   }, true);
 
-  var map = L.map("map", { zoomControl: false, preferCanvas: true })
+  var map = L.map("map", { zoomControl: false, preferCanvas: true, minZoom: 1, maxZoom: 19 })
     .setView([${center.latitude},${center.longitude}], ${zoom});
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
@@ -104,6 +114,108 @@ export function leafletHtml(center: LeafletRegion): string {
   var targetLayer = L.layerGroup().addTo(map);
   var logoSvg = ${logoLiteral};
   var springSvg = ${springLiteral};
+
+  var zoomPanel = document.getElementById("zoom-panel");
+  var zoomInBtn = document.getElementById("zoom-in");
+  var zoomOutBtn = document.getElementById("zoom-out");
+  var zoomSlider = document.getElementById("zoom-slider");
+  var suppressClickUntil = 0;
+
+  function syncZoomControls() {
+    var z = map.getZoom();
+    zoomSlider.value = String(z);
+    zoomInBtn.disabled = z >= map.getMaxZoom();
+    zoomOutBtn.disabled = z <= map.getMinZoom();
+  }
+  zoomSlider.min = String(map.getMinZoom());
+  zoomSlider.max = String(map.getMaxZoom());
+  zoomInBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomIn(); });
+  zoomOutBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomOut(); });
+  zoomSlider.addEventListener("input", function (e) { map.setZoom(Number(e.target.value), { animate: false }); });
+  zoomPanel.addEventListener("click", function (e) { e.stopPropagation(); });
+  zoomPanel.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  map.on("zoom", syncZoomControls);
+  map.on("zoomend", syncZoomControls);
+  syncZoomControls();
+
+  var mapContainer = map.getContainer();
+  var lastTapAt = 0;
+  var lastTapX = 0;
+  var lastTapY = 0;
+  var holdTimer = null;
+  var slideGesture = null;
+
+  function findTouch(list, id) {
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].identifier === id) return list[i];
+    }
+    return null;
+  }
+  function endSlideGesture(event) {
+    if (!slideGesture) return;
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    if (slideGesture.active) {
+      if (event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+      if (slideGesture.draggingWasEnabled) map.dragging.enable();
+      suppressClickUntil = Date.now() + 400;
+    }
+    slideGesture = null;
+  }
+  mapContainer.addEventListener("touchstart", function (event) {
+    if (event.touches.length !== 1) {
+      endSlideGesture();
+      return;
+    }
+    var touch = event.touches[0];
+    var now = Date.now();
+    if (now - lastTapAt < 350 && Math.hypot(touch.clientX - lastTapX, touch.clientY - lastTapY) < 32) {
+      slideGesture = {
+        id: touch.identifier,
+        startY: touch.clientY,
+        startZoom: map.getZoom(),
+        active: false,
+        draggingWasEnabled: map.dragging.enabled()
+      };
+      holdTimer = setTimeout(function () {
+        if (!slideGesture) return;
+        slideGesture.active = true;
+        map.dragging.disable();
+      }, 220);
+    }
+    lastTapAt = now;
+    lastTapX = touch.clientX;
+    lastTapY = touch.clientY;
+  }, { passive: false, capture: true });
+  mapContainer.addEventListener("touchmove", function (event) {
+    if (!slideGesture) return;
+    var touch = findTouch(event.touches, slideGesture.id);
+    if (!touch) return;
+    var dy = slideGesture.startY - touch.clientY;
+    if (!slideGesture.active && Math.abs(dy) > 10) {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      slideGesture.active = true;
+      map.dragging.disable();
+    }
+    if (slideGesture.active) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      var nextZoom = Math.max(
+        map.getMinZoom(),
+        Math.min(map.getMaxZoom(), Math.round(slideGesture.startZoom + dy / 45))
+      );
+      if (nextZoom !== map.getZoom()) map.setZoom(nextZoom, { animate: false });
+    }
+  }, { passive: false, capture: true });
+  mapContainer.addEventListener("touchend", function (event) {
+    if (!slideGesture) return;
+    if (!findTouch(event.touches, slideGesture.id)) endSlideGesture(event);
+  }, { passive: false, capture: true });
+  mapContainer.addEventListener("touchcancel", function (event) {
+    endSlideGesture(event);
+  }, { passive: false, capture: true });
 
   map.on("moveend", function () {
     var c = map.getCenter();
@@ -118,6 +230,7 @@ export function leafletHtml(center: LeafletRegion): string {
   });
 
   map.on("click", function () {
+    if (Date.now() < suppressClickUntil) return;
     post({ type: "dismiss" });
   });
 
