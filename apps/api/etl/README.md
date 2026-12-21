@@ -551,6 +551,10 @@ The 2026-12-11 load missed the bank pin pass. The 2026-12-13 repair selected
 
 Country backfill 2026-12-13: 27,775 total, 15,717 CZ, 11,478 SK, 580 null.
 
+River-mouth repair 2026-12-21: 105 confluences pinned at lake/reservoir
+mouths (78 CZ, 27 SK), maximum move 2,923.2 m. 13 CZ and 10 SK candidates
+still have no wedge or river-mouth bank point.
+
 `metadata.country` is physical location from the CZ and SK boundary
 polygons, not the source extract. Run `etl.assign_country` after an admin
 publish batch to correct new rows.
