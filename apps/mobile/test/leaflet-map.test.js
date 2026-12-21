@@ -61,13 +61,22 @@ describe("leaflet map html", () => {
     assert.ok(html.includes('id="zoom-in"'), "missing zoom in button");
     assert.ok(html.includes('id="zoom-out"'), "missing zoom out button");
     assert.ok(html.includes('id="zoom-slider"'), "missing zoom slider");
-    assert.ok(html.includes("map.zoomIn()"), "zoom in button must call map.zoomIn");
-    assert.ok(html.includes("map.zoomOut()"), "zoom out button must call map.zoomOut");
+    assert.ok(html.includes("map.zoomIn("), "zoom in button must call map.zoomIn");
+    assert.ok(html.includes("map.zoomOut("), "zoom out button must call map.zoomOut");
     assert.ok(html.includes("map.setZoom("), "slider must set map zoom");
     assert.ok(html.includes("slideGesture"), "missing double-tap-hold gesture state");
     assert.ok(html.includes("map.dragging.disable()"), "slide zoom must lock map panning");
     assert.ok(html.includes("suppressClickUntil"), "slide zoom must suppress trailing tap");
     assert.ok(html.includes("Math.round(slideGesture.startZoom"), "slide must map drag to zoom");
+    assert.ok(html.includes("animate: true"), "zoom changes must animate");
+    assert.ok(html.includes("duration: 0.2"), "button zoom must use a short animation");
+    assert.ok(html.includes("duration: 0.12"), "slide zoom must use a fast animation");
+    assert.ok(html.includes("bottom: 76px"), "zoom panel must sit near the locate button");
+    assert.ok(html.includes(".zoom-panel.raised"), "zoom panel must lift above the POI sheet");
+    assert.ok(
+      html.includes('zoomPanel.classList.toggle("raised"'),
+      "POI selection must raise the zoom panel",
+    );
   });
 
   it("derives integer zoom from latitude delta", () => {

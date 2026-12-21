@@ -77,7 +77,8 @@ export function leafletHtml(center: LeafletRegion): string {
   .user-heading svg { transition: transform 140ms linear; }
   .cluster { display: block; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 600 14px/38px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
   .leaflet-control-attribution { font-size: 9px; }
-  .zoom-panel { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); z-index: 1000; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(255,255,255,0.94); box-shadow: 0 2px 8px rgba(0,0,0,0.28); }
+  .zoom-panel { position: absolute; right: 10px; bottom: 76px; z-index: 1000; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(255,255,255,0.94); box-shadow: 0 2px 8px rgba(0,0,0,0.28); transition: bottom 160ms ease; }
+  .zoom-panel.raised { bottom: 280px; }
   .zoom-btn { width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; background: #fff; color: #1e293b; font: 600 24px/1 system-ui, sans-serif; box-shadow: 0 1px 2px rgba(0,0,0,0.18); touch-action: manipulation; }
   .zoom-btn:active { background: #e2e8f0; }
   .zoom-btn:disabled { opacity: 0.35; }
@@ -129,9 +130,9 @@ export function leafletHtml(center: LeafletRegion): string {
   }
   zoomSlider.min = String(map.getMinZoom());
   zoomSlider.max = String(map.getMaxZoom());
-  zoomInBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomIn(); });
-  zoomOutBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomOut(); });
-  zoomSlider.addEventListener("input", function (e) { map.setZoom(Number(e.target.value), { animate: false }); });
+  zoomInBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomIn(1, { animate: true, duration: 0.2 }); });
+  zoomOutBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomOut(1, { animate: true, duration: 0.2 }); });
+  zoomSlider.addEventListener("input", function (e) { map.setZoom(Number(e.target.value), { animate: true, duration: 0.18 }); });
   zoomPanel.addEventListener("click", function (e) { e.stopPropagation(); });
   zoomPanel.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
   map.on("zoom", syncZoomControls);
@@ -206,7 +207,7 @@ export function leafletHtml(center: LeafletRegion): string {
         map.getMinZoom(),
         Math.min(map.getMaxZoom(), Math.round(slideGesture.startZoom + dy / 45))
       );
-      if (nextZoom !== map.getZoom()) map.setZoom(nextZoom, { animate: false });
+      if (nextZoom !== map.getZoom()) map.setZoom(nextZoom, { animate: true, duration: 0.12 });
     }
   }, { passive: false, capture: true });
   mapContainer.addEventListener("touchend", function (event) {
@@ -275,6 +276,7 @@ export function leafletHtml(center: LeafletRegion): string {
     markerLayer.clearLayers();
     userLayer.clearLayers();
     targetLayer.clearLayers();
+    zoomPanel.classList.toggle("raised", !!(payload && payload.selectedId));
     var markers = (payload && payload.markers) || [];
     markers.forEach(function (m) {
       var selected = payload && String(payload.selectedId) === String(m.id);
