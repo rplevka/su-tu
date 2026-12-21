@@ -489,6 +489,12 @@ Admin (role=admin):
                                  url is the only place the raw token appears
   GET  /admin/invitations?status=all|pending|used|revoked|expired&limit=&offset=
   POST /admin/invitations/{id}/revoke   (used or already revoked 409)
+  GET  /admin/users?q=&status=all|active|inactive&limit=&offset=
+                                 -> {items, total, limit, offset}
+  PATCH /admin/users/{id}       {is_active} (cannot deactivate self 409)
+  GET  /admin/users/{id}/visits?limit=&offset=  (includes rejected rows)
+  DELETE /admin/visits/{id}     (soft delete + ledger reversal)
+  POST /admin/visits/{id}/reject  (alias for DELETE)
 ```
 
 ### 13.2 Idempotency
@@ -812,6 +818,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-12 | Map clustering moves server-side in `GET /pois/map`; web no longer loads full POI sets or clusters client-side. Points are served at zoom 14+ or at 1000 or fewer POIs per viewport, otherwise a 24x24 grid of clusters | 27,400+ published POIs make full-load and client supercluster untenable; one request per settled viewport keeps payloads bounded and caches per bbox and zoom. Replaces the earlier >10k trigger in §10 with the shipped point limit | Yes - tune `MAP_POINT_LIMIT`, `MAP_POINT_ZOOM`, or grid size |
 | 2026-12-18 | Each visit can carry a 1 to 5 star rating and optional 500 character comment; the POI visit book shows entries only to signed-in users, while anonymous viewers see only visit count and last visit date | Turns visits into a shared log without exposing who visited to anonymous traffic; one review per visit row keeps undo and soft delete consistent; no new social graph or notification system | Yes - add comment-only edits, moderation, or public summaries later |
 | 2026-12-21 | River-mouth fallback for submerged lake/reservoir confluences: when a containing water polygon of at least 10,000 m2 has no wedge tip within 300 m, walk the tributary's connected same-name ways upstream and pin at the first boundary node or crossing, cap 3,000 m, `pin_rule=river_mouth` | Submerged OSM confluences in Nové Mlýny (Dyje a Štinkovka, Dyje a Popický potok, Dyje a Svratka) sat 486-1,177 m from the nearest shore, so the 300 m cap left them mid-lake; the 2026-09-04 fallback chain already named the river-mouth rule but bank_pins.py never implemented it | Yes - recompute bank pins and reapply; rows keep original_lon/lat |
+| 2026-12-21 | Admin user and submission moderation: searchable user list with stats, activate/deactivate accounts, per-user visit list including rejected rows, reject visit as soft delete plus ledger reversal; visit log opens from the POI detail sheet visit count on web and mobile | Gives admins moderation control without erasing audit rows; deactivation blocks logins and access tokens, self-deactivation is rejected; rejected visits leave stats, leaderboard and visit book while the row remains for audit; the visit log modal keeps the POI detail sheet compact | Yes - add hard delete, role management, or restore if needed |
 
 Append new rows when future sessions change direction - do not edit history.
 

@@ -20,6 +20,7 @@ from app.core.errors import (
     validation_exception_handler,
 )
 from app.core.logging import request_id_var, resolve_request_id, setup_logging
+from app.modules.admin.router import router as admin_users_router
 from app.modules.auth.dependencies import _Unauthorized, unauthorized_handler
 from app.modules.auth.router import router as auth_router
 from app.modules.gamification.router import router as gamification_router
@@ -196,6 +197,7 @@ app.include_router(visits_router, prefix="/api/v1/visits", tags=["visits"])
 app.include_router(gamification_router, prefix="/api/v1", tags=["gamification"])
 app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
 app.include_router(invitations_router, prefix="/api/v1/admin", tags=["admin", "invitations"])
+app.include_router(admin_users_router, prefix="/api/v1/admin", tags=["admin", "users"])
 
 
 @app.get("/", include_in_schema=False)
