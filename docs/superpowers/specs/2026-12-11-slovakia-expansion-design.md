@@ -120,9 +120,13 @@ DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
 ```
 
 It moves `wedge_tip` and `synthetic_bank` rows to the upstream bank, caps
-movement at 300 m, and preserves primary keys, visits, and metadata. Run it
-after every confluence load and before `assign_country`. The 2026-12-11
-Slovakia load missed this step. The 2026-12-13 repair moved 4,750 rows.
+that movement at 300 m, and preserves primary keys, visits, and metadata.
+Inside a lake or reservoir of at least 10,000 m2 with no wedge tip within
+300 m, it uses the river-mouth fallback: the tributary way is walked upstream
+to its first crossing of the water boundary, capped at 3,000 m
+(`pin_rule=river_mouth`). Run it after every confluence load and before
+`assign_country`. The 2026-12-11 Slovakia load missed this step. The
+2026-12-13 repair moved 4,750 rows.
 
 ## Pipelines
 

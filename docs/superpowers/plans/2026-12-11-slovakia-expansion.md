@@ -230,7 +230,9 @@ DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
   --json /tmp/opencode/su-tu-pbf/bank-pins-sk.json
 ```
 
-Verify `pin_rule` counts and spot-check that moved pins sit on the bank.
+Verify `pin_rule` counts and spot-check that moved pins sit on the bank. A
+lake or reservoir confluence with no wedge tip within 300 m moves to the
+tributary mouth with `pin_rule=river_mouth`, capped at 3,000 m.
 
 - [ ] **Step 4: Assign country and verify**
 
@@ -242,9 +244,9 @@ Run `etl.assign_country` dry-run and apply. Verify:
 - No cross-border 100 m duplicate pairs.
 - Czech seed ids 3,4,5 remain.
 - Rerun all three loaders: inserted zero.
-- Confluence rows moved by the bank pass have `pin_rule=wedge_tip` or
-  `synthetic_bank`; rows without a bank point are listed as `no_bank` in the
-  bank JSON.
+- Confluence rows moved by the bank pass have `pin_rule=wedge_tip`,
+  `synthetic_bank`, or `river_mouth`; rows without a bank point are listed as
+  `no_bank` in the bank JSON.
 
 - [ ] **Step 5: Update docs and commit**
 

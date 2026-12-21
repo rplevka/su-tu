@@ -6,6 +6,7 @@ import pytest
 
 from etl.bank_pins import (
     containing_polygons,
+    find_river_mouth,
     find_synthetic_bank_vertex,
     find_wedge_vertex,
     neighbor_nodes,
@@ -234,6 +235,106 @@ def test_wedge_skips_waterway_centerline_vertices() -> None:
     assert result is not None
     assert result[0] == 0.001
     assert result[1] == 0.001
+
+
+def test_river_mouth_pins_where_stream_leaves_large_lake() -> None:
+    lake = [
+        (-0.005, -0.005),
+        (-0.005, 0.005),
+        (0.005, 0.005),
+        (0.005, -0.005),
+        (-0.005, -0.005),
+    ]
+    ways = {
+        2: WayRecord(2, "A", (10, 20), waterway="river", width_m=10.0),
+        1: WayRecord(1, "B", (40, 30, 20), waterway="stream", width_m=3.0),
+    }
+    candidate = ConfluenceCandidate(
+        node_id=20,
+        lon=0.0,
+        lat=0.0,
+        names=("A", "B"),
+        way_ids=(2, 1),
+    )
+    coords = {
+        10: (-0.002, 0.0),
+        20: (0.0, 0.0),
+        30: (0.0, 0.002),
+        40: (0.0, 0.008),
+    }
+
+    result = find_river_mouth(
+        [lake],
+        candidate=candidate,
+        ways_by_id=ways,
+        coords=coords,
+        crossing=(0.0, 0.0),
+    )
+
+    assert result is not None
+    lon, lat, distance = result
+    assert lon == pytest.approx(0.0, abs=1e-9)
+    assert lat == pytest.approx(0.005, abs=1e-9)
+    assert distance == pytest.approx(0.005 * 110_540.0, rel=1e-3)
+
+
+def test_river_mouth_ignores_small_ponds() -> None:
+    pond = [
+        (-0.0001, -0.0001),
+        (-0.0001, 0.0001),
+        (0.0001, 0.0001),
+        (0.0001, -0.0001),
+        (-0.0001, -0.0001),
+    ]
+    ways = {1: WayRecord(1, "B", (40, 30, 20), waterway="stream", width_m=3.0)}
+    candidate = ConfluenceCandidate(
+        node_id=20,
+        lon=0.0,
+        lat=0.0,
+        names=("B",),
+        way_ids=(1,),
+    )
+    coords = {20: (0.0, 0.0), 30: (0.0, 0.00005), 40: (0.0, 0.0002)}
+
+    result = find_river_mouth(
+        [pond],
+        candidate=candidate,
+        ways_by_id=ways,
+        coords=coords,
+        crossing=(0.0, 0.0),
+    )
+
+    assert result is None
+
+
+def test_river_mouth_respects_max_distance() -> None:
+    lake = [
+        (-0.005, -0.005),
+        (-0.005, 0.005),
+        (0.005, 0.005),
+        (0.005, -0.005),
+        (-0.005, -0.005),
+    ]
+    ways = {1: WayRecord(1, "B", (40, 30, 20), waterway="stream", width_m=3.0)}
+    candidate = ConfluenceCandidate(
+        node_id=20,
+        lon=0.0,
+        lat=0.0,
+        names=("B",),
+        way_ids=(1,),
+    )
+    coords = {20: (0.0, 0.0), 30: (0.0, 0.002), 40: (0.0, 0.008)}
+
+    result = find_river_mouth(
+        [lake],
+        candidate=candidate,
+        ways_by_id=ways,
+        coords=coords,
+        crossing=(0.0, 0.0),
+        max_distance_m=300.0,
+    )
+
+    assert result is None
 
 
 def test_synthetic_bank_intersects_equal_width_banks() -> None:
