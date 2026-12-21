@@ -1,8 +1,8 @@
 """Apply reviewed bank pins to published POIs.
 
-Both mapped wedge-tip pins and estimated synthetic bank pins are updated.
-Rows are matched by ``source_id`` and limited to OSM POIs. Primary keys,
-visits, names, and other metadata are preserved.
+Mapped wedge-tip pins, estimated synthetic bank pins, and river-mouth pins
+are updated. Rows are matched by ``source_id`` and limited to OSM POIs.
+Primary keys, visits, names, and other metadata are preserved.
 """
 
 from __future__ import annotations
@@ -17,11 +17,11 @@ from typing import Any
 
 
 def select_wedge_rows(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Return reviewed bank pin rows, mapped or estimated."""
+    """Return reviewed bank pin rows: wedge tip, synthetic bank, or river mouth."""
     return [
         dict(row)
         for row in payload.get("candidates", [])
-        if row.get("pin_rule") in ("wedge_tip", "synthetic_bank")
+        if row.get("pin_rule") in ("wedge_tip", "synthetic_bank", "river_mouth")
     ]
 
 

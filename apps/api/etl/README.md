@@ -192,8 +192,15 @@ Rules:
   outer member ways are stitched into rings; inner rings are ignored.
 - If no containing water area exists, use the estimated bank fallback.
   Rows are marked `pin_rule=synthetic_bank` instead of `wedge_tip`.
-- Movement is capped at 300 m. If no bank point is available, the pin
-  stays at the crossing.
+- Wedge tip and synthetic bank movement is capped at 300 m. If no bank
+  point is available, the pin stays at the crossing.
+- Inside a lake or reservoir polygon of at least 10,000 m2, when the wedge
+  search finds no boundary vertex within 300 m, the river-mouth fallback
+  walks the tributary way upstream and pins at its first crossing of the
+  water boundary, up to 3,000 m (`pin_rule=river_mouth`,
+  `reason=lake_mouth`). Tributary priority is a `stream` way before a
+  `river` way, an endpoint way before a through way, then narrower width
+  and lower way id.
 - The pass is dry-run only and writes JSON; it never touches Postgres.
 
 ```
@@ -223,12 +230,12 @@ DATABASE_URL=postgresql://... uv run python -m etl.apply_bank_pins \
   --json /tmp/opencode/su-tu-pbf/bank-pins-cz.json
 ```
 
-Only bank pin rows are written, both `pin_rule=wedge_tip` and
-`pin_rule=synthetic_bank`, matched by `source_id` on `source='osm'`. The
-update sets the point geometry, adds `pin_rule`, `original_lon`,
-`original_lat`, and `pin_moved_m` to metadata, and keeps the primary key,
-name, and visits unchanged. Rows already deduplicated or deleted are
-reported as missing and skipped.
+Only bank pin rows are written, `pin_rule=wedge_tip`,
+`pin_rule=synthetic_bank`, or `pin_rule=river_mouth`, matched by
+`source_id` on `source='osm'`. The update sets the point geometry, adds
+`pin_rule`, `original_lon`, `original_lat`, and `pin_moved_m` to metadata,
+and keeps the primary key, name, and visits unchanged. Rows already
+deduplicated or deleted are reported as missing and skipped.
 
 ## OSM spring import - PBF (section 6.3)
 
