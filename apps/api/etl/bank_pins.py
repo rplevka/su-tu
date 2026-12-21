@@ -237,6 +237,56 @@ def _first_boundary_crossing(
     return best[1], best[2]
 
 
+def _upstream_way_continuation(
+    way: WayRecord,
+    endpoint: int,
+    downstream_point: tuple[float, float],
+    endpoint_point: tuple[float, float],
+    coords: Mapping[int, tuple[float, float]],
+    ways_by_name_node: Mapping[tuple[str, int], Sequence[WayRecord]],
+    visited: set[int],
+) -> tuple[WayRecord, list[int]] | None:
+    """Pick the connected same-name way that continues upstream."""
+    travel_x, travel_y, travel_m = _local_vector(downstream_point, endpoint_point)
+    if travel_m <= 0:
+        return None
+    best: tuple[float, int, WayRecord, list[int]] | None = None
+    for candidate in ways_by_name_node.get((way.name, endpoint), ()):
+        if candidate.way_id in visited or len(candidate.node_refs) < 2:
+            continue
+        refs = candidate.node_refs
+        options: list[tuple[int, list[int]]] = []
+        for index, ref in enumerate(refs):
+            if ref != endpoint:
+                continue
+            if index == len(refs) - 1:
+                options.append((refs[-2], list(reversed(refs[:-1]))))
+            elif index == 0:
+                options.append((refs[1], list(refs[1:])))
+            else:
+                options.append((refs[index - 1], list(reversed(refs[:index]))))
+                options.append((refs[index + 1], list(refs[index + 1:])))
+        for neighbor, sequence in options:
+            if not sequence:
+                continue
+            neighbor_point = coords.get(neighbor)
+            if neighbor_point is None:
+                continue
+            dx, dy, distance = _local_vector(endpoint_point, neighbor_point)
+            if distance <= 0:
+                continue
+            dot = dx * travel_x + dy * travel_y
+            if dot <= 0:
+                continue
+            cosine = dot / (distance * travel_m)
+            rank = (cosine, -candidate.way_id)
+            if best is None or rank > (best[0], best[1]):
+                best = (cosine, -candidate.way_id, candidate, sequence)
+    if best is None:
+        return None
+    return best[2], best[3]
+
+
 def find_river_mouth(
     polygons: Iterable[Sequence[tuple[float, float]]],
     *,
@@ -246,14 +296,16 @@ def find_river_mouth(
     crossing: tuple[float, float],
     max_distance_m: float = RIVER_MOUTH_MAX_M,
     min_area_m2: float = LAKE_MIN_AREA_M2,
+    ways_by_name_node: Mapping[tuple[str, int], Sequence[WayRecord]] | None = None,
 ) -> tuple[float, float, float] | None:
-    """Pin where the tributary way first leaves a lake or reservoir.
+    """Pin where the tributary first leaves a lake or reservoir.
 
     The largest-priority tributary way ending at the confluence node is walked
-    upstream. The first intersection with the boundary of a containing water
-    area of at least ``min_area_m2`` becomes the pin. This keeps submerged
-    confluences on the visitable bank at the tributary mouth instead of the
-    middle of the water.
+    upstream, following connected same-name ways while still inside the water.
+    The first intersection with the boundary of a containing water area of at
+    least ``min_area_m2`` becomes the pin. This keeps submerged confluences on
+    the visitable bank at the tributary mouth instead of the middle of the
+    water.
     """
     lakes = [
         list(polygon)
@@ -286,30 +338,58 @@ def find_river_mouth(
     if not ranked:
         return None
     ranked.sort(key=lambda item: item[0])
-    _, _way, upstream_refs = ranked[0]
-
+    _, current_way, sequence = ranked[0]
+    visited = {current_way.way_id}
     previous = coords.get(candidate.node_id, crossing)
-    for node_ref in upstream_refs:
-        point = coords.get(node_ref)
-        if point is None:
-            break
-        crossings: list[tuple[float, float]] = []
-        for lake in lakes:
-            if point_in_polygon(point, lake):
-                continue
-            hit = _first_boundary_crossing(previous, point, lake)
-            if hit is not None:
-                crossings.append(hit)
-        if crossings:
-            lon, lat = min(
-                crossings,
-                key=lambda hit: _local_vector(crossing, hit)[2],
-            )
-            distance = _local_vector(crossing, (lon, lat))[2]
-            if 0 < distance <= max_distance_m:
-                return lon, lat, distance
+    endpoint = candidate.node_id
+    downstream_point = previous
+    walked = 0
+    while sequence:
+        if len(visited) > 64:
             return None
-        previous = point
+        for node_ref in sequence:
+            point = coords.get(node_ref)
+            if point is None:
+                return None
+            walked += 1
+            if walked > 5000:
+                return None
+            if not any(point_in_polygon(point, lake) for lake in lakes):
+                crossings: list[tuple[float, float]] = []
+                for lake in lakes:
+                    if not point_in_polygon(previous, lake):
+                        continue
+                    hit = _first_boundary_crossing(previous, point, lake)
+                    if hit is not None:
+                        crossings.append(hit)
+                if not crossings:
+                    return None
+                lon, lat = min(
+                    crossings,
+                    key=lambda hit: _local_vector(crossing, hit)[2],
+                )
+                distance = _local_vector(crossing, (lon, lat))[2]
+                if 0 < distance <= max_distance_m:
+                    return lon, lat, distance
+                return None
+            downstream_point = previous
+            previous = point
+            endpoint = node_ref
+        if ways_by_name_node is None:
+            return None
+        continuation = _upstream_way_continuation(
+            current_way,
+            endpoint,
+            downstream_point,
+            previous,
+            coords,
+            ways_by_name_node,
+            visited,
+        )
+        if continuation is None:
+            return None
+        current_way, sequence = continuation
+        visited.add(current_way.way_id)
     return None
 
 
@@ -517,9 +597,14 @@ def build_bank_pins(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     ways, _infra_nodes, polygons = read_bank_inputs(pbf_path)
     ways_by_id = {way.way_id: way for way in ways}
+    ways_by_name_node: dict[tuple[str, int], list[WayRecord]] = {}
+    for way in ways:
+        for node_id in set(way.node_refs):
+            ways_by_name_node.setdefault((way.name, node_id), []).append(way)
 
     requested = {candidate.node_id for candidate in candidates}
     requested.update(neighbor_nodes(candidates, ways_by_id))
+    requested.update(node_id for way in ways for node_id in way.node_refs)
     for polygon in polygons:
         requested.update(polygon.node_refs)
     coords = read_node_coords(pbf_path, requested)
@@ -584,6 +669,7 @@ def build_bank_pins(
                         coords=coords,
                         crossing=original,
                         max_distance_m=river_mouth_max_m,
+                        ways_by_name_node=ways_by_name_node,
                     )
                     if mouth is None:
                         reason = "no_wedge"
