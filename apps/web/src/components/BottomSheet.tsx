@@ -62,6 +62,7 @@ export function BottomSheet({
   const [reviewComment, setReviewComment] = useState("");
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [visitLogOpen, setVisitLogOpen] = useState(false);
   const [detent, setDetent] = useState<SheetDetent>("peek");
   const dragStartY = useRef<number | null>(null);
   const dragged = useRef(false);
@@ -91,6 +92,7 @@ export function BottomSheet({
     setReviewRating(0);
     setReviewComment("");
     setReviewMsg(null);
+    setVisitLogOpen(false);
     setDetent("peek");
     dragStartY.current = null;
     dragged.current = false;
@@ -307,6 +309,7 @@ export function BottomSheet({
             : null;
 
   return (
+    <>
     <Sheet
       title={props.name}
       open
@@ -398,6 +401,16 @@ export function BottomSheet({
           )}
 
           {props.description && <p className="poi-sheet__desc">{props.description}</p>}
+
+          <button
+            type="button"
+            className="poi-sheet__visit-log-btn"
+            data-testid="open-visit-log"
+            onClick={() => setVisitLogOpen(true)}
+          >
+            <Icon name="list" size={16} />
+            {book ? t("detail.bookOpen", { count: book.visit_count }) : t("detail.bookTitle")}
+          </button>
         </div>
 
         <div className="poi-sheet__actions">
@@ -589,8 +602,32 @@ export function BottomSheet({
             </details>
           )}
 
-          <div className="visit-book" data-testid="visit-book">
-            <h3>{t("detail.bookTitle")}</h3>
+          <div className="poi-sheet__coords">
+            <div>
+              <strong>{t("detail.coords")}</strong> {lat.toFixed(6)}, {lon.toFixed(6)}
+            </div>
+            {userPosition && (
+              <div className="accuracy-note">
+                {t("detail.yourAccuracy", {
+                  accuracy: userPosition.accuracy.toFixed(0),
+                  radius: token.defaultRadiusM,
+                })}
+              </div>
+            )}
+          </div>
+
+        </div>
+      </div>
+    </Sheet>
+    <Sheet
+      title={t("detail.bookTitle")}
+      open={visitLogOpen}
+      onClose={() => setVisitLogOpen(false)}
+      side="bottom"
+      className="visit-log-sheet"
+    >
+      <div className="visit-log" data-testid="visit-log-screen">
+                  <div className="visit-book" data-testid="visit-book">
             {bookLoading && <div className="visit-book__muted">{t("common.loading")}</div>}
             {bookError && (
               <div className="visit-book__error" role="alert">{t("detail.bookFailed")}</div>
@@ -665,24 +702,9 @@ export function BottomSheet({
               </>
             )}
           </div>
-
-          <div className="poi-sheet__coords">
-            <div>
-              <strong>{t("detail.coords")}</strong> {lat.toFixed(6)}, {lon.toFixed(6)}
-            </div>
-            {userPosition && (
-              <div className="accuracy-note">
-                {t("detail.yourAccuracy", {
-                  accuracy: userPosition.accuracy.toFixed(0),
-                  radius: token.defaultRadiusM,
-                })}
-              </div>
-            )}
-          </div>
-
-        </div>
       </div>
     </Sheet>
+    </>
   );
 }
 

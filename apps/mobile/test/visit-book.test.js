@@ -17,11 +17,19 @@ describe("mobile visit book", () => {
     assert.ok(api.includes("/visits/${visitId}/review"));
   });
 
-  it("shows the review picker and visit book in the detail card", () => {
+  it("shows the review picker and a visit log button in the detail card", () => {
     assert.ok(screen.includes("review-star-"));
     assert.ok(screen.includes("review-comment"));
     assert.ok(screen.includes("review-save"));
     assert.ok(screen.includes("review-skip"));
+    assert.ok(screen.includes("open-visit-log"));
+    assert.ok(screen.includes("visit-log-screen"));
+    assert.ok(screen.includes("visitLogOpen"));
+    assert.ok(screen.includes("detail.bookOpen"));
+    assert.ok(screen.includes("Modal"));
+  });
+
+  it("renders the full visit log in the modal with public summary and signed-in entries", () => {
     assert.ok(screen.includes("visit-book"));
     assert.ok(screen.includes("visit-book-count"));
     assert.ok(screen.includes("visit-book-last"));
