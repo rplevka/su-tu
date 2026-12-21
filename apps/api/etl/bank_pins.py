@@ -237,6 +237,21 @@ def _first_boundary_crossing(
     return best[1], best[2]
 
 
+def _point_on_polygon_boundary(
+    point: tuple[float, float],
+    polygon: Sequence[tuple[float, float]],
+) -> bool:
+    ring = list(polygon)
+    if len(ring) < 2:
+        return False
+    for start, end in zip(ring, ring[1:] + ring[:1], strict=True):
+        if start == end:
+            continue
+        if _point_on_segment(point, start, end):
+            return True
+    return False
+
+
 def _upstream_way_continuation(
     way: WayRecord,
     endpoint: int,
@@ -354,7 +369,24 @@ def find_river_mouth(
             walked += 1
             if walked > 5000:
                 return None
-            if not any(point_in_polygon(point, lake) for lake in lakes):
+            inside_any = False
+            strictly_inside_any = False
+            on_boundary = False
+            for lake in lakes:
+                on_edge = _point_on_polygon_boundary(point, lake)
+                inside = point_in_polygon(point, lake)
+                if on_edge:
+                    on_boundary = True
+                if inside:
+                    inside_any = True
+                    if not on_edge:
+                        strictly_inside_any = True
+            if on_boundary and not strictly_inside_any:
+                distance = _local_vector(crossing, point)[2]
+                if 0 < distance <= max_distance_m:
+                    return point[0], point[1], distance
+                return None
+            if not inside_any:
                 crossings: list[tuple[float, float]] = []
                 for lake in lakes:
                     if not point_in_polygon(previous, lake):

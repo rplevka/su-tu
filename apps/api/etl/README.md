@@ -197,7 +197,7 @@ Rules:
 - Inside a lake or reservoir polygon of at least 10,000 m2, when the wedge
   search finds no boundary vertex within 300 m, the river-mouth fallback
   walks the tributary's connected same-name ways upstream and pins at its
-  first crossing of the water boundary, up to 3,000 m
+  first boundary node or boundary crossing, up to 3,000 m
   (`pin_rule=river_mouth`, `reason=lake_mouth`). Tributary priority is a
   `stream` way before a `river` way, an endpoint way before a through way,
   then narrower width and lower way id.
