@@ -90,6 +90,7 @@ export function leafletHtml(
   .measure-overlay.active { opacity: 1; transition: none; }
   .measure-overlay.fading { opacity: 0; transition: opacity 500ms ease; }
   #measure-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .measure-point { fill: #f59e0b; stroke: #fff; stroke-width: 2; }
   .measure-label { position: absolute; transform: translate(-50%, -50%); padding: 3px 8px; border-radius: 10px; background: rgba(15,23,42,0.82); color: #fff; font: 600 12px/1.2 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
 </style>
 </head>
@@ -101,7 +102,7 @@ export function leafletHtml(
   <button type="button" class="zoom-btn" id="zoom-out" aria-label="Zoom out">-</button>
 </div>
 <div id="measure-overlay" class="measure-overlay">
-  <svg id="measure-svg"><line id="measure-line" stroke="#f59e0b" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round"></line></svg>
+  <svg id="measure-svg"><line id="measure-line" stroke="#f59e0b" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round"></line><circle id="measure-point-1" class="measure-point" r="5"></circle><circle id="measure-point-2" class="measure-point" r="5"></circle></svg>
   <div id="measure-label" class="measure-label"></div>
 </div>
 <script>${LEAFLET_JS}</script>
@@ -232,6 +233,8 @@ export function leafletHtml(
 
   var measureOverlay = document.getElementById("measure-overlay");
   var measureLine = document.getElementById("measure-line");
+  var measurePoint1 = document.getElementById("measure-point-1");
+  var measurePoint2 = document.getElementById("measure-point-2");
   var measureLabel = document.getElementById("measure-label");
   var measureUnits = ${JSON.stringify(units)};
   var measureActive = false;
@@ -273,6 +276,10 @@ export function leafletHtml(
     measureLine.setAttribute("y1", String(y1));
     measureLine.setAttribute("x2", String(x2));
     measureLine.setAttribute("y2", String(y2));
+    measurePoint1.setAttribute("cx", String(x1));
+    measurePoint1.setAttribute("cy", String(y1));
+    measurePoint2.setAttribute("cx", String(x2));
+    measurePoint2.setAttribute("cy", String(y2));
     measureLabel.style.left = ((x1 + x2) / 2) + "px";
     measureLabel.style.top = ((y1 + y2) / 2) + "px";
     var p1 = map.containerPointToLatLng(L.point(x1, y1));

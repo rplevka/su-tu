@@ -90,6 +90,8 @@ describe("leaflet map html", () => {
 
     assert.ok(html.includes('id="measure-overlay"'), "missing measurement overlay");
     assert.ok(html.includes('id="measure-line"'), "missing measurement line");
+    assert.ok(html.includes('id="measure-point-1"'), "missing first edge point");
+    assert.ok(html.includes('id="measure-point-2"'), "missing second edge point");
     assert.ok(html.includes('id="measure-label"'), "missing distance label");
     assert.ok(html.includes("showMeasure"), "missing two-finger show handler");
     assert.ok(html.includes("scheduleMeasureFade"), "missing release fade handler");
