@@ -12,7 +12,7 @@ import json
 import math
 import sys
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -166,12 +166,15 @@ def select_mouth_node(
     refs_by_way: Mapping[int, tuple[int, ...]],
     coords: Mapping[int, tuple[float, float]],
     anchor_points: Sequence[tuple[float, float]] = (),
+    anchor_score: Callable[[tuple[float, float]], float] | None = None,
 ) -> int | None:
     """Pick the downstream leaf nearest an anchor point.
 
     Every main-stream or empty-role member contributes its last node. Without
     anchor points the leaf of the first such member wins, which keeps the
     choice stable. Return None when no candidate leaf has coordinates.
+    ``anchor_score`` may supply a pre-indexed nearest-anchor distance for the
+    same point metric.
     """
     leaves: list[int] = []
     for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
@@ -183,11 +186,13 @@ def select_mouth_node(
         leaves.append(refs[-1])
     if not leaves:
         return None
-    if not anchor_points:
+    if (not anchor_points and anchor_score is None) or len(leaves) == 1:
         return leaves[0]
 
     def score(node_id: int) -> float:
         point = coords[node_id]
+        if anchor_score is not None:
+            return anchor_score(point)
         return min(_distance_m(point, anchor) for anchor in anchor_points)
 
     return min(leaves, key=score)

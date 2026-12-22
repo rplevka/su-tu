@@ -333,6 +333,32 @@ def test_select_mouth_node_ignores_side_stream_leaf():
     assert select_mouth_node(relation, refs_by, coords, [(12.61, 49.50)]) == 2
 
 
+def test_select_mouth_node_uses_anchor_score_override():
+    relation = WaterwayRelation(
+        relation_id=1,
+        name="Test",
+        waterway="stream",
+        tags={},
+        member_way_ids=(10, 11),
+        member_roles=("main_stream", "main_stream"),
+    )
+    refs_by = {10: (1, 2), 11: (3, 4)}
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.60, 49.50), 4: (12.61, 49.50)}
+    scored: list[tuple[float, float]] = []
+
+    def score(point: tuple[float, float]) -> float:
+        scored.append(point)
+        return 0.0 if point == coords[4] else 10.0
+
+    assert (
+        select_mouth_node(
+            relation, refs_by, coords, [(12.61, 49.50)], anchor_score=score
+        )
+        == 4
+    )
+    assert scored == [coords[2], coords[4]]
+
+
 def test_select_mouth_node_returns_none_without_coordinates():
     relation = WaterwayRelation(
         relation_id=1,

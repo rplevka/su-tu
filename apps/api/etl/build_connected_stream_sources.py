@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
 import sys
 from collections import defaultdict
@@ -54,6 +55,52 @@ from etl.stream_network import (
 )
 
 _MOUTH_ROLES = ("main_stream", "")
+_ANCHOR_GRID_DEG = 0.05
+_ANCHOR_GRID_MIN_CELL_M = 0.05 * 111_320 * math.cos(math.radians(51.1))
+
+
+class _AnchorGrid:
+    """Small exact nearest-neighbor grid over published confluence points."""
+
+    def __init__(self, points: Sequence[tuple[float, float]]) -> None:
+        self.points = list(points)
+        self.cells: dict[tuple[int, int], list[int]] = defaultdict(list)
+        for index, (lon, lat) in enumerate(self.points):
+            key = (
+                math.floor(lon / _ANCHOR_GRID_DEG),
+                math.floor(lat / _ANCHOR_GRID_DEG),
+            )
+            self.cells[key].append(index)
+
+    @staticmethod
+    def _distance(first: tuple[float, float], second: tuple[float, float]) -> float:
+        return math.hypot(
+            (first[0] - second[0]) * 111_320 * math.cos(math.radians(first[1])),
+            (first[1] - second[1]) * 110_540,
+        )
+
+    def nearest_distance(self, point: tuple[float, float]) -> float:
+        """Return the exact minimum flat distance to any grid point."""
+        center = (
+            math.floor(point[0] / _ANCHOR_GRID_DEG),
+            math.floor(point[1] / _ANCHOR_GRID_DEG),
+        )
+        best = math.inf
+        radius = 0
+        while True:
+            for dx in range(-radius, radius + 1):
+                for dy in range(-radius, radius + 1):
+                    if radius > 0 and abs(dx) != radius and abs(dy) != radius:
+                        continue
+                    for index in self.cells.get(
+                        (center[0] + dx, center[1] + dy), ()
+                    ):
+                        best = min(best, self._distance(point, self.points[index]))
+            if radius >= 1 and best <= radius * _ANCHOR_GRID_MIN_CELL_M:
+                return best
+            radius += 1
+            if radius > 10_000:
+                return min(self._distance(point, item) for item in self.points)
 
 
 def ways_by_name_index(ways: Sequence[NetworkWay]) -> dict[str, list[NetworkWay]]:
@@ -222,6 +269,17 @@ def build_candidates(
 
     index = ways_by_name_index(all_ways)
     confluence_points = [(item.lon, item.lat) for item in confluences]
+    anchor_grid = _AnchorGrid(confluence_points) if confluence_points else None
+    anchor_score = anchor_grid.nearest_distance if anchor_grid is not None else None
+    confluences_by_key: dict[str, list[ConfluenceAnchor]] = {}
+    for confluence in confluences:
+        seen_keys: set[str] = set()
+        for name in confluence.names:
+            name_key = normalize_name(name)
+            if not name_key or name_key in seen_keys:
+                continue
+            seen_keys.add(name_key)
+            confluences_by_key.setdefault(name_key, []).append(confluence)
     candidates: list[dict[str, Any]] = []
     stats = {
         "relations": len(relations),
@@ -236,19 +294,29 @@ def build_candidates(
     }
     anchored_nodes: dict[str, list[int]] = defaultdict(list)
     for relation in relations:
-        if not normalize_name(relation.name) or not relation.member_way_ids:
+        relation_key = normalize_name(relation.name)
+        if not relation_key or not relation.member_way_ids:
             stats["skipped_no_anchor"] += 1
             continue
-        mouth = select_mouth_node(relation, refs_by_way, coords, confluence_points)
+        mouth = select_mouth_node(
+            relation,
+            refs_by_way,
+            coords,
+            confluence_points,
+            anchor_score=anchor_score,
+        )
         if mouth is None:
             stats["skipped_no_anchor"] += 1
             continue
         mouth_lon, mouth_lat = coords[mouth]
-        traversal = choose_traversal_mouth(graph, relation.name, mouth_lon, mouth_lat, confluences)
+        relation_confluences = confluences_by_key.get(relation_key, ())
+        traversal = choose_traversal_mouth(
+            graph, relation.name, mouth_lon, mouth_lat, relation_confluences
+        )
         if traversal is None:
             stats["skipped_no_anchor"] += 1
             continue
-        anchored_nodes[normalize_name(relation.name)].append(traversal.node_id)
+        anchored_nodes[relation_key].append(traversal.node_id)
         anchor = Anchor(
             traversal.node_id,
             traversal.kind,
@@ -263,7 +331,9 @@ def build_candidates(
         if snap_to_spring(graph, result, relation.name, springs) is not None:
             stats["skipped_spring_endpoint"] += 1
             continue
-        confidence = classify_confidence(anchor, result, None, confluences, relation.name)
+        confidence = classify_confidence(
+            anchor, result, None, relation_confluences, relation.name
+        )
         if not traversal.is_leaf:
             confidence = "low"
         if used_unnamed and confidence == "high":
@@ -291,6 +361,7 @@ def build_candidates(
         components = connected_components(graph, key)
         if not components:
             continue
+        key_confluences = confluences_by_key.get(key, ())
         node_components = {
             node: component_index
             for component_index, component in enumerate(components)
@@ -318,7 +389,7 @@ def build_candidates(
                 stats["skipped_way_no_anchor"] += 1
                 continue
             component_way = ways_by_key_and_id[(key, way_ids[0])]
-            traversal = choose_component_mouth(graph, key, component, confluences)
+            traversal = choose_component_mouth(graph, key, component, key_confluences)
             if traversal is None:
                 stats["skipped_way_no_anchor"] += 1
                 continue
@@ -336,7 +407,7 @@ def build_candidates(
             if snap_to_spring(graph, result, key, springs) is not None:
                 stats["skipped_way_spring_endpoint"] += 1
                 continue
-            confidence = classify_confidence(anchor, result, None, confluences, key)
+            confidence = classify_confidence(anchor, result, None, key_confluences, key)
             if not traversal.is_leaf:
                 confidence = "low"
             if used_unnamed and confidence == "high":
