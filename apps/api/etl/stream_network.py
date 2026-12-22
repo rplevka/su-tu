@@ -437,6 +437,92 @@ def component_nodes(graph: StreamGraph, name: str, anchor_node: int) -> set[int]
     return seen
 
 
+def connected_components(graph: StreamGraph, name: str) -> list[set[int]]:
+    """Return disconnected node sets for one name group, ordered by lowest node id."""
+    group = graph.adjacency.get(normalize_name(name))
+    if group is None:
+        return []
+    seen: set[int] = set()
+    components: list[set[int]] = []
+    for start in sorted(group):
+        if start in seen:
+            continue
+        component = {start}
+        seen.add(start)
+        queue = deque([start])
+        while queue:
+            node = queue.popleft()
+            for edge in group[node]:
+                if edge.other not in seen:
+                    seen.add(edge.other)
+                    component.add(edge.other)
+                    queue.append(edge.other)
+        components.append(component)
+    return components
+
+
+def _confluence_leaf(
+    graph: StreamGraph,
+    name: str,
+    component: set[int],
+    confluences: Sequence[ConfluenceAnchor],
+    max_confluence_m: float,
+) -> tuple[int, ConfluenceAnchor, float] | None:
+    """Return the leaf nearest a qualifying published confluence within range."""
+    key = normalize_name(name)
+    group = graph.adjacency.get(key)
+    if not key or group is None or not component:
+        return None
+    leaves = sorted(
+        node_id
+        for node_id in component
+        if node_id in graph.coords and _degree(group[node_id]) <= 1
+    )
+    qualifying = [
+        confluence for confluence in confluences if _different_watercourse(confluence.names, key)
+    ]
+    if not leaves or not qualifying:
+        return None
+    best: tuple[float, int, int] | None = None
+    best_confluence: ConfluenceAnchor | None = None
+    for leaf in leaves:
+        leaf_coord = graph.coords[leaf]
+        for confluence in qualifying:
+            distance = _distance_m(leaf_coord, (confluence.lon, confluence.lat))
+            if distance > max_confluence_m:
+                continue
+            candidate = (distance, confluence.id, leaf)
+            if best is None or candidate < best:
+                best = candidate
+                best_confluence = confluence
+    if best is None or best_confluence is None:
+        return None
+    return best[2], best_confluence, best[0]
+
+
+def choose_component_mouth(
+    graph: StreamGraph,
+    name: str,
+    component: set[int],
+    confluences: Sequence[ConfluenceAnchor],
+    max_confluence_m: float = 500.0,
+) -> TraversalMouth | None:
+    """Choose the leaf of one component nearest a qualifying confluence."""
+    selected = _confluence_leaf(
+        graph, name, component, confluences, max_confluence_m
+    )
+    if selected is None:
+        return None
+    leaf, confluence, distance = selected
+    return TraversalMouth(
+        node_id=leaf,
+        is_leaf=True,
+        confluence_id=confluence.id,
+        distance_m=distance,
+        kind="confluence",
+    )
+
+
 def choose_anchor(
     graph: StreamGraph,
     name: str,
@@ -508,34 +594,19 @@ def choose_traversal_mouth(
     if mouth_node is None:
         return None
     component = component_nodes(graph, name, mouth_node)
-    leaves = sorted(
-        node_id
-        for node_id, edges in group.items()
-        if node_id in component and node_id in graph.coords and _degree(edges) <= 1
+    selected = _confluence_leaf(
+        graph, name, component, confluences, max_confluence_m
     )
-    qualifying = [
-        confluence for confluence in confluences if _different_watercourse(confluence.names, key)
-    ]
-    if leaves and qualifying:
-        best: tuple[float, int, int] | None = None
-        best_confluence: ConfluenceAnchor | None = None
-        for leaf in leaves:
-            for confluence in qualifying:
-                distance = _distance_m(graph.coords[leaf], (confluence.lon, confluence.lat))
-                if distance > max_confluence_m:
-                    continue
-                candidate = (distance, confluence.id, leaf)
-                if best is None or candidate < best:
-                    best = candidate
-                    best_confluence = confluence
-        if best is not None and best_confluence is not None:
-            return TraversalMouth(
-                node_id=best[2],
-                is_leaf=True,
-                confluence_id=best_confluence.id,
-                distance_m=best[0],
-                kind="confluence",
-            )
+    if selected is not None:
+        leaf, confluence, distance = selected
+        return TraversalMouth(
+            node_id=leaf,
+            is_leaf=True,
+            confluence_id=confluence.id,
+            distance_m=distance,
+            kind="confluence",
+        )
+    group = graph.adjacency[key]
     is_leaf = _degree(group[mouth_node]) <= 1
     return TraversalMouth(
         node_id=mouth_node,

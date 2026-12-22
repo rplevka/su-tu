@@ -17,6 +17,7 @@ import asyncio
 import json
 import os
 import sys
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,8 +43,10 @@ from etl.stream_network import (
     add_gap_bridges,
     add_lake_bridges,
     build_stream_graph,
+    choose_component_mouth,
     choose_traversal_mouth,
     classify_confidence,
+    connected_components,
     normalize_name,
     snap_to_spring,
     walk_unnamed_continuation,
@@ -98,6 +101,7 @@ def _candidate(
     roles = dict(zip(relation.member_way_ids, relation.member_roles, strict=False))
     way_id = way.way_id if way is not None else 0
     return {
+        "source_id": f"osm:relation:{relation.relation_id}",
         "relation_id": relation.relation_id,
         "name": relation.name,
         "waterway": relation.waterway,
@@ -107,6 +111,51 @@ def _candidate(
         "lon": result.lon,
         "lat": result.lat,
         "tags": dict(sorted(relation.tags.items())),
+        "source_version": source_version,
+        "source_confidence": confidence,
+        "anchor_confluence_id": anchor.confluence_id,
+        "gap_snapped_m": result.max_gap_m,
+        "lake_bridge_m": result.max_lake_bridge_m,
+        "branch_count": result.branch_count,
+        "unnamed_continuation": unnamed_continuation,
+        "unnamed_length_m": result.network_distance_m if unnamed_continuation else 0.0,
+    }
+
+
+def _way_candidate(
+    component_way: NetworkWay,
+    index: Mapping[str, Sequence[NetworkWay]],
+    unnamed_ways: Sequence[NetworkWay],
+    anchor: Anchor,
+    confidence: str,
+    result: UpstreamResult,
+    source_version: str,
+    *,
+    unnamed_continuation: bool = False,
+) -> dict[str, Any]:
+    """Map one relationless component to the fixture candidate shape."""
+    key = normalize_name(component_way.name)
+    group = index.get(key, ())
+    way = next((item for item in group if result.node_id in item.node_refs), None)
+    if way is None:
+        way = next(
+            (item for item in unnamed_ways if result.node_id in item.node_refs),
+            None,
+        )
+    way_id = way.way_id if way is not None else 0
+    tags = {"name": component_way.name, "waterway": component_way.waterway}
+    return {
+        "source_id": f"osm:way:{component_way.way_id}",
+        "relation_id": None,
+        "component_way_id": component_way.way_id,
+        "name": component_way.name,
+        "waterway": component_way.waterway,
+        "way_id": way_id,
+        "member_role": "",
+        "node_id": result.node_id,
+        "lon": result.lon,
+        "lat": result.lat,
+        "tags": dict(sorted(tags.items())),
         "source_version": source_version,
         "source_confidence": confidence,
         "anchor_confluence_id": anchor.confluence_id,
@@ -128,16 +177,26 @@ def build_candidates(
     refs_by_way: Mapping[int, tuple[int, ...]],
     source_version: str,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Resolve one upstream candidate per named waterway relation.
+    """Resolve one upstream candidate per relation and relationless component.
 
     A relation without a mouth leaf or without a graph anchor is counted in
     ``skipped_no_anchor``. A relation whose endpoint snaps to a published
     spring is counted in ``skipped_spring_endpoint`` because the spring stays
     the visible pin.
+
+    Every connected named-way component not anchored by a relation gets one
+    candidate keyed by its lowest member way id when a published confluence
+    anchors a leaf. Without such a confluence it is counted in
+    ``skipped_way_no_anchor``; a matching spring endpoint is counted in
+    ``skipped_way_spring_endpoint``.
     """
     named_ways = [way for way in ways if normalize_name(way.name)]
     unnamed_ways = [way for way in ways if not normalize_name(way.name)]
-    known_named_way_ids = {way.way_id for way in named_ways}
+    relation_names = {normalize_name(relation.name) for relation in relations}
+    relation_names.discard("")
+    known_named_way_ids = {
+        way.way_id for way in named_ways if normalize_name(way.name) in relation_names
+    }
     extra_ways: list[NetworkWay] = []
     for relation in relations:
         for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
@@ -166,10 +225,16 @@ def build_candidates(
     candidates: list[dict[str, Any]] = []
     stats = {
         "relations": len(relations),
+        "relation_candidates": 0,
+        "way_components": 0,
+        "way_candidates": 0,
         "candidates": 0,
         "skipped_no_anchor": 0,
+        "skipped_way_no_anchor": 0,
         "skipped_spring_endpoint": 0,
+        "skipped_way_spring_endpoint": 0,
     }
+    anchored_nodes: dict[str, list[int]] = defaultdict(list)
     for relation in relations:
         if not normalize_name(relation.name) or not relation.member_way_ids:
             stats["skipped_no_anchor"] += 1
@@ -183,6 +248,7 @@ def build_candidates(
         if traversal is None:
             stats["skipped_no_anchor"] += 1
             continue
+        anchored_nodes[normalize_name(relation.name)].append(traversal.node_id)
         anchor = Anchor(
             traversal.node_id,
             traversal.kind,
@@ -216,6 +282,80 @@ def build_candidates(
                 unnamed_continuation=used_unnamed,
             )
         )
+        stats["relation_candidates"] += 1
+
+    ways_by_key_and_id: dict[tuple[str, int], NetworkWay] = {}
+    for way in all_ways:
+        ways_by_key_and_id.setdefault((normalize_name(way.name), way.way_id), way)
+    for key in sorted(graph.adjacency):
+        components = connected_components(graph, key)
+        if not components:
+            continue
+        node_components = {
+            node: component_index
+            for component_index, component in enumerate(components)
+            for node in component
+        }
+        covered = {
+            node_components[node]
+            for node in anchored_nodes.get(key, ())
+            if node in node_components
+        }
+        for component_index, component in enumerate(components):
+            if component_index in covered:
+                continue
+            stats["way_components"] += 1
+            way_ids = sorted(
+                {
+                    edge.way_id
+                    for node in component
+                    for edge in graph.adjacency[key][node]
+                    if edge.way_id
+                    and (key, edge.way_id) in ways_by_key_and_id
+                }
+            )
+            if not way_ids:
+                stats["skipped_way_no_anchor"] += 1
+                continue
+            component_way = ways_by_key_and_id[(key, way_ids[0])]
+            traversal = choose_component_mouth(graph, key, component, confluences)
+            if traversal is None:
+                stats["skipped_way_no_anchor"] += 1
+                continue
+            anchor = Anchor(
+                traversal.node_id,
+                traversal.kind,
+                traversal.confluence_id,
+                traversal.distance_m,
+            )
+            result = walk_upstream(graph, key, traversal.node_id)
+            unnamed = walk_unnamed_continuation(unnamed_graph, result.node_id)
+            used_unnamed = unnamed is not None and unnamed.network_distance_m > 0.0
+            if unnamed is not None and used_unnamed:
+                result = unnamed
+            if snap_to_spring(graph, result, key, springs) is not None:
+                stats["skipped_way_spring_endpoint"] += 1
+                continue
+            confidence = classify_confidence(anchor, result, None, confluences, key)
+            if not traversal.is_leaf:
+                confidence = "low"
+            if used_unnamed and confidence == "high":
+                confidence = "medium"
+            if used_unnamed and result.branch_count > 0:
+                confidence = "low"
+            candidates.append(
+                _way_candidate(
+                    component_way,
+                    index,
+                    unnamed_ways,
+                    anchor,
+                    confidence,
+                    result,
+                    source_version,
+                    unnamed_continuation=used_unnamed,
+                )
+            )
+            stats["way_candidates"] += 1
     stats["candidates"] = len(candidates)
     return candidates, stats
 
@@ -328,8 +468,6 @@ def _read_pbf_inputs(
     relations: list[WaterwayRelation] = []
     for path in pbf_paths:
         relations.extend(read_waterway_relations(path))
-    used_names = {normalize_name(relation.name) for relation in relations}
-    used_names.discard("")
 
     ways_by_id: dict[int, NetworkWay] = {}
     polygons: list[WaterPolygon] = []
@@ -341,9 +479,6 @@ def _read_pbf_inputs(
             polygons.extend(file_polygons)
         file_ways, _infra_nodes = read_waterway_ways(path, include_unnamed=True)
         for way in file_ways:
-            name_key = normalize_name(way.name)
-            if name_key and name_key not in used_names:
-                continue
             ways_by_id.setdefault(
                 way.way_id,
                 NetworkWay(way.way_id, way.name, way.node_refs, way.waterway),

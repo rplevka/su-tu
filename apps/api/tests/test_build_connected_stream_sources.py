@@ -97,27 +97,36 @@ def _relation_msg(
     )
 
 
-def _tiny_pbf(path: Path) -> None:
+def _tiny_pbf(path: Path, *, extra_named_way: bool = False) -> None:
     strings = ["", "waterway", "stream", "name", "Test", "natural", "water"]
+    if extra_named_way:
+        strings.append("Lonely")
     stringtable = b"".join(_field_bytes(1, value.encode()) for value in strings)
+    node_coords = [
+        (20, 12.50, 49.50),
+        (21, 12.51, 49.50),
+        (22, 12.52, 49.50),
+        (30, 12.60, 49.60),
+        (31, 12.61, 49.60),
+        (32, 12.61, 49.61),
+        (33, 12.60, 49.61),
+    ]
+    if extra_named_way:
+        node_coords.extend([(40, 12.70, 49.50), (41, 12.71, 49.50)])
     nodes = b"".join(
-        _field_bytes(1, _node(node_id, lon, lat))
-        for node_id, lon, lat in (
-            (20, 12.50, 49.50),
-            (21, 12.51, 49.50),
-            (22, 12.52, 49.50),
-            (30, 12.60, 49.60),
-            (31, 12.61, 49.60),
-            (32, 12.61, 49.61),
-            (33, 12.60, 49.61),
-        )
+        _field_bytes(1, _node(node_id, lon, lat)) for node_id, lon, lat in node_coords
     )
     way = _field_bytes(3, _way(10, keys=[1, 3], vals=[2, 4], refs=[20, 21, 22]))
     pond = _field_bytes(3, _way(12, keys=[5], vals=[6], refs=[30, 31, 32, 33, 30]))
+    extra_way = (
+        _field_bytes(3, _way(13, keys=[1, 3], vals=[2, 7], refs=[40, 41]))
+        if extra_named_way
+        else b""
+    )
     relation = _field_bytes(4, _relation_msg(100, keys=[1, 3], vals=[2, 4], member_way_ids=[10]))
     block = (
         _field_bytes(1, stringtable)
-        + _field_bytes(2, nodes + way + pond + relation)
+        + _field_bytes(2, nodes + way + pond + extra_way + relation)
         + _field_varint(17, 100)
         + _field_varint(19, 0)
         + _field_varint(20, 0)
@@ -160,6 +169,7 @@ def test_build_candidates_publishes_high_confidence_source():
     )
 
     assert len(candidates) == 1
+    assert candidates[0]["source_id"] == "osm:relation:100"
     assert candidates[0]["relation_id"] == 100
     assert candidates[0]["node_id"] == 1
     assert candidates[0]["source_confidence"] == "high"
@@ -313,6 +323,22 @@ def test_read_pbf_inputs_default_skips_water_polygons(
     assert [way.way_id for way in ways] == [10]
     assert 30 not in coords
     assert len(relations) == 1
+
+
+def test_read_pbf_inputs_keeps_named_ways_without_relation(
+    tmp_path: Path,
+) -> None:
+    pbf = tmp_path / "tiny.osm.pbf"
+    _tiny_pbf(pbf, extra_named_way=True)
+
+    _relations, ways, coords, _polygons, _refs = build_connected_stream_sources._read_pbf_inputs(
+        [pbf]
+    )
+
+    assert [way.way_id for way in ways] == [10, 13]
+    assert [way.name for way in ways] == ["Test", "Lonely"]
+    assert coords[40][0] == pytest.approx(12.70)
+    assert coords[40][1] == pytest.approx(49.50)
 
 
 def test_read_pbf_inputs_lake_bridges_reads_water_polygons(tmp_path: Path) -> None:
@@ -492,3 +518,106 @@ def test_build_candidates_keeps_unnamed_relation_member_in_named_graph():
     assert len(candidates) == 1
     assert candidates[0]["node_id"] == 3
     assert candidates[0]["way_id"] == 11
+
+
+def test_build_candidates_emits_relationless_way_component():
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.5201, 49.5001, ("Test", "Other"))
+    ]
+
+    candidates, stats = build_candidates(
+        [], ways, coords, [], confluences, [], {}, "test-version"
+    )
+
+    assert len(candidates) == 1
+    candidate = candidates[0]
+    assert candidate["source_id"] == "osm:way:10"
+    assert candidate["relation_id"] is None
+    assert candidate["component_way_id"] == 10
+    assert candidate["name"] == "Test"
+    assert candidate["waterway"] == "stream"
+    assert candidate["way_id"] == 10
+    assert candidate["member_role"] == ""
+    assert candidate["node_id"] == 1
+    assert candidate["lon"] == 12.50
+    assert candidate["lat"] == 49.50
+    assert candidate["tags"] == {"name": "Test", "waterway": "stream"}
+    assert candidate["source_version"] == "test-version"
+    assert candidate["source_confidence"] == "high"
+    assert candidate["anchor_confluence_id"] == 7
+    assert candidate["gap_snapped_m"] == 0.0
+    assert candidate["lake_bridge_m"] == 0.0
+    assert candidate["branch_count"] == 0
+    assert stats["way_components"] == 1
+    assert stats["way_candidates"] == 1
+    assert stats["candidates"] == 1
+
+
+def test_build_candidates_adds_relationless_basin_of_same_name():
+    relation = _relation(100, (10,), ("main_stream",))
+    ways = [
+        NetworkWay(10, "Test", (1, 2, 3)),
+        NetworkWay(20, "Test", (30, 31, 32)),
+    ]
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (12.52, 49.50),
+        30: (14.50, 49.50),
+        31: (14.51, 49.50),
+        32: (14.52, 49.50),
+    }
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.5201, 49.5001, ("Test", "Other")),
+        ConfluenceAnchor(8, "Soutok Test a Another", 14.5201, 49.5001, ("Test", "Another")),
+    ]
+
+    candidates, stats = build_candidates(
+        [relation], ways, coords, [], confluences, [], {10: (1, 2, 3)}, "test"
+    )
+
+    assert [candidate["source_id"] for candidate in candidates] == [
+        "osm:relation:100",
+        "osm:way:20",
+    ]
+    relation_candidate, way_candidate = candidates
+    assert relation_candidate["node_id"] == 1
+    assert relation_candidate["anchor_confluence_id"] == 7
+    assert way_candidate["node_id"] == 30
+    assert way_candidate["anchor_confluence_id"] == 8
+    assert way_candidate["source_confidence"] == "high"
+    assert way_candidate["way_id"] == 20
+    assert stats["way_components"] == 1
+    assert stats["way_candidates"] == 1
+
+
+def test_build_candidates_skips_relationless_component_without_confluence():
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+
+    candidates, stats = build_candidates([], ways, coords, [], [], [], {}, "test")
+
+    assert candidates == []
+    assert stats["way_components"] == 1
+    assert stats["way_candidates"] == 0
+    assert stats["skipped_way_no_anchor"] == 1
+
+
+def test_build_candidates_skips_relationless_component_at_matching_spring():
+    ways = [NetworkWay(10, "Test", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.5201, 49.5001, ("Test", "Other"))
+    ]
+    springs = [SpringAnchor(99, "Prameň Testu", 12.5001, 49.5001)]
+
+    candidates, stats = build_candidates(
+        [], ways, coords, [], confluences, springs, {}, "test"
+    )
+
+    assert candidates == []
+    assert stats["way_components"] == 1
+    assert stats["skipped_way_spring_endpoint"] == 1
+    assert stats["skipped_spring_endpoint"] == 0

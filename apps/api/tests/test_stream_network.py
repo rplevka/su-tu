@@ -9,8 +9,10 @@ from etl.stream_network import (
     add_lake_bridges,
     build_stream_graph,
     choose_anchor,
+    choose_component_mouth,
     choose_traversal_mouth,
     classify_confidence,
+    connected_components,
     nearest_node,
     normalize_name,
     snap_to_spring,
@@ -542,3 +544,51 @@ def test_walk_unnamed_continuation_reaches_unnamed_leaf():
     assert result.node_id == 4
     assert result.network_distance_m > 0
     assert result.unvisited_nearby is False
+
+
+def test_connected_components_returns_each_disconnected_basin():
+    coords = {
+        1: (12.50, 49.50),
+        2: (12.51, 49.50),
+        3: (13.50, 49.50),
+        4: (13.51, 49.50),
+    }
+    ways = [
+        NetworkWay(20, "Test", (3, 4)),
+        NetworkWay(10, "Test", (1, 2)),
+    ]
+    graph = build_stream_graph(ways, coords)
+
+    components = connected_components(graph, "test")
+
+    assert [sorted(component) for component in components] == [[1, 2], [3, 4]]
+
+
+def test_choose_component_mouth_uses_leaf_near_published_confluence():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50), 3: (12.52, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2, 3))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test a Other", 12.5201, 49.5001, ("Test", "Other")),
+    ]
+
+    mouth = choose_component_mouth(graph, "test", {1, 2, 3}, confluences)
+
+    assert mouth is not None
+    assert mouth.node_id == 3
+    assert mouth.is_leaf is True
+    assert mouth.confluence_id == 7
+    assert mouth.kind == "confluence"
+    assert mouth.distance_m < 50.0
+
+
+def test_choose_component_mouth_skips_confluence_without_other_watercourse():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Test", 12.5101, 49.5001, ("Test",)),
+        ConfluenceAnchor(8, "Soutok Test a Other", 12.5300, 49.5000, ("Test", "Other")),
+    ]
+
+    mouth = choose_component_mouth(graph, "test", {1, 2}, confluences)
+
+    assert mouth is None
