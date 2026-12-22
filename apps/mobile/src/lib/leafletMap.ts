@@ -241,9 +241,26 @@ export function leafletHtml(
   var measureLastMeters = null;
   var measureHideTimer = null;
   var measureCleanupTimer = null;
+  var measureHoldTimer = null;
+  var measurePending = null;
+  var measureTouchZoomWasEnabled = false;
 
+  function clearMeasureTimers() {
+    if (measureHideTimer) { clearTimeout(measureHideTimer); measureHideTimer = null; }
+    if (measureCleanupTimer) { clearTimeout(measureCleanupTimer); measureCleanupTimer = null; }
+  }
+  function cancelMeasureHold() {
+    if (measureHoldTimer) { clearTimeout(measureHoldTimer); measureHoldTimer = null; }
+    measurePending = null;
+  }
+  function restoreMeasureTouchZoom() {
+    if (measureTouchZoomWasEnabled) {
+      map.touchZoom.enable();
+      measureTouchZoomWasEnabled = false;
+    }
+  }
   function trimMeasureZero(value) {
-    return value.replace(/\\.0$/, "");
+    return value.replace(/\.0$/, "");
   }
   function formatMeasureDistance(meters) {
     if (!isFinite(meters) || meters < 0) return "";
@@ -288,16 +305,47 @@ export function leafletHtml(
     measureLabel.textContent = formatMeasureDistance(measureLastMeters);
   }
   function showMeasure(t1, t2) {
-    if (measureHideTimer) { clearTimeout(measureHideTimer); measureHideTimer = null; }
-    if (measureCleanupTimer) { clearTimeout(measureCleanupTimer); measureCleanupTimer = null; }
+    cancelMeasureHold();
+    clearMeasureTimers();
     updateMeasurePair(t1, t2);
     measureOverlay.classList.remove("fading");
     measureOverlay.classList.add("active");
+    if (!measureActive) {
+      measureTouchZoomWasEnabled = map.touchZoom.enabled();
+      if (measureTouchZoomWasEnabled) map.touchZoom.disable();
+    }
     measureActive = true;
+  }
+  function startMeasureHold(t1, t2) {
+    cancelMeasureHold();
+    clearMeasureTimers();
+    if (measureActive) {
+      measureActive = false;
+      restoreMeasureTouchZoom();
+    }
+    measureOverlay.classList.remove("active", "fading");
+    measurePending = {
+      id1: t1.identifier,
+      id2: t2.identifier,
+      startX1: t1.clientX,
+      startY1: t1.clientY,
+      startX2: t2.clientX,
+      startY2: t2.clientY,
+      t1: t1,
+      t2: t2
+    };
+    measureHoldTimer = setTimeout(function () {
+      measureHoldTimer = null;
+      if (!measurePending) return;
+      var pending = measurePending;
+      measurePending = null;
+      showMeasure(pending.t1, pending.t2);
+    }, 280);
   }
   function scheduleMeasureFade() {
     if (!measureActive) return;
     measureActive = false;
+    restoreMeasureTouchZoom();
     if (measureHideTimer) clearTimeout(measureHideTimer);
     measureHideTimer = setTimeout(function () {
       measureHideTimer = null;
@@ -314,15 +362,33 @@ export function leafletHtml(
     if (measureLastMeters != null) measureLabel.textContent = formatMeasureDistance(measureLastMeters);
   };
   mapContainer.addEventListener("touchstart", function (event) {
-    if (event.touches.length === 2) showMeasure(event.touches[0], event.touches[1]);
+    if (event.touches.length === 2) startMeasureHold(event.touches[0], event.touches[1]);
   }, { passive: true, capture: true });
   mapContainer.addEventListener("touchmove", function (event) {
-    if (event.touches.length === 2 && measureActive) updateMeasurePair(event.touches[0], event.touches[1]);
+    if (event.touches.length !== 2) return;
+    if (measurePending) {
+      var first = findTouch(event.touches, measurePending.id1);
+      var second = findTouch(event.touches, measurePending.id2);
+      if (!first || !second) { cancelMeasureHold(); return; }
+      var moved1 = Math.hypot(first.clientX - measurePending.startX1, first.clientY - measurePending.startY1);
+      var moved2 = Math.hypot(second.clientX - measurePending.startX2, second.clientY - measurePending.startY2);
+      if (moved1 > 12 || moved2 > 12) {
+        cancelMeasureHold();
+        return;
+      }
+      measurePending.t1 = first;
+      measurePending.t2 = second;
+    } else if (measureActive) {
+      event.stopPropagation();
+      updateMeasurePair(event.touches[0], event.touches[1]);
+    }
   }, { passive: true, capture: true });
   mapContainer.addEventListener("touchend", function (event) {
+    if (measurePending && event.touches.length < 2) cancelMeasureHold();
     if (event.touches.length === 0) scheduleMeasureFade();
   }, { passive: true, capture: true });
   mapContainer.addEventListener("touchcancel", function (event) {
+    if (measurePending && event.touches.length < 2) cancelMeasureHold();
     if (event.touches.length === 0) scheduleMeasureFade();
   }, { passive: true, capture: true });
 

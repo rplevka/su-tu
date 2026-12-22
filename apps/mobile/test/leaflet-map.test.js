@@ -94,6 +94,10 @@ describe("leaflet map html", () => {
     assert.ok(html.includes('id="measure-point-2"'), "missing second edge point");
     assert.ok(html.includes('id="measure-label"'), "missing distance label");
     assert.ok(html.includes("showMeasure"), "missing two-finger show handler");
+    assert.ok(html.includes("startMeasureHold"), "missing two-finger hold gate");
+    assert.ok(html.includes("measureHoldTimer"), "missing hold timer");
+    assert.ok(html.includes("cancelMeasureHold"), "pinch must cancel measurement");
+    assert.ok(html.includes("map.touchZoom.disable()"), "measurement must lock pinch zoom");
     assert.ok(html.includes("scheduleMeasureFade"), "missing release fade handler");
     assert.ok(html.includes("3000"), "fade must wait three seconds after release");
     assert.ok(html.includes("formatMeasureDistance"), "missing distance formatter");
