@@ -237,12 +237,13 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
     tags = source.get("tags") or {}
     if not isinstance(tags, Mapping):
         tags = {}
+    relation_id = _int_or_none(source.get("relation_id"))
+    component_way_id = _int_or_none(source.get("component_way_id"))
     metadata: dict[str, Any] = {
         "point_type": "stream_source",
         "spring_type": "stream_source",
         "requires_review": True,
         "waterway": str(source.get("waterway") or ""),
-        "osm_relation_id": int(source["relation_id"]),
         "osm_node_id": int(source["node_id"]),
         "osm_way_id": int(source["way_id"]),
         "member_role": str(source.get("member_role") or ""),
@@ -256,6 +257,10 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
         "unnamed_continuation": bool(source.get("unnamed_continuation") or False),
         "unnamed_length_m": _float_or_zero(source.get("unnamed_length_m")),
     }
+    if relation_id is not None:
+        metadata["osm_relation_id"] = relation_id
+    if component_way_id is not None:
+        metadata["osm_component_way_id"] = component_way_id
     czech_name = str(tags.get("name:cs") or "").strip()
     if czech_name and czech_name != metadata["name"]:
         metadata["name:cs"] = czech_name
@@ -266,6 +271,17 @@ def stream_source_metadata(source: Mapping[str, Any]) -> dict[str, Any]:
     return metadata
 
 
+def _stream_source_id(item: Mapping[str, Any]) -> str | None:
+    """Return the explicit fixture source id or derive one from relation_id."""
+    explicit = item.get("source_id")
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    relation_id = _int_or_none(item.get("relation_id"))
+    if relation_id is None:
+        return None
+    return f"osm:relation:{relation_id}"
+
+
 def stream_source_to_row(
     item: Mapping[str, Any],
     *,
@@ -273,7 +289,6 @@ def stream_source_to_row(
 ) -> LaunchCandidate | None:
     """Map one fixture candidate to a pramen row with mapped POI confidence."""
     try:
-        relation_id = int(item["relation_id"])
         node_id = int(item["node_id"])
         way_id = int(item["way_id"])
         lon = float(item["lon"])
@@ -282,6 +297,10 @@ def stream_source_to_row(
         return None
     if not (-180 <= lon <= 180 and -90 <= lat <= 90):
         return None
+    source_id = _stream_source_id(item)
+    if source_id is None:
+        return None
+    relation_id = _int_or_none(item.get("relation_id"))
     tags = item.get("tags")
     if not isinstance(tags, Mapping):
         return None
@@ -290,15 +309,20 @@ def stream_source_to_row(
         return None
     source_confidence = _normalize_source_confidence(item.get("source_confidence"))
     confidence = "medium" if source_confidence == "high" else "low"
-    source = {**item, "relation_id": relation_id, "node_id": node_id, "way_id": way_id}
+    source = {**item, "node_id": node_id, "way_id": way_id}
+    if relation_id is not None:
+        source["relation_id"] = relation_id
+        slug = f"pramen-stream-{relation_id}"
+    else:
+        slug = f"pramen-stream-{source_id.replace(':', '-')}"
     return LaunchCandidate(
         category_slug="pramen",
-        slug=f"pramen-stream-{relation_id}",
+        slug=slug,
         name=name,
         lon=lon,
         lat=lat,
         source="osm",
-        source_id=f"osm:relation:{relation_id}",
+        source_id=source_id,
         source_version=source_version,
         confidence=confidence,
         metadata=stream_source_metadata(source),
@@ -357,21 +381,32 @@ def _spring_within_m(
     )
 
 
-def _stream_relation_id(row: LaunchCandidate) -> int:
-    """Return the relation id used as the dedup tie-break, lower wins."""
+def _stream_relation_id(row: LaunchCandidate) -> int | None:
+    """Return the relation id for relation-backed rows, otherwise None."""
     parsed = _int_or_none(row.metadata.get("osm_relation_id"))
     if parsed is not None:
         return parsed
+    if row.source_id.startswith("osm:relation:"):
+        return _int_or_none(row.source_id.rsplit(":", 1)[-1])
+    return None
+
+
+def _stream_numeric_id(row: LaunchCandidate) -> int:
+    """Return a sortable numeric id from the source id."""
+    relation_id = _stream_relation_id(row)
+    if relation_id is not None:
+        return relation_id
     tail = row.source_id.rsplit(":", 1)[-1]
     parsed = _int_or_none(tail)
     return parsed if parsed is not None else 2**63 - 1
 
 
-def _dedup_order(row: LaunchCandidate) -> tuple[int, int]:
-    """Sort publishable rows by confidence rank, then lower relation id."""
+def _dedup_order(row: LaunchCandidate) -> tuple[int, int, int]:
+    """Sort publishable rows by confidence, relation before way, then lower id."""
     confidence = _normalize_source_confidence(row.metadata.get("source_confidence"))
     rank = 2 if confidence == "high" else 1
-    return (-rank, _stream_relation_id(row))
+    kind_rank = 0 if _stream_relation_id(row) is not None else 1
+    return (-rank, kind_rank, _stream_numeric_id(row))
 
 
 def _dedup_publishable_rows(
@@ -379,7 +414,8 @@ def _dedup_publishable_rows(
 ) -> tuple[list[LaunchCandidate], list[LaunchCandidate]]:
     """Keep one row per 100 m cluster and record the losing relation ids.
 
-    The keeper is the highest source confidence, then the lower relation id.
+    The keeper is the highest source confidence, then a relation-backed source,
+    then the lower numeric id.
     """
     kept: list[LaunchCandidate] = []
     losers: list[LaunchCandidate] = []
@@ -396,10 +432,11 @@ def _dedup_publishable_rows(
         if keeper is None:
             kept.append(row)
             continue
-        candidate_ids = keeper.metadata.setdefault("candidate_relation_ids", [])
         relation_id = _stream_relation_id(row)
-        if relation_id not in candidate_ids:
-            candidate_ids.append(relation_id)
+        if relation_id is not None:
+            candidate_ids = keeper.metadata.setdefault("candidate_relation_ids", [])
+            if relation_id not in candidate_ids:
+                candidate_ids.append(relation_id)
         losers.append(row)
     return kept, losers
 

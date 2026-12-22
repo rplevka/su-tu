@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from etl.launch_volume import LaunchCandidate
 from etl.load_pbf_stream_sources import (
+    _dedup_publishable_rows,
     load_stream_rows,
     normalize_water_name,
     point_in_cz_sk,
@@ -60,6 +61,60 @@ def test_stream_source_maps_to_low_confidence_pramen() -> None:
     assert row.metadata["source_confidence"] == "low"
     assert row.metadata["unnamed_continuation"] is True
     assert row.metadata["unnamed_length_m"] == 123.4
+
+
+def test_way_stream_source_maps_to_pramen_with_stable_component_id() -> None:
+    row = stream_source_to_row(
+        {
+            "source_id": "osm:way:81899066",
+            "relation_id": None,
+            "component_way_id": 81899066,
+            "node_id": 952914454,
+            "way_id": 81899066,
+            "member_role": "",
+            "name": "Němčanský potok",
+            "waterway": "stream",
+            "lon": 16.9102202,
+            "lat": 49.1778234,
+            "tags": {"name": "Němčanský potok", "waterway": "stream"},
+            "source_confidence": "high",
+            "anchor_confluence_id": 5459,
+            "gap_snapped_m": 0.0,
+            "lake_bridge_m": 0.0,
+            "branch_count": 0,
+        },
+        source_version="connected-2026-12-22-way-components",
+    )
+
+    assert row is not None
+    assert row.category_slug == "pramen"
+    assert row.slug == "pramen-stream-osm-way-81899066"
+    assert row.name == "Němčanský potok"
+    assert row.lon == 16.9102202
+    assert row.lat == 49.1778234
+    assert row.source == "osm"
+    assert row.source_id == "osm:way:81899066"
+    assert row.source_version == "connected-2026-12-22-way-components"
+    assert row.confidence == "medium"
+    assert row.metadata == {
+        "point_type": "stream_source",
+        "spring_type": "stream_source",
+        "requires_review": True,
+        "waterway": "stream",
+        "osm_component_way_id": 81899066,
+        "osm_node_id": 952914454,
+        "osm_way_id": 81899066,
+        "member_role": "",
+        "name": "Němčanský potok",
+        "source_method": "connected_named_network",
+        "source_confidence": "high",
+        "anchor_confluence_id": 5459,
+        "gap_snapped_m": 0.0,
+        "lake_bridge_m": 0.0,
+        "branch_count": 0,
+        "unnamed_continuation": False,
+        "unnamed_length_m": 0.0,
+    }
 
 
 def test_stream_source_name_prefers_czech_name() -> None:
@@ -253,6 +308,30 @@ def row_for(
             **(metadata or {}),
         },
     )
+
+
+def test_stream_source_dedup_prefers_relation_over_way_at_same_confidence() -> None:
+    relation = row_for(
+        "osm:relation:9002",
+        13.55,
+        49.65,
+        "Zelezny potok",
+        {"osm_relation_id": 9002},
+    )
+    way = row_for(
+        "osm:way:81899066",
+        13.55,
+        49.65,
+        "Zelezny potok",
+        {"osm_component_way_id": 81899066},
+    )
+
+    kept, losers = _dedup_publishable_rows([way, relation])
+
+    assert [row.source_id for row in kept] == ["osm:relation:9002"]
+    assert [row.source_id for row in losers] == ["osm:way:81899066"]
+    assert "candidate_relation_ids" not in kept[0].metadata
+    assert "candidate_source_ids" not in kept[0].metadata
 
 
 async def _delete_rows(db_session, source_ids: list[str]) -> None:
