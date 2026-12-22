@@ -56,7 +56,10 @@ export function zoomForLatitudeDelta(latitudeDelta: number): number {
 }
 
 /** HTML document loaded once by the WebView. */
-export function leafletHtml(center: LeafletRegion): string {
+export function leafletHtml(
+  center: LeafletRegion,
+  units: "metric" | "imperial" = "metric",
+): string {
   const zoom = zoomForLatitudeDelta(center.latitudeDelta);
   const logoLiteral = JSON.stringify(SOUTOK_LOGO_SVG);
   const springLiteral = JSON.stringify(SOUTOK_SPRING_SVG);
@@ -83,6 +86,11 @@ export function leafletHtml(center: LeafletRegion): string {
   .zoom-btn:active { background: #e2e8f0; }
   .zoom-btn:disabled { opacity: 0.35; }
   .zoom-slider { writing-mode: vertical-lr; direction: rtl; width: 28px; height: 112px; margin: 0; accent-color: #1e40af; touch-action: none; }
+  .measure-overlay { position: absolute; inset: 0; z-index: 950; pointer-events: none; opacity: 0; transition: opacity 500ms ease; }
+  .measure-overlay.active { opacity: 1; transition: none; }
+  .measure-overlay.fading { opacity: 0; transition: opacity 500ms ease; }
+  #measure-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .measure-label { position: absolute; transform: translate(-50%, -50%); padding: 3px 8px; border-radius: 10px; background: rgba(15,23,42,0.82); color: #fff; font: 600 12px/1.2 system-ui, sans-serif; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
 </style>
 </head>
 <body>
@@ -91,6 +99,10 @@ export function leafletHtml(center: LeafletRegion): string {
   <button type="button" class="zoom-btn" id="zoom-in" aria-label="Zoom in">+</button>
   <input type="range" class="zoom-slider" id="zoom-slider" min="1" max="19" step="1" aria-label="Zoom">
   <button type="button" class="zoom-btn" id="zoom-out" aria-label="Zoom out">-</button>
+</div>
+<div id="measure-overlay" class="measure-overlay">
+  <svg id="measure-svg"><line id="measure-line" stroke="#f59e0b" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round"></line></svg>
+  <div id="measure-label" class="measure-label"></div>
 </div>
 <script>${LEAFLET_JS}</script>
 <script>
@@ -218,6 +230,95 @@ export function leafletHtml(center: LeafletRegion): string {
     endSlideGesture(event);
   }, { passive: false, capture: true });
 
+  var measureOverlay = document.getElementById("measure-overlay");
+  var measureLine = document.getElementById("measure-line");
+  var measureLabel = document.getElementById("measure-label");
+  var measureUnits = ${JSON.stringify(units)};
+  var measureActive = false;
+  var measureLastMeters = null;
+  var measureHideTimer = null;
+  var measureCleanupTimer = null;
+
+  function trimMeasureZero(value) {
+    return value.replace(/\\.0$/, "");
+  }
+  function formatMeasureDistance(meters) {
+    if (!isFinite(meters) || meters < 0) return "";
+    if (measureUnits === "imperial") {
+      var feet = meters * 3.28084;
+      if (feet < 1000) return Math.round(feet) + " ft";
+      return trimMeasureZero((meters / 1609.344).toFixed(1)) + " mi";
+    }
+    if (meters < 1000) return Math.round(meters) + " m";
+    var km = meters / 1000;
+    return trimMeasureZero(km.toFixed(km < 10 ? 1 : 0)) + " km";
+  }
+  function haversineMeasure(a, b) {
+    var toRad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * toRad;
+    var dLng = (b.lng - a.lng) * toRad;
+    var lat1 = a.lat * toRad;
+    var lat2 = b.lat * toRad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 6371000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+  function updateMeasurePair(t1, t2) {
+    var rect = mapContainer.getBoundingClientRect();
+    var x1 = t1.clientX - rect.left;
+    var y1 = t1.clientY - rect.top;
+    var x2 = t2.clientX - rect.left;
+    var y2 = t2.clientY - rect.top;
+    measureLine.setAttribute("x1", String(x1));
+    measureLine.setAttribute("y1", String(y1));
+    measureLine.setAttribute("x2", String(x2));
+    measureLine.setAttribute("y2", String(y2));
+    measureLabel.style.left = ((x1 + x2) / 2) + "px";
+    measureLabel.style.top = ((y1 + y2) / 2) + "px";
+    var p1 = map.containerPointToLatLng(L.point(x1, y1));
+    var p2 = map.containerPointToLatLng(L.point(x2, y2));
+    measureLastMeters = haversineMeasure(p1, p2);
+    measureLabel.textContent = formatMeasureDistance(measureLastMeters);
+  }
+  function showMeasure(t1, t2) {
+    if (measureHideTimer) { clearTimeout(measureHideTimer); measureHideTimer = null; }
+    if (measureCleanupTimer) { clearTimeout(measureCleanupTimer); measureCleanupTimer = null; }
+    updateMeasurePair(t1, t2);
+    measureOverlay.classList.remove("fading");
+    measureOverlay.classList.add("active");
+    measureActive = true;
+  }
+  function scheduleMeasureFade() {
+    if (!measureActive) return;
+    measureActive = false;
+    if (measureHideTimer) clearTimeout(measureHideTimer);
+    measureHideTimer = setTimeout(function () {
+      measureHideTimer = null;
+      measureOverlay.classList.remove("active");
+      measureOverlay.classList.add("fading");
+      measureCleanupTimer = setTimeout(function () {
+        measureCleanupTimer = null;
+        measureOverlay.classList.remove("fading");
+      }, 550);
+    }, 3000);
+  }
+  window.setUnits = function (units) {
+    measureUnits = units === "imperial" ? "imperial" : "metric";
+    if (measureLastMeters != null) measureLabel.textContent = formatMeasureDistance(measureLastMeters);
+  };
+  mapContainer.addEventListener("touchstart", function (event) {
+    if (event.touches.length === 2) showMeasure(event.touches[0], event.touches[1]);
+  }, { passive: true, capture: true });
+  mapContainer.addEventListener("touchmove", function (event) {
+    if (event.touches.length === 2 && measureActive) updateMeasurePair(event.touches[0], event.touches[1]);
+  }, { passive: true, capture: true });
+  mapContainer.addEventListener("touchend", function (event) {
+    if (event.touches.length === 0) scheduleMeasureFade();
+  }, { passive: true, capture: true });
+  mapContainer.addEventListener("touchcancel", function (event) {
+    if (event.touches.length === 0) scheduleMeasureFade();
+  }, { passive: true, capture: true });
+
   map.on("moveend", function () {
     var c = map.getCenter();
     var b = map.getBounds();
@@ -341,6 +442,11 @@ export function leafletUserScript(user: LeafletUser): string {
 /** Command that animates the Leaflet camera to a Google-style region. */
 export function leafletFlyToScript(region: LeafletRegion, duration = 300): string {
   return `window.flyTo(${region.latitude},${region.longitude},${region.latitudeDelta},${duration}); true;`;
+}
+
+/** Update the distance units used by the two-finger measurement overlay. */
+export function leafletUnitsScript(units: "metric" | "imperial"): string {
+  return `window.setUnits(${JSON.stringify(units)}); true;`;
 }
 
 function finiteNumber(value: unknown): value is number {

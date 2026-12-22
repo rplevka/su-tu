@@ -50,6 +50,7 @@ import {
 import {
   leafletFlyToScript,
   leafletHtml,
+  leafletUnitsScript,
   leafletUpdateScript,
   leafletUserScript,
   parseLeafletMessage,
@@ -264,6 +265,11 @@ export default function MapScreen({
       subscription?.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (!mapReady) return;
+    sendMap(leafletUnitsScript(units));
+  }, [mapReady, units]);
 
   useEffect(() => {
     if (!centerOnFix.current || !userLocation) return;

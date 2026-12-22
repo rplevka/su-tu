@@ -5,6 +5,7 @@ import {
   leafletFlyToScript,
   leafletHtml,
   leafletUpdateScript,
+  leafletUnitsScript,
   leafletUserScript,
   parseLeafletMessage,
   zoomForLatitudeDelta,
@@ -77,6 +78,29 @@ describe("leaflet map html", () => {
       html.includes('zoomPanel.classList.toggle("raised"'),
       "POI selection must raise the zoom panel",
     );
+  });
+
+  it("draws a two-finger distance line and fades it three seconds after release", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(html.includes('id="measure-overlay"'), "missing measurement overlay");
+    assert.ok(html.includes('id="measure-line"'), "missing measurement line");
+    assert.ok(html.includes('id="measure-label"'), "missing distance label");
+    assert.ok(html.includes("showMeasure"), "missing two-finger show handler");
+    assert.ok(html.includes("scheduleMeasureFade"), "missing release fade handler");
+    assert.ok(html.includes("3000"), "fade must wait three seconds after release");
+    assert.ok(html.includes("formatMeasureDistance"), "missing distance formatter");
+    assert.ok(html.includes("setUnits"), "missing units update hook");
+  });
+
+  it("updates measurement units through the bridge", () => {
+    assert.equal(leafletUnitsScript("imperial"), 'window.setUnits("imperial"); true;');
+    assert.equal(leafletUnitsScript("metric"), 'window.setUnits("metric"); true;');
   });
 
   it("derives integer zoom from latitude delta", () => {
