@@ -334,12 +334,14 @@ ODbL attribution: stream sources are derived from OpenStreetMap contributors.
 inferred stream-source layer. It joins every named `waterway=river|stream` way
 into one in-memory graph per normalized primary name, anchors each waterway
 relation at a published `soutok` or its own mouth, walks upstream, and scores
-the result. Named ways are primary. When the named network ends, a connected
-unnamed continuation is followed to its leaf and marked medium confidence; if
-the unnamed graph branches, the candidate is low. Relation member ways tagged
-`tunnel=yes` or `tunnel=culvert` are included for connectivity, so a walk can
-cross an underground reach and continue to the upstream open segment instead of
-stopping at the tunnel exit.
+the result. It also resolves every connected named-way component that no
+relation anchors when a published `soutok` with another watercourse sits near
+one of its leaves. Named ways are primary. When the named network ends, a
+connected unnamed continuation is followed to its leaf and marked medium
+confidence; if the unnamed graph branches, the candidate is low. Relation
+member ways tagged `tunnel=yes` or `tunnel=culvert` are included for
+connectivity, so a walk can cross an underground reach and continue to the
+upstream open segment instead of stopping at the tunnel exit.
 
 One combined CZ+SK fixture keeps the loader command unchanged. Build it and
 load it. The CZ and SK extracts overlap on border rivers, so a border relation
@@ -352,23 +354,43 @@ uv run python -m etl.build_connected_stream_sources \
   --pbf /workspace/su-tu/tmp/pbf/czech-republic-latest.osm.pbf \
   --pbf /workspace/su-tu/tmp/pbf/slovakia-latest.osm.pbf \
   --database-url postgresql+asyncpg://su_tu:su_tu_dev_password@nas.lan:15432/su_tu \
+  --source-version connected-2026-12-22-way-components \
   --out etl/fixtures/osm_stream_sources_connected.json
 
 uv run python -m etl.load_pbf_stream_sources \
   --json etl/fixtures/osm_stream_sources_connected.json \
-  --source-version connected-2026-12-12 --dry-run
+  --source-version connected-2026-12-22-way-components --dry-run
 ```
 
-The builder prints relation, candidate, `skipped_no_anchor`, and
-`skipped_spring_endpoint` counts and writes no database rows. The output has
-`generated_at`, `source_version`, and a `candidates` list. Each candidate
-carries `relation_id`, `node_id`, `lon`/`lat`, `source_confidence`,
+The builder prints relation, relation-candidate, way-component,
+way-candidate, `skipped_no_anchor`, `skipped_way_no_anchor`,
+`skipped_way_alias`, `skipped_spring_endpoint`, and
+`skipped_way_spring_endpoint` counts and writes no database rows. The output
+has `generated_at`, `source_version`, and a `candidates` list. Each candidate
+carries `source_id`, `node_id`, `lon`/`lat`, `source_confidence`,
 `anchor_confluence_id`, `gap_snapped_m`, `lake_bridge_m`, and `branch_count`.
-The loader writes `metadata.source_method=connected_named_network`, keeps
-`source_id=osm:relation:<id>` stable, and copies those fields into metadata.
-The builder `--source-version` (default `osm-pbf`) labels the scan. The loader
-`--source-version` sets `pois.source_version` on published rows, so pass the
-label you want stored.
+Relation candidates also carry `relation_id`; way-component candidates carry
+`relation_id=null` and `component_way_id`. The loader writes
+`metadata.source_method=connected_named_network`, keeps
+`source_id=osm:relation:<id>` for relation candidates, uses
+`source_id=osm:way:<component_way_id>` for way-component candidates, and copies
+those fields into metadata. The builder `--source-version` (default `osm-pbf`)
+labels the scan. The loader `--source-version` sets `pois.source_version` on
+published rows, so pass the label you want stored.
+
+Way-component fallback: after relation candidates are anchored, every connected
+component of a normalized name group that no relation anchored is considered.
+If one of its leaves sits within 500 m of a qualifying published confluence
+(the component name plus another watercourse), the leaf nearest that
+confluence starts the same upstream walk, unnamed continuation, spring snap,
+and confidence rules. The source id uses the lowest OSM way id in the component
+so the id stays stable while the component gains or loses upstream members.
+Relation alias copies of a way that already has its own named component are
+skipped and counted in `skipped_way_alias`. Components with no such confluence
+are not guessed from OSM way direction; they are counted in
+`skipped_way_no_anchor`. A way component whose endpoint snaps to a matching
+published spring is counted in `skipped_way_spring_endpoint` and emits no
+candidate.
 
 Confidence rules, first match wins:
 
@@ -394,8 +416,8 @@ relation mouth node is used; a relation mouth that is not a leaf is forced to
 `low` and staged.
 
 Spring handling: when the farthest endpoint snaps to a published spring with a
-matching name (within 200 m), the builder skips the relation. The real spring
-stays the visible pin and no duplicate stream row is emitted.
+matching name (within 200 m), the builder skips the relation or way component.
+The real spring stays the visible pin and no duplicate stream row is emitted.
 
 Loader behavior:
 
@@ -404,8 +426,9 @@ Loader behavior:
   hidden. This guard also runs before low rows are staged, so a blocked low row
   never becomes a future duplicate.
 - Publishable candidates within 100 m of each other collapse to one keeper.
-  Higher source confidence wins, then the lower relation id. The keeper records
-  the losing relation ids in `metadata.candidate_relation_ids`, and the losing
+  Higher source confidence wins, then a relation candidate before a
+  way-component candidate, then the lower numeric id. The keeper records
+  losing relation ids in `metadata.candidate_relation_ids`, and the losing
   rows are hidden.
 - `source_confidence=high` publishes with `pois.confidence=medium`.
 - `source_confidence=medium` publishes with `pois.confidence=low`.
@@ -443,9 +466,19 @@ box, so the default path loads no polygons. A stream whose named network is
 split by a lake stays lower confidence or absent until the opt-in path is made
 memory-safe.
 
-Status 2026-12-12: the relation-only layer below remains hidden in production.
-The connected builder and loader are documented here. The combined fixture is
-regenerated and audited before any live rollout.
+Status 2026-12-22: the relation-only layer below remains hidden in production.
+The connected builder and loader are documented here. The combined CZ+SK build
+printed 14,022 candidates (10,822 relation and 3,200 way); after skipping two
+relation-alias copies the fixture has 14,020 candidates (10,822 relation and
+3,198 way). It processed 4,564 uncovered way components, 1,280
+`skipped_way_no_anchor`, and 84 `skipped_way_spring_endpoint`. The
+test-database audit passed all five checks. Live load inserted 2,110 rows
+(2,109 `osm:way` and one `osm:relation`), refreshed 8,712 existing stream rows,
+staged 1,646 low candidates, skipped 822 outside-boundary, 342 spring-name, and
+154 spring-nearby rows, and hid 121 existing low rows. `assign_country` then set
+10,857 missing country metadata values: 29,886 total POIs, 17,248 CZ, 12,055
+SK, 583 outside both. Existing POI IDs, non-stream rows, and all 10 visits are
+unchanged.
 
 ### Audit
 
