@@ -13,7 +13,7 @@ import re
 import unicodedata
 from collections import deque
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from shapely import STRtree
 from shapely.geometry import LineString, Polygon
@@ -23,6 +23,7 @@ from etl.pbf_confluences import WaterPolygon
 _M_PER_DEG_LAT = 110_540.0
 _M_PER_DEG_LON = 111_320.0
 _NON_WORD_RE = re.compile(r"[^a-z0-9]+")
+_NEARBY_CELL_DEG = 0.05
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class StreamGraph:
     adjacency: dict[str, dict[int, list[GraphEdge]]]
     endpoints: dict[str, list[int]]
     polygons: list[WaterPolygon]
+    node_grids: dict[str, dict[tuple[int, int], list[int]]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,38 @@ class SpringAnchor:
     name: str
     lon: float
     lat: float
+
+
+class SpringIndex:
+    """Pre-indexed spring names for repeated matching along stream walks."""
+
+    def __init__(self, springs: Sequence[SpringAnchor]) -> None:
+        self._by_stem: dict[
+            str, list[tuple[SpringAnchor, frozenset[str], frozenset[str]]]
+        ] = {}
+        for spring in springs:
+            stems, types = _significant_stems(spring.name)
+            signature = (spring, frozenset(stems), frozenset(types))
+            for stem in set(stems):
+                self._by_stem.setdefault(stem, []).append(signature)
+
+    def matches(self, name: str) -> list[SpringAnchor]:
+        """Return springs matching the same rules as ``_spring_matches``."""
+        stream_stems, stream_types = _significant_stems(name)
+        if not stream_stems:
+            return []
+        required = set(stream_stems)
+        buckets = [self._by_stem.get(stem, ()) for stem in required]
+        bucket = min(buckets, key=len)
+        if not bucket:
+            return []
+        matches: list[SpringAnchor] = []
+        for spring, spring_stems, spring_types in bucket:
+            if stream_types and spring_types and not (stream_types & spring_types):
+                continue
+            if required.issubset(spring_stems):
+                matches.append(spring)
+        return matches
 
 
 @dataclass(frozen=True)
@@ -364,11 +398,34 @@ def walk_upstream(
     lon, lat = graph.coords[farthest_node]
     unvisited_nearby = False
     if check_unvisited and farthest_gap == 0.0 and farthest_lake == 0.0:
-        for node_id in group:
-            if node_id in visited or node_id not in graph.coords:
-                continue
-            if _distance_m((lon, lat), graph.coords[node_id]) <= 2000.0:
-                unvisited_nearby = True
+        grid = graph.node_grids.get(key)
+        if grid is None:
+            grid = {}
+            for node_id in group:
+                coord = graph.coords.get(node_id)
+                if coord is None:
+                    continue
+                cell = (
+                    math.floor(coord[0] / _NEARBY_CELL_DEG),
+                    math.floor(coord[1] / _NEARBY_CELL_DEG),
+                )
+                grid.setdefault(cell, []).append(node_id)
+            graph.node_grids[key] = grid
+        center = (
+            math.floor(lon / _NEARBY_CELL_DEG),
+            math.floor(lat / _NEARBY_CELL_DEG),
+        )
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for node_id in grid.get((center[0] + dx, center[1] + dy), ()):
+                    if node_id in visited:
+                        continue
+                    if _distance_m((lon, lat), graph.coords[node_id]) <= 2000.0:
+                        unvisited_nearby = True
+                        break
+                if unvisited_nearby:
+                    break
+            if unvisited_nearby:
                 break
     return UpstreamResult(
         node_id=farthest_node,
@@ -710,7 +767,7 @@ def snap_to_spring(
     graph: StreamGraph,
     result: UpstreamResult,
     name: str,
-    springs: Sequence[SpringAnchor],
+    springs: Sequence[SpringAnchor] | SpringIndex,
     max_m: float = 200.0,
 ) -> SpringAnchor | None:
     """Return the nearest matching spring within ``max_m`` of the result point."""
@@ -718,11 +775,13 @@ def snap_to_spring(
     if not key:
         return None
     point = (result.lon, result.lat)
+    if isinstance(springs, SpringIndex):
+        candidates: Sequence[SpringAnchor] = springs.matches(name)
+    else:
+        candidates = [spring for spring in springs if _spring_matches(spring.name, name)]
     best: SpringAnchor | None = None
     best_distance = max_m
-    for spring in springs:
-        if not _spring_matches(spring.name, name):
-            continue
+    for spring in candidates:
         distance = _distance_m(point, (spring.lon, spring.lat))
         if distance > max_m:
             continue

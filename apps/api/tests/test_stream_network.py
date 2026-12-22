@@ -4,6 +4,7 @@ from etl.stream_network import (
     ConfluenceAnchor,
     NetworkWay,
     SpringAnchor,
+    SpringIndex,
     UpstreamResult,
     add_gap_bridges,
     add_lake_bridges,
@@ -298,6 +299,36 @@ def test_snap_to_spring_prefers_nearest_match():
 
     assert snapped is not None
     assert snapped.id == 98
+
+
+def test_spring_index_matches_expected_names():
+    springs = [
+        SpringAnchor(1, "Prameň rieky Nitra", 12.50, 49.50),
+        SpringAnchor(2, "Prameň Moštenického potoka", 12.50, 49.50),
+        SpringAnchor(3, "Suchý jarok", 12.50, 49.50),
+        SpringAnchor(4, "Prameň Testu", 12.50, 49.50),
+    ]
+    index = SpringIndex(springs)
+
+    assert [spring.id for spring in index.matches("Nitra")] == [1]
+    assert [spring.id for spring in index.matches("Moštenický potok")] == [2]
+    assert [spring.id for spring in index.matches("Suchý potok")] == []
+    assert [spring.id for spring in index.matches("Test")] == [4]
+
+
+def test_snap_to_spring_accepts_prebuilt_index():
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    graph = build_stream_graph([NetworkWay(10, "Test", (1, 2))], coords)
+    result = UpstreamResult(1, 12.50, 49.50, 100.0, 0.0, 0.0, 0, False)
+    springs = [
+        SpringAnchor(99, "Prameň Testu", 12.5010, 49.5010),
+        SpringAnchor(98, "Prameň Testu", 12.5002, 49.5002),
+        SpringAnchor(97, "Prameň Iný", 12.5001, 49.5001),
+    ]
+
+    assert snap_to_spring(graph, result, "test", SpringIndex(springs)) == snap_to_spring(
+        graph, result, "test", springs
+    )
 
 
 def test_snap_to_spring_rejects_partial_stem():

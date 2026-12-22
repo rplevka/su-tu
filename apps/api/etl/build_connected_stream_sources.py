@@ -40,6 +40,7 @@ from etl.stream_network import (
     ConfluenceAnchor,
     NetworkWay,
     SpringAnchor,
+    SpringIndex,
     StreamGraph,
     UpstreamResult,
     add_gap_bridges,
@@ -270,6 +271,7 @@ def build_candidates(
     confluence_points = [(item.lon, item.lat) for item in confluences]
     anchor_grid = _AnchorGrid(confluence_points) if confluence_points else None
     anchor_score = anchor_grid.nearest_distance if anchor_grid is not None else None
+    spring_index = SpringIndex(springs)
     confluences_by_key: dict[str, list[ConfluenceAnchor]] = {}
     for confluence in confluences:
         seen_keys: set[str] = set()
@@ -327,7 +329,7 @@ def build_candidates(
         used_unnamed = unnamed is not None and unnamed.network_distance_m > 0.0
         if unnamed is not None and used_unnamed:
             result = unnamed
-        if snap_to_spring(graph, result, relation.name, springs) is not None:
+        if snap_to_spring(graph, result, relation.name, spring_index) is not None:
             stats["skipped_spring_endpoint"] += 1
             continue
         confidence = classify_confidence(
@@ -403,7 +405,7 @@ def build_candidates(
             used_unnamed = unnamed is not None and unnamed.network_distance_m > 0.0
             if unnamed is not None and used_unnamed:
                 result = unnamed
-            if snap_to_spring(graph, result, key, springs) is not None:
+            if snap_to_spring(graph, result, key, spring_index) is not None:
                 stats["skipped_way_spring_endpoint"] += 1
                 continue
             confidence = classify_confidence(anchor, result, None, key_confluences, key)
