@@ -239,13 +239,16 @@ def build_candidates(
     """
     named_ways = [way for way in ways if normalize_name(way.name)]
     unnamed_ways = [way for way in ways if not normalize_name(way.name)]
+    named_way_ids = {way.way_id for way in named_ways}
     relation_names = {normalize_name(relation.name) for relation in relations}
     relation_names.discard("")
     known_named_way_ids = {
         way.way_id for way in named_ways if normalize_name(way.name) in relation_names
     }
     extra_ways: list[NetworkWay] = []
+    extra_component_keys: set[tuple[str, int]] = set()
     for relation in relations:
+        relation_key = normalize_name(relation.name)
         for way_id, role in zip(relation.member_way_ids, relation.member_roles, strict=False):
             if role not in _MOUTH_ROLES or way_id in known_named_way_ids:
                 continue
@@ -253,6 +256,7 @@ def build_candidates(
             if not refs:
                 continue
             extra_ways.append(NetworkWay(way_id, relation.name, refs))
+            extra_component_keys.add((relation_key, way_id))
             known_named_way_ids.add(way_id)
     all_ways = [*named_ways, *extra_ways]
     graph = build_stream_graph(all_ways, coords, polygons)
@@ -290,6 +294,7 @@ def build_candidates(
         "candidates": 0,
         "skipped_no_anchor": 0,
         "skipped_way_no_anchor": 0,
+        "skipped_way_alias": 0,
         "skipped_spring_endpoint": 0,
         "skipped_way_spring_endpoint": 0,
     }
@@ -390,6 +395,12 @@ def build_candidates(
                 stats["skipped_way_no_anchor"] += 1
                 continue
             component_way = ways_by_key_and_id[(key, way_ids[0])]
+            if (
+                component_way.way_id in named_way_ids
+                and (key, component_way.way_id) in extra_component_keys
+            ):
+                stats["skipped_way_alias"] += 1
+                continue
             traversal = choose_component_mouth(graph, key, component, key_confluences)
             if traversal is None:
                 stats["skipped_way_no_anchor"] += 1

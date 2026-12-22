@@ -621,3 +621,27 @@ def test_build_candidates_skips_relationless_component_at_matching_spring():
     assert stats["way_components"] == 1
     assert stats["skipped_way_spring_endpoint"] == 1
     assert stats["skipped_spring_endpoint"] == 0
+
+
+def test_build_candidates_skips_relation_alias_of_named_way():
+    relation = WaterwayRelation(
+        relation_id=200,
+        name="Alias",
+        waterway="stream",
+        tags={"name": "Alias", "waterway": "stream"},
+        member_way_ids=(10,),
+        member_roles=("main_stream",),
+    )
+    ways = [NetworkWay(10, "Primary", (1, 2, 3))]
+    coords = {1: (12.50, 49.50), 2: (12.51, 49.50)}
+    confluences = [
+        ConfluenceAnchor(7, "Soutok Primary a Alias", 12.5101, 49.5001, ("Primary", "Alias"))
+    ]
+
+    candidates, stats = build_candidates(
+        [relation], ways, coords, [], confluences, [], {10: (1, 2, 3)}, "test"
+    )
+
+    assert [candidate["name"] for candidate in candidates] == ["Primary"]
+    assert stats["skipped_way_alias"] == 1
+    assert stats["way_candidates"] == 1
