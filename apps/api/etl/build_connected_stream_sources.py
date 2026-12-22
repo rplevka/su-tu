@@ -40,6 +40,7 @@ from etl.stream_network import (
     ConfluenceAnchor,
     NetworkWay,
     SpringAnchor,
+    StreamGraph,
     UpstreamResult,
     add_gap_bridges,
     add_lake_bridges,
@@ -129,7 +130,7 @@ def endpoint_way(
 def _candidate(
     relation: WaterwayRelation,
     index: Mapping[str, Sequence[NetworkWay]],
-    unnamed_ways: Sequence[NetworkWay],
+    unnamed_graph: StreamGraph,
     anchor: Anchor,
     confidence: str,
     result: UpstreamResult,
@@ -141,12 +142,11 @@ def _candidate(
     group = index.get(normalize_name(relation.name), ())
     way = next((item for item in group if result.node_id in item.node_refs), None)
     if way is None:
-        way = next(
-            (item for item in unnamed_ways if result.node_id in item.node_refs),
-            None,
-        )
+        edges = unnamed_graph.adjacency.get("unnamed", {}).get(result.node_id)
+        way_id = edges[0].way_id if edges else 0
+    else:
+        way_id = way.way_id
     roles = dict(zip(relation.member_way_ids, relation.member_roles, strict=False))
-    way_id = way.way_id if way is not None else 0
     return {
         "source_id": f"osm:relation:{relation.relation_id}",
         "relation_id": relation.relation_id,
@@ -172,7 +172,7 @@ def _candidate(
 def _way_candidate(
     component_way: NetworkWay,
     index: Mapping[str, Sequence[NetworkWay]],
-    unnamed_ways: Sequence[NetworkWay],
+    unnamed_graph: StreamGraph,
     anchor: Anchor,
     confidence: str,
     result: UpstreamResult,
@@ -185,11 +185,10 @@ def _way_candidate(
     group = index.get(key, ())
     way = next((item for item in group if result.node_id in item.node_refs), None)
     if way is None:
-        way = next(
-            (item for item in unnamed_ways if result.node_id in item.node_refs),
-            None,
-        )
-    way_id = way.way_id if way is not None else 0
+        edges = unnamed_graph.adjacency.get("unnamed", {}).get(result.node_id)
+        way_id = edges[0].way_id if edges else 0
+    else:
+        way_id = way.way_id
     tags = {"name": component_way.name, "waterway": component_way.waterway}
     return {
         "source_id": f"osm:way:{component_way.way_id}",
@@ -344,7 +343,7 @@ def build_candidates(
             _candidate(
                 relation,
                 index,
-                unnamed_ways,
+                unnamed_graph,
                 anchor,
                 confidence,
                 result,
@@ -418,7 +417,7 @@ def build_candidates(
                 _way_candidate(
                     component_way,
                     index,
-                    unnamed_ways,
+                    unnamed_graph,
                     anchor,
                     confidence,
                     result,
