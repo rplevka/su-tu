@@ -28,3 +28,58 @@ describe("game map fix-position overlay", () => {
     expect(mapView).toContain("if (fixPositionRef.current) return;");
   });
 });
+
+const mapPage = read("routes/MapPage.tsx");
+const bottomSheet = read("components/BottomSheet.tsx");
+const en = read("../../../packages/shared/src/i18n/en.ts");
+const cs = read("../../../packages/shared/src/i18n/cs.ts");
+
+describe("MapPage game map fix-position flow", () => {
+  it("replaces navigation with in-map fix-position callbacks", () => {
+    expect(mapPage).toContain("handleStartFixPosition");
+    expect(mapPage).toContain("handleSaveFixPosition");
+    expect(mapPage).toContain("handleCancelFixPosition");
+    expect(mapPage).toContain("handleFixPick");
+    expect(mapPage).toContain("onFixPosition={handleStartFixPosition}");
+    expect(mapPage).toContain("fixPosition={");
+    expect(mapPage).toContain("onFixPick={handleFixPick}");
+    expect(mapPage).toContain("patchPoi");
+    expect(mapPage).toContain("queryClient.invalidateQueries({ queryKey: [\"pois\"] })");
+    expect(mapPage).not.toContain("movePoi=");
+    expect(bottomSheet).not.toContain("/admin?movePoi=");
+  });
+
+  it("renders fix-position bar, disabled save before move, errors and success status", () => {
+    expect(mapPage).toContain('data-testid="fix-position-bar"');
+    expect(mapPage).toContain('data-testid="fix-position-coords"');
+    expect(mapPage).toContain('data-testid="fix-position-save"');
+    expect(mapPage).toContain('data-testid="fix-position-cancel"');
+    expect(mapPage).toContain('data-testid="fix-position-error"');
+    expect(mapPage).toContain('data-testid="fix-position-success"');
+    expect(mapPage).toContain("disabled={!fixMoved || fixSaving}");
+    expect(mapPage).toContain("setFixError(userMessage(e, t))");
+    expect(mapPage).toContain("setFixSuccess(t(\"detail.movedTo\"");
+    expect(mapPage).toContain("poi={fixTarget ? null : selected}");
+  });
+
+  it("keeps fix-position labels in both languages", () => {
+    for (const key of [
+      "detail.fixPositionHint",
+      "detail.fixPositionCoords",
+      "detail.fixPositionSave",
+      "detail.fixPositionSaving",
+      "detail.fixPositionCancel",
+    ]) {
+      expect(en).toContain(`"${key}"`);
+      expect(cs).toContain(`"${key}"`);
+    }
+  });
+
+  it("discards draft without patching on cancel", () => {
+    const cancelStart = mapPage.indexOf("const handleCancelFixPosition");
+    const cancelBlock = mapPage.slice(cancelStart, cancelStart + 300);
+    expect(cancelBlock).toContain("setFixTarget(null)");
+    expect(cancelBlock).toContain("setFixError(null)");
+    expect(cancelBlock).not.toContain("patchPoi");
+  });
+});

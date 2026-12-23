@@ -20,6 +20,7 @@ import {
   fetchMe,
   fetchStagingCandidates,
   isAuthenticated,
+  patchPoi,
   reviewStaging,
 } from "../lib/api";
 import {
@@ -46,6 +47,10 @@ export function MapPage() {
   const [candidateError, setCandidateError] = useState<string | null>(null);
   const [showCandidates, setShowCandidates] = useState(false);
   const [sheets, setSheets] = useState(CLOSED_MAP_SHEETS);
+  const [fixTarget, setFixTarget] = useState<{ poi: PoiFeature; lat: number; lon: number } | null>(null);
+  const [fixSaving, setFixSaving] = useState(false);
+  const [fixError, setFixError] = useState<string | null>(null);
+  const [fixSuccess, setFixSuccess] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
@@ -135,6 +140,10 @@ export function MapPage() {
 
   const total = poisData?.total ?? allFeatures.length;
   const hasActiveFilter = Boolean(category || collected !== "all" || search.trim());
+  const fixMoved =
+    fixTarget != null &&
+    (Math.abs(fixTarget.lat - fixTarget.poi.geometry.coordinates[1]) > 1e-9 ||
+      Math.abs(fixTarget.lon - fixTarget.poi.geometry.coordinates[0]) > 1e-9);
 
   // Handle poi param deep link: fetch and select if needed. The POI sheet is
   // never stacked on a filter, settings, or list sheet, so close that sheet
@@ -174,6 +183,55 @@ export function MapPage() {
   const closeSheets = useCallback(() => {
     setSheets(closeMapSheets());
   }, []);
+
+  const handleStartFixPosition = useCallback(
+    (poi: PoiFeature) => {
+      const [lon, lat] = poi.geometry.coordinates;
+      closeSheets();
+      closeCandidate();
+      setFixError(null);
+      setFixSuccess(null);
+      setFixSaving(false);
+      setFixTarget({ poi, lat, lon });
+    },
+    [closeCandidate, closeSheets],
+  );
+
+  const handleCancelFixPosition = useCallback(() => {
+    setFixTarget(null);
+    setFixError(null);
+  }, []);
+
+  const handleFixPick = useCallback((lat: number, lon: number) => {
+    setFixTarget((current) => (current ? { ...current, lat, lon } : current));
+  }, []);
+
+  const handleSaveFixPosition = useCallback(async () => {
+    if (!fixTarget || !fixMoved) return;
+    setFixError(null);
+    setFixSuccess(null);
+    setFixSaving(true);
+    try {
+      const id = fixTarget.poi.properties.id;
+      const { lat, lon } = fixTarget;
+      await patchPoi(id, { lat, lon });
+      setSelected((current) =>
+        current && current.properties.id === id
+          ? {
+              ...current,
+              geometry: { ...current.geometry, coordinates: [lon, lat] },
+            }
+          : current,
+      );
+      setFixSuccess(t("detail.movedTo", { id, lat, lon }));
+      setFixTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ["pois"] });
+    } catch (e) {
+      setFixError(userMessage(e, t));
+    } finally {
+      setFixSaving(false);
+    }
+  }, [fixMoved, fixTarget, queryClient, t]);
 
   const handleSelect = useCallback(
     (poi: PoiFeature) => {
@@ -256,22 +314,25 @@ export function MapPage() {
 
   // Opening any sheet closes the POI sheet and the other sheets.
   const openFilters = useCallback(() => {
+    if (fixTarget) handleCancelFixPosition();
     if (selected) handleClose();
     closeCandidate();
     setSheets(onlyMapSheet("filters"));
-  }, [selected, handleClose, closeCandidate]);
+  }, [selected, handleClose, closeCandidate, fixTarget, handleCancelFixPosition]);
 
   const openSettings = useCallback(() => {
+    if (fixTarget) handleCancelFixPosition();
     if (selected) handleClose();
     closeCandidate();
     setSheets(onlyMapSheet("settings"));
-  }, [selected, handleClose, closeCandidate]);
+  }, [selected, handleClose, closeCandidate, fixTarget, handleCancelFixPosition]);
 
   const openList = useCallback(() => {
+    if (fixTarget) handleCancelFixPosition();
     if (selected) handleClose();
     closeCandidate();
     setSheets(onlyMapSheet("list"));
-  }, [selected, handleClose, closeCandidate]);
+  }, [selected, handleClose, closeCandidate, fixTarget, handleCancelFixPosition]);
 
   useEffect(() => {
     if (!showCandidates || !isAdmin) closeCandidate();
@@ -285,6 +346,17 @@ export function MapPage() {
         selectedId={selected?.properties.id ?? null}
         onSelect={handleSelect}
         onSelectCandidate={handleSelectCandidate}
+        fixPosition={
+          fixTarget
+            ? {
+                originalLat: fixTarget.poi.geometry.coordinates[1],
+                originalLon: fixTarget.poi.geometry.coordinates[0],
+                lat: fixTarget.lat,
+                lon: fixTarget.lon,
+              }
+            : null
+        }
+        onFixPick={handleFixPick}
         userPosition={userPos}
         onBoundsChange={handleBoundsChange}
         visitedIds={visitedIds}
@@ -335,8 +407,18 @@ export function MapPage() {
         geoError ||
         userPos ||
         candidatePointsQuery.error ||
+        fixSuccess ||
         (!isLoading && !error && zoom <= 8 && total > 0)) && (
         <div className="map-pills">
+          {fixSuccess && (
+            <div
+              className="map-pill map-pill--success"
+              data-testid="fix-position-success"
+              role="status"
+            >
+              {fixSuccess}
+            </div>
+          )}
           {isLoading && (
             <div className="map-pill" data-testid="map-loading">
               {t("map.loadingPois")}
@@ -373,6 +455,52 @@ export function MapPage() {
       <div className="map-attribution" data-testid="tiles-attribution">
         {t("map.orbitAttribution", { provider: activeProvider.attribution })}
       </div>
+
+      {fixTarget && (
+        <div
+          className="fix-position-bar"
+          data-testid="fix-position-bar"
+          role="dialog"
+          aria-label={t("detail.fixPosition")}
+        >
+          <p className="fix-position-bar__hint">{t("detail.fixPositionHint")}</p>
+          <div className="fix-position-bar__coords" data-testid="fix-position-coords">
+            {t("detail.fixPositionCoords", {
+              lat: fixTarget.lat.toFixed(6),
+              lon: fixTarget.lon.toFixed(6),
+            })}
+          </div>
+          {fixError && (
+            <div
+              className="fix-position-bar__error"
+              data-testid="fix-position-error"
+              role="alert"
+            >
+              {fixError}
+            </div>
+          )}
+          <div className="fix-position-bar__actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--small"
+              data-testid="fix-position-cancel"
+              disabled={fixSaving}
+              onClick={handleCancelFixPosition}
+            >
+              {t("detail.fixPositionCancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary btn--small"
+              data-testid="fix-position-save"
+              disabled={!fixMoved || fixSaving}
+              onClick={() => void handleSaveFixPosition()}
+            >
+              {fixSaving ? t("detail.fixPositionSaving") : t("detail.fixPositionSave")}
+            </button>
+          </div>
+        </div>
+      )}
 
       <FilterSheet
         open={sheets.filters}
@@ -418,13 +546,14 @@ export function MapPage() {
       )}
 
       <BottomSheet
-        poi={selected}
+        poi={fixTarget ? null : selected}
         onClose={handleClose}
         userPosition={userPos}
         isCollected={selected ? visitedIds.has(selected.properties.id) : false}
         isAdmin={isAdmin}
         pointsValue={selected?.properties.points_value}
         onCollected={handleCollected}
+        onFixPosition={handleStartFixPosition}
       />
 
       <CandidateSheet
