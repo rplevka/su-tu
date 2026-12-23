@@ -283,10 +283,18 @@ published CZ/SK `soutok` dataset:
 2. Exclude generic creek, mill race, canal, ditch, and nameless stream words such
    as `potok`, `potůček`, `jarok`, `náhon`, `stoka`, `strouha`, `kanál`,
    `příkop`, `svodnice`, `přítok`, and `rameno`.
-3. Keep the 12 names with at least 70 confluences. This cuts small creeks while
-   giving a balanced Czech and Slovak set: Vltava 174, Labe 169, Hron 135, Váh
-   100, Sázava 92, Morava 92, Odra 80, Torysa 76, Topľa 75, Ohře 75, Svratka 73,
-   and Hornád 73. The next name, Poprad, has 67.
+3. Exclude names shared by several unrelated waterways, which cannot form one
+   river completion badge: `Blanice`, `Bělá`, `Bystřice`, `Olšava`, `Kamenice`,
+   and `Rakovec`. `Litava` is kept as a requested exception and counts matches
+   in both Czechia and Slovakia.
+4. Keep names with at least 39 confluences. `Bečva` groups its `Vsetínská Bečva`
+   and `Rožnovská Bečva` branches as aliases and has 113 confluences in the
+   union. The catalog has 32 rivers: Vltava 174, Labe 169, Hron 135, Bečva 113,
+   Váh 100, Morava 92, Sázava 92, Odra 80, Torysa 76, Topľa 75, Ohře 75, Hornád
+   73, Svratka 73, Poprad 67, Lužnice 67, Jihlava 64, Turiec 64, Jizera 64,
+   Berounka 61, Oslava 54, Nitra 53, Slaná 48, Rimava 46, Svitava 44, Kysuca 43,
+   Dyje 41, Ostravice 40, Otava 40, Laborec 39, Litava 39, Slatina 39, and
+   Hnilec 39.
 
 The catalog is static until re-curated, so existing badge keys and artwork stay
 stable as new OSM confluences arrive. Each river badge carries a hand-drawn SVG
@@ -301,11 +309,31 @@ medallion with a characteristic landmark:
 | Ohře | Hrad Loket |
 | Odra | Dolní Vítkovice |
 | Svratka | Hrad Špilberk a Petrov |
+| Bečva | Hrad Helfštýn |
+| Lužnice | Hrad Kotnov v Táboře |
+| Jihlava | Brána Matky Boží v Jihlavě |
+| Jizera | Suché skály |
+| Berounka | Hrad Karlštejn |
+| Oslava | Zámek Náměšť nad Oslavou |
+| Svitava | Zámek Blansko |
+| Dyje | Zámek Vranov nad Dyjí |
+| Ostravice | Kostel sv. Bartoloměje v Ostravě |
+| Otava | Kamenný most v Písku |
+| Litava | Zámek Slavkov u Brna |
 | Hron | Zvolenský zámok |
 | Váh | Trenčiansky hrad |
 | Hornád | Spišský hrad |
 | Torysa | Šarišský hrad |
 | Topľa | Bardejov |
+| Poprad | Kriváň a Popradské pleso |
+| Turiec | Matica slovenská v Martine |
+| Nitra | Nitriansky hrad |
+| Slaná | Hrad Krásna Hôrka |
+| Rimava | Kostol sv. Jána Krstiteľa v Rimavskej Sobote |
+| Kysuca | Budatínsky hrad |
+| Laborec | Hrad Brekov |
+| Slatina | Pustý hrad pri Zvolene |
+| Hnilec | Dobšinská ľadová jaskyňa |
 
 ### Collector honor badges
 
