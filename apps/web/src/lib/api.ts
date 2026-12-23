@@ -944,6 +944,30 @@ export type StagingReviewCoords = {
   lon: number;
 };
 
+export type StagingCandidatePoint = {
+  id: number;
+  name: string;
+  category_slug: string;
+  confidence: string;
+  lon: number;
+  lat: number;
+  source: string;
+  source_id?: string | null;
+  reason?: string | null;
+};
+
+export type StagingCandidatesResponse = {
+  items: StagingCandidatePoint[];
+  total: number;
+};
+
+/** GET /admin/staging/candidates - compact pending staging points for admin map. */
+export async function fetchStagingCandidates(): Promise<StagingCandidatesResponse> {
+  const res = await apiFetch("/admin/staging/candidates");
+  if (!res.ok) return apiFailure(res, "GET /admin/staging/candidates failed");
+  return (await res.json()) as StagingCandidatesResponse;
+}
+
 /** GET /admin/staging?status=&limit=&offset=&name= - admin staging review list (§6.4, §13.1). */
 export async function listStaging(
   status = "pending",

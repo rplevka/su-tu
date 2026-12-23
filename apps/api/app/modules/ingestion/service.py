@@ -94,6 +94,22 @@ def staging_to_dict(row: StagingPoi) -> dict[str, Any]:
     }
 
 
+def staging_candidate_to_dict(row: StagingPoi) -> dict[str, Any]:
+    """Compact pending staging point for the admin map candidate layer."""
+    shape = to_shape(row.geom)
+    return {
+        "id": row.id,
+        "name": row.name,
+        "category_slug": row.category_slug,
+        "confidence": row.confidence,
+        "lon": shape.x,
+        "lat": shape.y,
+        "source": row.source,
+        "source_id": row.source_id,
+        "reason": row.reason,
+    }
+
+
 def poi_to_dict(poi: Poi, category_slug: str) -> dict[str, Any]:
     shape = to_shape(poi.geom)
     return {
@@ -141,6 +157,17 @@ async def list_staging(
     stmt = select(StagingPoi).where(*filters).order_by(StagingPoi.id).limit(limit).offset(offset)
     rows = list((await session.execute(stmt)).scalars().all())
     return rows, total
+
+
+async def list_staging_candidates(
+    session: AsyncSession,
+    *,
+    status: str = "pending",
+) -> list[StagingPoi]:
+    result = await session.execute(
+        select(StagingPoi).where(StagingPoi.status == status).order_by(StagingPoi.id)
+    )
+    return list(result.scalars().all())
 
 
 async def get_staging_by_id(session: AsyncSession, staging_id: int) -> StagingPoi | None:

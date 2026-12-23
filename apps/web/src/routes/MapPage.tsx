@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
+import { CandidateSheet } from "../components/CandidateSheet";
 import { FilterSheet, type CollectedFilter } from "../components/FilterSheet";
 import { SettingsSheet } from "../components/SettingsSheet";
 import { ListPanel } from "../components/ListPanel";
@@ -14,8 +15,13 @@ import { usePois } from "../hooks/usePois";
 import { useCategories } from "../hooks/useCategories";
 import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
-import type { PoiFeature, VisitSuccess } from "../lib/api";
-import { fetchMe, isAuthenticated } from "../lib/api";
+import type { PoiFeature, StagingCandidatePoint, VisitSuccess } from "../lib/api";
+import {
+  fetchMe,
+  fetchStagingCandidates,
+  isAuthenticated,
+  reviewStaging,
+} from "../lib/api";
 import {
   filterPoisByCategory,
   filterPoisByCollected,
@@ -35,7 +41,12 @@ export function MapPage() {
   const [bbox, setBbox] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(7);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
+  const [selectedCandidate, setSelectedCandidate] = useState<StagingCandidatePoint | null>(null);
+  const [candidateBusy, setCandidateBusy] = useState(false);
+  const [candidateError, setCandidateError] = useState<string | null>(null);
+  const [showCandidates, setShowCandidates] = useState(false);
   const [sheets, setSheets] = useState(CLOSED_MAP_SHEETS);
+  const queryClient = useQueryClient();
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
     ? collectedParam
@@ -82,6 +93,15 @@ export function MapPage() {
   });
   const isAdmin = meQuery.data?.role === "admin";
   const activeProvider = getActiveProvider();
+  const candidatePointsQuery = useQuery({
+    queryKey: ["admin", "staging", "candidates"],
+    queryFn: fetchStagingCandidates,
+    enabled: authed && isAdmin && showCandidates,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const candidatePoints =
+    isAdmin && showCandidates ? (candidatePointsQuery.data?.items ?? []) : [];
 
   const handleCollected = useCallback(
     (_visit: VisitSuccess) => {
@@ -126,6 +146,8 @@ export function MapPage() {
     const found = allFeatures.find((f) => f.properties.id === id);
     if (!found) return;
     setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
+    setSelectedCandidate(null);
+    setCandidateError(null);
     setSelected(found);
   }, [poiParam, allFeatures]);
 
@@ -144,6 +166,11 @@ export function MapPage() {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  const closeCandidate = useCallback(() => {
+    setSelectedCandidate(null);
+    setCandidateError(null);
+  }, []);
+
   const closeSheets = useCallback(() => {
     setSheets(closeMapSheets());
   }, []);
@@ -152,12 +179,44 @@ export function MapPage() {
     (poi: PoiFeature) => {
       // Only one sheet may be open at a time.
       closeSheets();
+      closeCandidate();
       setSelected(poi);
       const next = new URLSearchParams(searchParams);
       next.set("poi", String(poi.properties.id));
       setSearchParams(next, { replace: true });
     },
-    [closeSheets, searchParams, setSearchParams],
+    [closeCandidate, closeSheets, searchParams, setSearchParams],
+  );
+
+  const handleSelectCandidate = useCallback(
+    (candidate: StagingCandidatePoint) => {
+      closeSheets();
+      if (selected) handleClose();
+      closeCandidate();
+      setSelectedCandidate(candidate);
+    },
+    [closeCandidate, closeSheets, handleClose, selected],
+  );
+
+  const handleCandidateReview = useCallback(
+    async (action: "approve" | "reject") => {
+      if (!selectedCandidate) return;
+      setCandidateError(null);
+      setCandidateBusy(true);
+      try {
+        await reviewStaging(selectedCandidate.id, action);
+        setSelectedCandidate(null);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["pois"] }),
+          queryClient.invalidateQueries({ queryKey: ["admin", "staging", "candidates"] }),
+        ]);
+      } catch (e) {
+        setCandidateError(userMessage(e, t));
+      } finally {
+        setCandidateBusy(false);
+      }
+    },
+    [queryClient, selectedCandidate, t],
   );
 
   const handleCategoryChange = useCallback(
@@ -198,25 +257,34 @@ export function MapPage() {
   // Opening any sheet closes the POI sheet and the other sheets.
   const openFilters = useCallback(() => {
     if (selected) handleClose();
+    closeCandidate();
     setSheets(onlyMapSheet("filters"));
-  }, [selected, handleClose]);
+  }, [selected, handleClose, closeCandidate]);
 
   const openSettings = useCallback(() => {
     if (selected) handleClose();
+    closeCandidate();
     setSheets(onlyMapSheet("settings"));
-  }, [selected, handleClose]);
+  }, [selected, handleClose, closeCandidate]);
 
   const openList = useCallback(() => {
     if (selected) handleClose();
+    closeCandidate();
     setSheets(onlyMapSheet("list"));
-  }, [selected, handleClose]);
+  }, [selected, handleClose, closeCandidate]);
+
+  useEffect(() => {
+    if (!showCandidates || !isAdmin) closeCandidate();
+  }, [showCandidates, isAdmin, closeCandidate]);
 
   return (
     <div className="map-page map-shell" data-testid="map-page">
       <MapView
         pois={filteredPois}
+        candidates={candidatePoints}
         selectedId={selected?.properties.id ?? null}
         onSelect={handleSelect}
+        onSelectCandidate={handleSelectCandidate}
         userPosition={userPos}
         onBoundsChange={handleBoundsChange}
         visitedIds={visitedIds}
@@ -262,7 +330,12 @@ export function MapPage() {
         </div>
       )}
 
-      {(isLoading || error || geoError || userPos || (!isLoading && !error && zoom <= 8 && total > 0)) && (
+      {(isLoading ||
+        error ||
+        geoError ||
+        userPos ||
+        candidatePointsQuery.error ||
+        (!isLoading && !error && zoom <= 8 && total > 0)) && (
         <div className="map-pills">
           {isLoading && (
             <div className="map-pill" data-testid="map-loading">
@@ -272,6 +345,11 @@ export function MapPage() {
           {error && (
             <div className="map-pill map-pill--error" data-testid="map-error">
               {userMessage(error, t, "map.loadFailed")}
+            </div>
+          )}
+          {candidatePointsQuery.error && (
+            <div className="map-pill map-pill--error" data-testid="candidates-error">
+              {userMessage(candidatePointsQuery.error, t, "filter.candidatesFailed")}
             </div>
           )}
           {geoError && (
@@ -306,9 +384,12 @@ export function MapPage() {
         total={total}
         visibleCount={filteredPois.length}
         isAuthed={authed}
+        isAdmin={isAdmin}
+        showCandidates={showCandidates}
         onCategoryChange={handleCategoryChange}
         onCollectedChange={handleCollectedChange}
         onSearchChange={handleSearchChange}
+        onShowCandidatesChange={setShowCandidates}
       />
 
       <SettingsSheet
@@ -341,8 +422,18 @@ export function MapPage() {
         onClose={handleClose}
         userPosition={userPos}
         isCollected={selected ? visitedIds.has(selected.properties.id) : false}
+        isAdmin={isAdmin}
         pointsValue={selected?.properties.points_value}
         onCollected={handleCollected}
+      />
+
+      <CandidateSheet
+        candidate={selectedCandidate}
+        onClose={closeCandidate}
+        onApprove={() => void handleCandidateReview("approve")}
+        onReject={() => void handleCandidateReview("reject")}
+        busy={candidateBusy}
+        error={candidateError}
       />
     </div>
   );

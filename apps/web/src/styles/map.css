@@ -484,6 +484,48 @@
   gap: 8px;
 }
 
+.poi-sheet__fix-position {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.candidate-sheet__category {
+  background: #f97316;
+}
+
+.candidate-sheet__body {
+  gap: 10px;
+}
+
+.candidate-sheet__meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+  font-size: var(--text-12);
+}
+
+.candidate-sheet__meta dt {
+  color: var(--color-muted);
+  font-weight: var(--weight-bold);
+}
+
+.candidate-sheet__meta dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-body);
+  overflow-wrap: anywhere;
+}
+
+.candidate-sheet__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .poi-sheet__secondary .btn {
   flex-direction: column;
   gap: 4px;

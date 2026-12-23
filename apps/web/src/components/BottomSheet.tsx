@@ -36,6 +36,7 @@ type BottomSheetProps = {
   onClose: () => void;
   userPosition: GeoPosition | null;
   isCollected: boolean;
+  isAdmin?: boolean;
   pointsValue?: number | null;
   onCollected?: (visit: VisitSuccess) => void;
 };
@@ -45,6 +46,7 @@ export function BottomSheet({
   onClose,
   userPosition,
   isCollected,
+  isAdmin = false,
   pointsValue,
   onCollected,
 }: BottomSheetProps) {
@@ -439,6 +441,17 @@ export function BottomSheet({
             >
               {collectMsg}
             </div>
+          )}
+
+          {isAdmin && (
+            <a
+              className="btn btn--secondary poi-sheet__fix-position"
+              href={`/admin?movePoi=${props.id}#admin-pois`}
+              data-testid="fix-position-btn"
+            >
+              <Icon name="map" size={18} />
+              <span>{t("detail.fixPosition")}</span>
+            </a>
           )}
 
           <div className="poi-sheet__secondary">

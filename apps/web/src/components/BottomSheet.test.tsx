@@ -118,6 +118,31 @@ describe("POI bottom sheet structure", () => {
     );
     expect(html).toBe("");
   });
+
+  it("shows the admin fix-position link only for admins", () => {
+    const adminHtml = renderToStaticMarkup(
+      <BottomSheet
+        poi={poi}
+        onClose={() => undefined}
+        userPosition={null}
+        isCollected={false}
+        isAdmin
+      />,
+    );
+    expect(adminHtml).toContain('data-testid="fix-position-btn"');
+    expect(adminHtml).toContain('href="/admin?movePoi=1#admin-pois"');
+    expect(src).toContain('t("detail.fixPosition")');
+
+    const normalHtml = renderToStaticMarkup(
+      <BottomSheet
+        poi={poi}
+        onClose={() => undefined}
+        userPosition={null}
+        isCollected={false}
+      />,
+    );
+    expect(normalHtml).not.toContain('data-testid="fix-position-btn"');
+  });
 });
 
 describe("POI bottom sheet collection radius feedback", () => {

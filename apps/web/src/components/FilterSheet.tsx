@@ -15,9 +15,12 @@ type FilterSheetProps = {
   total: number;
   visibleCount: number;
   isAuthed: boolean;
+  isAdmin?: boolean;
+  showCandidates?: boolean;
   onCategoryChange: (category: string | null) => void;
   onCollectedChange: (collected: CollectedFilter) => void;
   onSearchChange: (search: string) => void;
+  onShowCandidatesChange?: (show: boolean) => void;
 };
 
 /**
@@ -35,9 +38,12 @@ export function FilterSheet({
   total,
   visibleCount,
   isAuthed,
+  isAdmin = false,
+  showCandidates = false,
   onCategoryChange,
   onCollectedChange,
   onSearchChange,
+  onShowCandidatesChange,
 }: FilterSheetProps) {
   const { t } = useI18n();
 
@@ -56,9 +62,12 @@ export function FilterSheet({
           collected={collected}
           search={search}
           isAuthed={isAuthed}
+          isAdmin={isAdmin}
+          showCandidates={showCandidates}
           onCategoryChange={onCategoryChange}
           onCollectedChange={onCollectedChange}
           onSearchChange={onSearchChange}
+          onShowCandidatesChange={onShowCandidatesChange}
         />
 
         <div className="filter-sheet__footer">
@@ -72,6 +81,7 @@ export function FilterSheet({
               onCategoryChange(null);
               onCollectedChange("all");
               onSearchChange("");
+              onShowCandidatesChange?.(false);
             }}
           >
             {t("filter.clear")}

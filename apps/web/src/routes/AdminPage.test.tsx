@@ -401,4 +401,14 @@ describe("AdminPage layout", () => {
     expect(pageSrc).toContain("setMoveLat(nextLat.toFixed(6))");
     expect(pageSrc).toContain("setMoveLon(nextLon.toFixed(6))");
   });
+
+  it("prefills and auto-loads the move POI from the map fix-position link", () => {
+    expect(pageSrc).toContain("useSearchParams");
+    expect(pageSrc).toContain('searchParams.get("movePoi")');
+    expect(pageSrc).toContain("initialMovePoiId");
+    expect(pageSrc).toContain("initialMovePoiLoadedRef");
+    expect(pageSrc).toContain("loadMovePoi");
+    expect(pageSrc).toContain('window.location.hash !== "#admin-pois"');
+    expect(pageSrc).toContain("scrollIntoView");
+  });
 });
