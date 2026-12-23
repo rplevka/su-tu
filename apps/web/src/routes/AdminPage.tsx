@@ -56,6 +56,9 @@ export function AdminPage() {
   const stagingNameRef = useRef("");
   const stagingRequestRef = useRef(0);
   const [selectedStagingId, setSelectedStagingId] = useState<number | null>(null);
+  const [stagingPositions, setStagingPositions] = useState<
+    Record<number, { lat: number; lon: number }>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [movePoiId, setMovePoiId] = useState("1");
@@ -385,7 +388,18 @@ export function AdminPage() {
       setError(null);
       setBusyId(id);
       try {
-        await reviewStaging(id, action);
+        const picked = stagingPositions[id];
+        if (action === "approve" && picked) {
+          await reviewStaging(id, "approve", picked);
+        } else {
+          await reviewStaging(id, action);
+        }
+        setStagingPositions((prev) => {
+          if (!(id in prev)) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
         await loadStaging();
       } catch (e) {
         setError(userMessage(e, t));
@@ -393,8 +407,28 @@ export function AdminPage() {
         setBusyId(null);
       }
     },
-    [loadStaging, t],
+    [loadStaging, stagingPositions, t],
   );
+
+  const handleStagingMapPick = useCallback(
+    (lat: number, lon: number) => {
+      const id = selectedStagingId;
+      if (id == null) return;
+      setStagingPositions((prev) => ({ ...prev, [id]: { lat, lon } }));
+    },
+    [selectedStagingId],
+  );
+
+  const handleResetStagingPosition = useCallback(() => {
+    const id = selectedStagingId;
+    if (id == null) return;
+    setStagingPositions((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }, [selectedStagingId]);
 
   const loadMovePoi = useCallback(async () => {
     setMoveError(null);
@@ -555,6 +589,17 @@ export function AdminPage() {
   const moveLonNum =
     moveLon.trim() !== "" && Number.isFinite(moveLonValue) ? moveLonValue : null;
   const selectedStaging = items.find((item) => item.id === selectedStagingId) ?? null;
+  const selectedPosition = selectedStaging
+    ? (stagingPositions[selectedStaging.id] ?? {
+        lat: selectedStaging.lat,
+        lon: selectedStaging.lon,
+      })
+    : null;
+  const selectedPositionMoved =
+    selectedStaging != null &&
+    selectedPosition != null &&
+    (selectedPosition.lat !== selectedStaging.lat ||
+      selectedPosition.lon !== selectedStaging.lon);
 
   if (meLoading) {
     return <div style={{ padding: 24 }}>{t("common.loading")}</div>;
@@ -733,8 +778,27 @@ export function AdminPage() {
                     <AdminReviewMap
                       lat={selectedStaging.lat}
                       lon={selectedStaging.lon}
+                      targetLat={selectedPosition?.lat ?? selectedStaging.lat}
+                      targetLon={selectedPosition?.lon ?? selectedStaging.lon}
                       label={selectedStaging.name}
+                      onPick={handleStagingMapPick}
                     />
+                    <div className="admin-review-position-actions">
+                      <span className="admin-review-position-note" data-testid="staging-review-original">
+                        {selectedPositionMoved
+                          ? `${t("admin.reviewOriginalPosition")}: ${selectedStaging.lat.toFixed(6)}, ${selectedStaging.lon.toFixed(6)}`
+                          : ""}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--small"
+                        data-testid="staging-review-reset"
+                        disabled={!selectedPositionMoved || busyId === selectedStaging.id}
+                        onClick={handleResetStagingPosition}
+                      >
+                        {t("admin.reviewResetPosition")}
+                      </button>
+                    </div>
                     <dl className="admin-review-meta">
                       <dt>{t("admin.reviewCategory")}</dt>
                       <dd>{selectedStaging.category_slug}</dd>
@@ -747,8 +811,10 @@ export function AdminPage() {
                         </span>
                       </dd>
                       <dt>{t("admin.reviewCoords")}</dt>
-                      <dd>
-                        {selectedStaging.lat.toFixed(6)}, {selectedStaging.lon.toFixed(6)}
+                      <dd data-testid="staging-review-coords">
+                        {selectedPosition
+                          ? `${selectedPosition.lat.toFixed(6)}, ${selectedPosition.lon.toFixed(6)}`
+                          : `${selectedStaging.lat.toFixed(6)}, ${selectedStaging.lon.toFixed(6)}`}
                       </dd>
                       <dt>{t("admin.reviewSource")}</dt>
                       <dd>

@@ -64,6 +64,21 @@ describe("admin staging api client (api.ts)", () => {
     expect(urls[1]).not.toContain("name=");
   });
 
+  it("reviewStaging sends optional coordinates with approve", async () => {
+    let body: Record<string, unknown> | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body ?? "{}"));
+        return new Response(JSON.stringify({ staging: { id: 42, status: "approved" } }), {
+          status: 201,
+        });
+      }),
+    );
+    await reviewStaging(42, "approve", { lat: 49.3724, lon: 16.7297 });
+    expect(body).toEqual({ action: "approve", lat: 49.3724, lon: 16.7297 });
+  });
+
   it("reviewStaging sends PATCH with action and throws status plus body slice on failure", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(String(url)).toContain("/admin/staging/42");
@@ -312,6 +327,8 @@ describe("AdminPage review interface", () => {
       "staging-review-approve",
       "staging-review-reject",
       "staging-review-empty",
+      "staging-review-reset",
+      "staging-review-coords",
       "staging-select-",
     ]) {
       expect(pageSrc).toContain(id);
@@ -322,6 +339,10 @@ describe("AdminPage review interface", () => {
     expect(pageSrc).toContain("selectedStaging.metadata");
     expect(pageSrc).toContain('t("admin.stagingNoMatch")');
     expect(pageSrc).toContain('t("admin.reviewTitle")');
+    expect(pageSrc).toContain("handleStagingMapPick");
+    expect(pageSrc).toContain("handleResetStagingPosition");
+    expect(pageSrc).toContain('reviewStaging(id, "approve", picked)');
+    expect(pageSrc).toContain("stagingPositions");
   });
 
   it("renders an interactive MapLibre preview for the selected point", () => {
@@ -329,6 +350,10 @@ describe("AdminPage review interface", () => {
     expect(reviewMapSrc).toContain("resolveMapStyle");
     expect(reviewMapSrc).toContain("new maplibregl.Map");
     expect(reviewMapSrc).toContain("new maplibregl.Marker");
+    expect(reviewMapSrc).toContain("map.on(\"click\"");
+    expect(reviewMapSrc).toContain("onPick");
+    expect(reviewMapSrc).toContain("targetLat");
+    expect(reviewMapSrc).toContain("targetLon");
     expect(reviewMapSrc).toContain("flyTo");
     expect(reviewMapSrc).toContain("admin.reviewMapHint");
     expect(reviewMapSrc).toContain("admin.reviewMapUnavailable");
