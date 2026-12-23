@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-torysa desc-torysa">
+  <title id="torysa">Torysa - Šariš Castle</title>
+  <desc id="desc-torysa">Hand-drawn achievement badge for the Torysa river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-torysa" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#be8a65"/>
+      <stop offset="0.62" stop-color="#815032"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-torysa" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0dcbd"/>
+      <stop offset="1" stop-color="#d5e3ec"/>
+    </linearGradient>
+    <linearGradient id="water-torysa" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#54748a"/>
+      <stop offset="1" stop-color="#314b60"/>
+    </linearGradient>
+    <clipPath id="clip-torysa"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-torysa)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-torysa)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-torysa)">
+    <circle cx="386" cy="126" r="38" fill="#fff0cd" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff0cd" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#392a20" opacity=".62">SU-TU</text>
+    
+    <path d="M26 236 Q132 192 238 214 Q346 180 488 224 L488 334 L26 334 Z" fill="#9a9690" opacity=".36"/>
+    <path d="M36 332 L108 270 L176 250 L242 274 L320 246 L394 280 L474 332 Z" fill="#927c66"/>
+    <g fill="#3a2d25">
+      <rect x="206" y="124" width="64" height="154"/>
+      <polygon points="202,124 238,74 274,124"/>
+      <rect x="228" y="154" width="18" height="28"/>
+      <rect x="162" y="204" width="156" height="70"/>
+      <path d="M162 204 H178 V188 H190 V204 H206 V188 H218 V204 H236 V188 H248 V204 H266 V188 H278 V204 H298 V178 H318 V274 H162 Z"/>
+      <rect x="134" y="228" width="44" height="52"/>
+      <polygon points="130,228 156,194 182,228"/>
+      <path d="M310 244 L348 232 L348 280 L310 280 Z"/>
+    </g>
+    <g fill="#f4d1a0" opacity=".78">
+      <rect x="230" y="160" width="12" height="20"/>
+      <rect x="188" y="226" width="13" height="24"/>
+      <rect x="214" y="226" width="13" height="24"/>
+      <rect x="240" y="226" width="13" height="24"/>
+      <rect x="266" y="226" width="13" height="24"/>
+      <rect x="152" y="244" width="10" height="18"/>
+    </g>
+    <path d="M362 242 L372 238 L372 246 Z" fill="#3a2d25"/>
+    <path d="M392 228 L402 224 L402 232 Z" fill="#3a2d25"/>
+    <path d="M40 334 C104 324 146 350 210 336 C264 324 316 348 376 336 C420 326 454 338 480 342" fill="none" stroke="#f6e6cf" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-torysa)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#be8a65" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Torysa</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-vltava desc-vltava">
+  <title id="vltava">Vltava - Charles Bridge and Prague Castle</title>
+  <desc id="desc-vltava">Hand-drawn achievement badge for the Vltava river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-vltava" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#6ba6cf"/>
+      <stop offset="0.62" stop-color="#2b5f94"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-vltava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe3f2"/>
+      <stop offset="1" stop-color="#f9edd9"/>
+    </linearGradient>
+    <linearGradient id="water-vltava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f6fa8"/>
+      <stop offset="1" stop-color="#183f68"/>
+    </linearGradient>
+    <clipPath id="clip-vltava"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-vltava)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-vltava)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-vltava)">
+    <circle cx="386" cy="126" r="38" fill="#fff4d6" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff4d6" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#17283d" opacity=".62">SU-TU</text>
+    
+    <path d="M40 326 Q130 260 230 286 Q320 250 472 306 L472 346 L40 346 Z" fill="#5d7894" opacity=".55"/>
+    <g fill="#1b2b42">
+      <rect x="142" y="190" width="156" height="40" rx="2"/>
+      <rect x="128" y="198" width="22" height="52"/>
+      <rect x="288" y="198" width="26" height="52"/>
+      <rect x="150" y="181" width="18" height="12"/>
+      <rect x="174" y="181" width="18" height="12"/>
+      <rect x="198" y="181" width="18" height="12"/>
+      <rect x="222" y="181" width="18" height="12"/>
+      <rect x="246" y="181" width="18" height="12"/>
+      <rect x="270" y="181" width="18" height="12"/>
+      <polygon points="128,198 139,168 150,198"/>
+      <polygon points="288,198 301,164 314,198"/>
+      <rect x="212" y="120" width="24" height="90"/>
+      <polygon points="212,120 224,76 236,120"/>
+      <rect x="242" y="132" width="22" height="78"/>
+      <polygon points="242,132 253,92 264,132"/>
+      <rect x="223" y="144" width="12" height="32" fill="#8fa9bf"/>
+      <rect x="250" y="152" width="8" height="27" fill="#8fa9bf"/>
+      <rect x="306" y="222" width="24" height="88"/>
+      <polygon points="306,222 318,194 330,222"/>
+    </g>
+    <g fill="#28405c">
+      <rect x="62" y="286" width="390" height="28" rx="4"/>
+      <path d="M62 314 H452 V328 H62 Z"/>
+    </g>
+    <g fill="#c6d8e8">
+      <path d="M98 314 V300 Q120 278 142 300 V314 Z"/>
+      <path d="M162 314 V300 Q186 276 210 300 V314 Z"/>
+      <path d="M230 314 V300 Q256 276 282 300 V314 Z"/>
+      <path d="M302 314 V300 Q326 278 350 300 V314 Z"/>
+      <path d="M370 314 V300 Q392 280 414 300 V314 Z"/>
+    </g>
+    <g fill="#17263d">
+      <rect x="78" y="222" width="36" height="96"/>
+      <polygon points="78,222 96,178 114,222"/>
+      <rect x="88" y="234" width="8" height="24" fill="#8fa9bf"/>
+      <rect x="72" y="246" width="6" height="24"/>
+      <rect x="114" y="246" width="6" height="24"/>
+      <polygon points="72,246 75,232 78,246"/>
+      <polygon points="114,246 117,232 120,246"/>
+      <rect x="404" y="230" width="34" height="90"/>
+      <polygon points="404,230 421,188 438,230"/>
+      <rect x="414" y="242" width="7" height="22" fill="#8fa9bf"/>
+    </g>
+    <path d="M52 332 C100 320 142 344 186 332 C236 320 268 344 320 331 C370 319 408 340 460 330" fill="none" stroke="#bfe3f2" stroke-opacity=".65" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-vltava)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#6ba6cf" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Vltava</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

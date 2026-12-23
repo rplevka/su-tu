@@ -12,8 +12,10 @@ from app.core.errors import problem_response
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
 from app.modules.gamification import service
+from app.modules.gamification.achievements import get_user_achievements
 from app.modules.gamification.models import PointEvent
 from app.modules.gamification.schemas import (
+    AchievementsMeResponse,
     LeaderboardResponse,
     LeaderboardRowResponse,
     PointEventListResponse,
@@ -109,3 +111,11 @@ async def points_me(
         "limit": limit,
         "offset": offset,
     }
+
+
+@router.get("/achievements/me", response_model=AchievementsMeResponse)
+async def achievements_me(
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    return await get_user_achievements(session, user_id=current_user.id)

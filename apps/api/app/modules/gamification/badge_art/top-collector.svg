@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-top-collector desc-top-collector">
+  <title id="top-collector">Top collector</title>
+  <desc id="desc-top-collector">Gold laurel badge for the highest all-time points collector. su-tu.</desc>
+  <defs>
+    <radialGradient id="ring-top-collector" cx="35%" cy="28%" r="82%">
+      <stop offset="0" stop-color="#ffe28a"/>
+      <stop offset=".6" stop-color="#c9902b"/>
+      <stop offset="1" stop-color="#10233b"/>
+    </radialGradient>
+    <radialGradient id="field-top-collector" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#214667"/>
+      <stop offset="1" stop-color="#0b1f35"/>
+    </radialGradient>
+    <clipPath id="clip-top-collector"><circle cx="256" cy="256" r="218"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#ring-top-collector)" stroke="#0b1f35" stroke-width="7"/>
+  <circle cx="256" cy="256" r="231" fill="none" stroke="#fff7e6" stroke-opacity=".62" stroke-width="2.5" stroke-dasharray="3 7"/>
+  <circle cx="256" cy="256" r="218" fill="url(#field-top-collector)" stroke="#0b1f35" stroke-width="4"/>
+  <g clip-path="url(#clip-top-collector)">
+    <circle cx="256" cy="256" r="186" fill="none" stroke="#f5c84c" stroke-opacity=".35" stroke-width="2"/>
+    <ellipse cx="86" cy="346" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-55 86 346)"/><ellipse cx="94" cy="324" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-44 94 324)"/><ellipse cx="102" cy="302" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-33 102 302)"/><ellipse cx="110" cy="280" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-22 110 280)"/><ellipse cx="118" cy="258" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-11 118 258)"/><ellipse cx="126" cy="236" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(0 126 236)"/><ellipse cx="134" cy="214" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(11 134 214)"/><ellipse cx="142" cy="192" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(22 142 192)"/><ellipse cx="150" cy="170" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(33 150 170)"/><ellipse cx="426" cy="346" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(55 426 346)"/><ellipse cx="418" cy="324" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(44 418 324)"/><ellipse cx="410" cy="302" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(33 410 302)"/><ellipse cx="402" cy="280" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(22 402 280)"/><ellipse cx="394" cy="258" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(11 394 258)"/><ellipse cx="386" cy="236" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(0 386 236)"/><ellipse cx="378" cy="214" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-11 378 214)"/><ellipse cx="370" cy="192" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-22 370 192)"/><ellipse cx="362" cy="170" rx="19" ry="8" fill="#f5c84c" opacity=".9" transform="rotate(-33 362 170)"/><path d="M78 366 Q96 240 178 132" fill="none" stroke="#f5c84c" stroke-width="5" stroke-linecap="round"/><path d="M434 366 Q416 240 334 132" fill="none" stroke="#f5c84c" stroke-width="5" stroke-linecap="round"/>
+    <path d="M170 206 L195 128 L224 178 L256 112 L288 178 L317 128 L342 206 Z" fill="#f5c84c" stroke="#9c6512" stroke-width="5" stroke-linejoin="round"/>
+    <rect x="168" y="204" width="176" height="24" rx="8" fill="#f7d76c" stroke="#9c6512" stroke-width="5"/>
+    <circle cx="195" cy="128" r="10" fill="#fff3c4" stroke="#9c6512" stroke-width="4"/>
+    <circle cx="256" cy="112" r="12" fill="#fff3c4" stroke="#9c6512" stroke-width="4"/>
+    <circle cx="317" cy="128" r="10" fill="#fff3c4" stroke="#9c6512" stroke-width="4"/>
+    <circle cx="256" cy="218" r="10" fill="#b93b3b" stroke="#7c1f1f" stroke-width="3"/>
+    
+    <path d="M256 250 C300 282 320 310 320 336 C320 372 292 394 256 394 C220 394 192 372 192 336 C192 310 212 282 256 250 Z" fill="#74c9ef" stroke="#d9f3ff" stroke-width="4"/>
+    <path d="M214 356 Q236 334 256 350 Q276 366 298 344" fill="none" stroke="#0b3352" stroke-width="7" stroke-linecap="round"/>
+    <path d="M228 374 Q246 356 264 368 Q278 378 290 366" fill="none" stroke="#0b3352" stroke-width="5" stroke-linecap="round"/>
+    <path d="M206 318 C176 306 160 286 160 258" fill="none" stroke="#f5c84c" stroke-width="9" stroke-linecap="round"/>
+    <path d="M306 318 C336 306 352 286 352 258" fill="none" stroke="#f5c84c" stroke-width="9" stroke-linecap="round"/>
+    <polygon points="256,67 259,73 265,76 259,79 256,85 253,79 247,76 253,73" fill="#fff3c4"/><polygon points="128,154 130,158 134,160 130,162 128,166 126,162 122,160 126,158" fill="#fff3c4"/><polygon points="384,154 386,158 390,160 386,162 384,166 382,162 378,160 382,158" fill="#fff3c4"/><polygon points="154,92 155,95 158,96 155,97 154,100 153,97 150,96 153,95" fill="#fff3c4"/><polygon points="358,92 359,95 362,96 359,97 358,100 357,97 354,96 357,95" fill="#fff3c4"/>
+  </g>
+  <path d="M100 402 L412 402 L436 428 L412 456 L100 456 L76 428 Z" fill="#10233b" stroke="#f5c84c" stroke-width="3.5"/>
+  <text x="256" y="444" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#fff7e6" letter-spacing="1.5">TOP COLLECTOR</text>
+</svg>
