@@ -54,6 +54,7 @@ export function AdminReviewMap({
       return;
     }
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.addControl(new maplibregl.FullscreenControl(), "top-right");
     map.on("click", (event) => {
       onPickRef.current(event.lngLat.lat, event.lngLat.lng);
     });

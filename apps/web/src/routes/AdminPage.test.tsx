@@ -402,6 +402,13 @@ describe("AdminPage layout", () => {
     expect(pageSrc).toContain("setMoveLon(nextLon.toFixed(6))");
   });
 
+  it("allows fullscreen on both admin review maps", () => {
+    expect(mapSrc).toContain("new maplibregl.FullscreenControl()");
+    expect(reviewMapSrc).toContain("new maplibregl.FullscreenControl()");
+    expect(mapSrc).toContain("ResizeObserver");
+    expect(reviewMapSrc).toContain("ResizeObserver");
+  });
+
   it("prefills and auto-loads the move POI from the map fix-position link", () => {
     expect(pageSrc).toContain("useSearchParams");
     expect(pageSrc).toContain('searchParams.get("movePoi")');
