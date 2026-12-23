@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-region-cz desc-region-cz">
+  <title id="region-cz">Czechia top collector</title>
+  <desc id="desc-region-cz">Regional honor badge for the top collector in Czechia. su-tu.</desc>
+  <defs>
+    <radialGradient id="ring-region-cz" cx="35%" cy="28%" r="82%">
+      <stop offset="0" stop-color="#ffb3ad"/>
+      <stop offset=".6" stop-color="#b22a2a"/>
+      <stop offset="1" stop-color="#10233b"/>
+    </radialGradient>
+    <radialGradient id="field-region-cz" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#214667"/>
+      <stop offset="1" stop-color="#0b1f35"/>
+    </radialGradient>
+    <clipPath id="clip-region-cz"><circle cx="256" cy="256" r="218"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#ring-region-cz)" stroke="#0b1f35" stroke-width="7"/>
+  <circle cx="256" cy="256" r="231" fill="none" stroke="#fff7e6" stroke-opacity=".62" stroke-width="2.5" stroke-dasharray="3 7"/>
+  <circle cx="256" cy="256" r="218" fill="url(#field-region-cz)" stroke="#0b1f35" stroke-width="4"/>
+  <g clip-path="url(#clip-region-cz)">
+    <circle cx="256" cy="256" r="186" fill="none" stroke="#f5c84c" stroke-opacity=".35" stroke-width="2"/>
+    
+    <path d="M80 168 Q184 102 256 98 Q332 102 432 168" fill="none" stroke="#e7b95f" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+    
+    <path d="M158 152 H354 V204 H158 Z" fill="#ffffff"/>
+    <path d="M158 204 H354 V256 H158 Z" fill="#d7141a"/>
+    <path d="M158 152 L254 204 L158 256 Z" fill="#11457e"/>
+    
+    
+    <path d="M178 256 L202 208 L228 238 L256 188 L284 238 L310 208 L334 256 Z" fill="#f5c84c" stroke="#966114" stroke-width="5"/>
+    <circle cx="256" cy="184" r="12" fill="#fff3c4" stroke="#966114" stroke-width="4"/>
+    
+    
+    <path d="M256 288 L328 268 L342 318 C338 352 312 378 256 394 C200 378 174 352 170 318 L184 268 Z" fill="#d7141a" stroke="#f5c84c" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M256 312 L272 300 L284 314 L274 328 L288 342 L272 350 L258 362 L246 350 L226 346 L232 328 L216 318 L236 300 Z" fill="#ffffff"/>
+    <path d="M246 350 L238 374 L258 362" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    
+    <circle cx="134" cy="300" r="13" fill="#e7b95f"/>
+    <circle cx="378" cy="300" r="13" fill="#e7b95f"/>
+    
+  </g>
+  <path d="M100 402 L412 402 L436 428 L412 456 L100 456 L76 428 Z" fill="#10233b" stroke="#f5c84c" stroke-width="3.5"/>
+  <text x="256" y="444" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#fff7e6" letter-spacing="1.5">CZECHIA</text>
+</svg>

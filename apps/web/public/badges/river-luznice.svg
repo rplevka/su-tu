@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-luznice desc-luznice">
+  <title id="luznice">Lužnice - Kotnov Castle in Tábor</title>
+  <desc id="desc-luznice">Hand-drawn achievement badge for the Lužnice river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-luznice" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#c49862"/>
+      <stop offset="0.62" stop-color="#8a5a2f"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-luznice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe3eb"/>
+      <stop offset="1" stop-color="#f4ddba"/>
+    </linearGradient>
+    <linearGradient id="water-luznice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4c7d90"/>
+      <stop offset="1" stop-color="#2b4f61"/>
+    </linearGradient>
+    <clipPath id="clip-luznice"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-luznice)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-luznice)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-luznice)">
+    <circle cx="386" cy="126" r="38" fill="#ffeccb" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#ffeccb" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#3a2a1e" opacity=".62">SU-TU</text>
+    
+    <path d="M24 240 Q132 200 232 220 Q344 188 488 232 L488 334 L24 334 Z" fill="#b7a58a" opacity=".42"/>
+    <path d="M34 332 Q138 262 250 270 Q360 264 480 332 Z" fill="#857c62"/>
+    <g fill="#d6c4a4">
+      <rect x="208" y="146" width="92" height="162"/>
+      <rect x="216" y="128" width="76" height="22"/>
+      <rect x="186" y="232" width="136" height="76"/>
+      <rect x="274" y="260" width="174" height="56"/>
+    </g>
+    <polygon points="198,128 252,60 306,128" fill="#6b4535"/>
+    <path d="M186 232 H206 V216 H226 V232 H246 V216 H266 V232 H286 V216 H306 V232 H322 V232 L322 240 H186 Z" fill="#7d5b45"/>
+    <polygon points="136,276 174,242 212,276" fill="#9b4b38"/>
+    <rect x="148" y="276" width="50" height="42" fill="#d9cbb4"/>
+    <polygon points="338,276 378,246 418,276" fill="#9b4b38"/>
+    <rect x="350" y="276" width="58" height="44" fill="#d9cbb4"/>
+    <g fill="#54483c">
+      <rect x="230" y="176" width="12" height="26" rx="5"/>
+      <rect x="266" y="176" width="12" height="26" rx="5"/>
+      <rect x="240" y="240" width="28" height="68" rx="14"/>
+      <rect x="164" y="294" width="10" height="14"/>
+      <rect x="366" y="292" width="10" height="14"/>
+    </g>
+    <g fill="#4f6551">
+      <circle cx="72" cy="292" r="24"/>
+      <circle cx="456" cy="294" r="26"/>
+    </g>
+    <path d="M42 338 C106 326 152 350 216 338 C272 326 326 350 388 336 C430 328 460 338 482 344" fill="none" stroke="#f2e8d5" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-luznice)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#c49862" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Lužnice</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

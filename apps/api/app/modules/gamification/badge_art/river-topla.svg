@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-topla desc-topla">
+  <title id="topla">Topľa - Bardejov</title>
+  <desc id="desc-topla">Hand-drawn achievement badge for the Topľa river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-topla" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#8db09d"/>
+      <stop offset="0.62" stop-color="#456d59"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-topla" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e7e1c1"/>
+      <stop offset="1" stop-color="#d5e5ed"/>
+    </linearGradient>
+    <linearGradient id="water-topla" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4d8374"/>
+      <stop offset="1" stop-color="#2b5348"/>
+    </linearGradient>
+    <clipPath id="clip-topla"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-topla)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-topla)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-topla)">
+    <circle cx="386" cy="126" r="38" fill="#fff5d8" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff5d8" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#2a3a31" opacity=".62">SU-TU</text>
+    
+    <path d="M24 238 Q132 192 236 216 Q346 180 488 224 L488 334 L24 334 Z" fill="#9eb5ab" opacity=".36"/>
+    <path d="M34 332 Q142 274 252 282 Q354 278 482 332 Z" fill="#7e9b82"/>
+    <g fill="#e8d8b6">
+      <rect x="72" y="248" width="142" height="76"/>
+      <polygon points="66,248 142,200 220,248"/>
+      <rect x="86" y="268" width="18" height="24"/>
+      <rect x="116" y="268" width="18" height="24"/>
+      <rect x="146" y="268" width="18" height="24"/>
+      <rect x="176" y="268" width="18" height="24"/>
+      <rect x="242" y="196" width="78" height="128"/>
+      <polygon points="236,196 281,124 326,196"/>
+      <rect x="330" y="152" width="58" height="172"/>
+      <polygon points="326,152 359,92 392,152"/>
+      <rect x="408" y="206" width="48" height="114"/>
+      <polygon points="402,206 432,156 462,206"/>
+    </g>
+    <g fill="#4d5f50">
+      <rect x="256" y="232" width="14" height="34"/>
+      <rect x="288" y="232" width="14" height="34"/>
+      <rect x="266" y="278" width="30" height="46" rx="15"/>
+      <rect x="342" y="192" width="14" height="28"/>
+      <rect x="364" y="192" width="14" height="28"/>
+      <circle cx="359" cy="170" r="12" fill="#f3e6c8"/>
+      <path d="M359 170 L359 163 M359 170 L365 174" stroke="#4d5f50" stroke-width="2"/>
+      <rect x="424" y="232" width="12" height="30"/>
+    </g>
+    <g fill="#c09a56">
+      <rect x="250" y="220" width="62" height="8"/>
+      <path d="M281 212 V196" stroke="#c09a56" stroke-width="4"/>
+      <path d="M272 212 H290" stroke="#c09a56" stroke-width="4"/>
+    </g>
+    <g fill="#395d49">
+      <circle cx="60" cy="290" r="24"/>
+      <circle cx="292" cy="290" r="18"/>
+      <circle cx="470" cy="288" r="24"/>
+    </g>
+    <path d="M42 334 C104 324 148 350 212 338 C268 326 322 348 382 336 C424 328 454 338 480 342" fill="none" stroke="#eaf2e2" stroke-opacity=".6" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-topla)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#8db09d" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Topľa</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

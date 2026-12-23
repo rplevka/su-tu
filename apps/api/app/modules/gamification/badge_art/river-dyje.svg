@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-dyje desc-dyje">
+  <title id="dyje">Dyje - Vranov nad Dyjí Castle</title>
+  <desc id="desc-dyje">Hand-drawn achievement badge for the Dyje river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-dyje" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#ac927c"/>
+      <stop offset="0.62" stop-color="#6c5645"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-dyje" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d2e0ea"/>
+      <stop offset="1" stop-color="#f2dfcb"/>
+    </linearGradient>
+    <linearGradient id="water-dyje" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a7090"/>
+      <stop offset="1" stop-color="#2c4864"/>
+    </linearGradient>
+    <clipPath id="clip-dyje"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-dyje)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-dyje)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-dyje)">
+    <circle cx="386" cy="126" r="38" fill="#fff0d1" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff0d1" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#30271f" opacity=".62">SU-TU</text>
+    
+    <path d="M24 236 Q132 194 238 218 Q350 182 488 228 L488 334 L24 334 Z" fill="#a9b6c2" opacity=".4"/>
+    <path d="M34 332 L102 260 L172 208 L252 190 L332 220 L402 268 L480 332 Z" fill="#817769"/>
+    <path d="M78 332 L142 282 L202 252 L268 244 L338 268 L396 300 L444 332 Z" fill="#625b50"/>
+    <g fill="#e4d5bd">
+      <rect x="182" y="176" width="176" height="88"/>
+      <rect x="228" y="98" width="54" height="128"/>
+      <rect x="310" y="136" width="48" height="100"/>
+      <rect x="150" y="214" width="42" height="50"/>
+    </g>
+    <g fill="#8f4335">
+      <path d="M228 98 Q244 66 282 98 Z"/>
+      <polygon points="306,136 334,96 362,136"/>
+      <polygon points="146,214 171,186 196,214"/>
+      <polygon points="208,176 232,150 256,176"/>
+      <polygon points="272,176 298,148 324,176"/>
+    </g>
+    <g fill="#5c4e40">
+      <rect x="242" y="130" width="12" height="24"/>
+      <rect x="262" y="130" width="12" height="24"/>
+      <rect x="204" y="204" width="14" height="26"/>
+      <rect x="234" y="204" width="14" height="26"/>
+      <rect x="272" y="204" width="14" height="26"/>
+      <rect x="302" y="204" width="14" height="26"/>
+      <rect x="328" y="204" width="14" height="26"/>
+      <path d="M246 264 V226 Q256 212 266 226 V264 Z"/>
+      <rect x="336" y="160" width="10" height="18"/>
+    </g>
+    <g fill="#3c5546">
+      <circle cx="76" cy="292" r="24"/>
+      <circle cx="122" cy="310" r="18"/>
+      <circle cx="430" cy="292" r="25"/>
+    </g>
+    <path d="M44 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#e4edf3" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-dyje)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#ac927c" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Dyje</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

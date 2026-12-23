@@ -65,10 +65,12 @@ import {
   fetchExport,
   fetchLeaderboard,
   fetchMe,
+  fetchMyAchievements,
   fetchMyLeaderboard,
   fetchMyVisits,
   fetchPoiById,
   fetchStats,
+  assetUrl,
   avatarUrl,
   deleteAvatar,
   login,
@@ -77,6 +79,8 @@ import {
   register,
   uploadAvatar,
   type Category,
+  type AchievementsMeResponse,
+  type EarnedAchievement,
   type LeaderboardItem,
   type MeResponse,
   type MyVisit,
@@ -142,6 +146,9 @@ export default function App() {
   const [statsUnauthorized, setStatsUnauthorized] = useState(false);
   const [myLeaderboard, setMyLeaderboard] = useState<LeaderboardItem | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
+  const [achievements, setAchievements] = useState<AchievementsMeResponse | null>(null);
+  const [achievementsLoading, setAchievementsLoading] = useState(false);
+  const [achievementsError, setAchievementsError] = useState<string | null>(null);
   const [pointsLoading, setPointsLoading] = useState(false);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const [boardLoading, setBoardLoading] = useState(false);
@@ -396,8 +403,27 @@ export default function App() {
         if (!cancelled) setBoardLoading(false);
       }
     }
+    async function loadAchievements() {
+      setAchievementsLoading(true);
+      setAchievementsError(null);
+      try {
+        const data = await fetchMyAchievements();
+        if (!cancelled) setAchievements(data);
+      } catch (e) {
+        if (!cancelled) {
+          if (e instanceof Error && e.message === "unauthorized") {
+            setAchievements(null);
+          } else {
+            setAchievementsError(e instanceof Error ? e.message : "Failed to load achievements");
+          }
+        }
+      } finally {
+        if (!cancelled) setAchievementsLoading(false);
+      }
+    }
     loadPoints();
     loadBoard();
+    loadAchievements();
     return () => {
       cancelled = true;
     };
@@ -442,6 +468,9 @@ export default function App() {
       setStatsError(null);
       setMyLeaderboard(null);
       setLeaderboard([]);
+      setAchievements(null);
+      setAchievementsError(null);
+      setAchievementsLoading(false);
       setPointsError(null);
       setPointsLoading(false);
       setBoardError(null);
@@ -824,6 +853,32 @@ export default function App() {
   // Current user id for highlighting the leaderboard row - the leaderboard
   // row is authoritative, the profile id is the fallback before it loads.
   const myUserId = myLeaderboard?.user_id ?? profile?.id ?? null;
+
+  const achievementTitle = (badge: EarnedAchievement): string => {
+    if (badge.kind === "top_collector") return t("achievements.topCollector");
+    if (badge.kind === "region_top") {
+      return t("achievements.regionTop", {
+        region: locale === "cs" ? badge.name : badge.name_en,
+      });
+    }
+    if (badge.kind === "poi_podium") {
+      if (badge.tier === 1) return t("achievements.firstFinder");
+      if (badge.tier === 2) return t("achievements.secondFinder");
+      return t("achievements.thirdFinder");
+    }
+    return locale === "cs" ? badge.name : badge.name_en;
+  };
+
+  const achievementDetail = (badge: EarnedAchievement): string => {
+    if (badge.kind === "top_collector") {
+      return t("achievements.topCollectorDetail", { points: badge.points ?? 0 });
+    }
+    if (badge.kind === "region_top") {
+      return t("achievements.regionTopDetail", { points: badge.points ?? 0 });
+    }
+    if (badge.kind === "poi_podium") return badge.poi_name ?? badge.name;
+    return badge.name;
+  };
 
   const visitHistory = useMemo(() => {
     // In-memory only - joins already fetched visits with the already loaded
@@ -1319,6 +1374,113 @@ export default function App() {
                       <Text style={styles.statsText} testID="profile-first-finds">
                         {t("profile.firstFinds")}: {myLeaderboard.first_finds}
                       </Text>
+                    </>
+                  ) : null}
+                </View>
+                <View style={styles.statsBox} testID="profile-achievements-card">
+                  <Text style={styles.statsText}>{t("achievements.title")}</Text>
+                  <Text style={styles.statsText}>{t("achievements.hint")}</Text>
+                  {achievementsLoading && !achievements ? (
+                    <Text style={styles.statsText} testID="achievements-loading">
+                      {t("common.loading")}
+                    </Text>
+                  ) : null}
+                  {achievementsError ? (
+                    <Text style={styles.errorText} testID="achievements-error">
+                      {t("achievements.loadFailed")}
+                    </Text>
+                  ) : null}
+                  {achievements ? (
+                    <>
+                      <Text style={styles.statsText} testID="achievements-summary">
+                        {t("achievements.summary", {
+                          earned: achievements.summary.total_earned,
+                          rivers: achievements.summary.rivers_completed,
+                          total: achievements.summary.rivers_total,
+                        })}
+                      </Text>
+                      <Text style={styles.achievementsSubhead}>
+                        {t("achievements.honors")}
+                      </Text>
+                      {achievements.earned.filter((b) => b.kind !== "river_completion")
+                        .length === 0 ? (
+                        <Text style={styles.statsText} testID="achievements-honors-empty">
+                          {t("achievements.emptyHonors")}
+                        </Text>
+                      ) : (
+                        achievements.earned
+                          .filter((b) => b.kind !== "river_completion")
+                          .map((badge) => (
+                            <View
+                              key={badge.key}
+                              style={styles.achievementHonorRow}
+                              testID={`achievement-${badge.key}`}
+                            >
+                              <Image
+                                source={{ uri: assetUrl(badge.image_url) }}
+                                style={styles.achievementHonorImg}
+                              />
+                              <View style={styles.achievementHonorBody}>
+                                <Text style={styles.achievementName}>
+                                  {achievementTitle(badge)}
+                                </Text>
+                                <Text style={styles.statsText}>
+                                  {achievementDetail(badge)}
+                                </Text>
+                              </View>
+                            </View>
+                          ))
+                      )}
+                      <Text style={styles.achievementsSubhead}>
+                        {t("achievements.rivers")}
+                      </Text>
+                      <View style={styles.achievementsGrid}>
+                        {achievements.rivers.map((river) => {
+                          const name = locale === "cs" ? river.name : river.name_en;
+                          const landmark =
+                            locale === "cs" ? river.landmark : river.landmark_en;
+                          const pct =
+                            river.total > 0
+                              ? Math.min(100, Math.round((river.collected / river.total) * 100))
+                              : 0;
+                          return (
+                            <View
+                              key={river.key}
+                              style={[
+                                styles.achievementCard,
+                                river.earned && styles.achievementCardEarned,
+                              ]}
+                              testID={`achievement-river-${river.key}`}
+                            >
+                              <Image
+                                source={{ uri: assetUrl(river.image_url) }}
+                                style={[
+                                  styles.achievementRiverImg,
+                                  !river.earned && styles.achievementRiverImgLocked,
+                                ]}
+                              />
+                              <Text style={styles.achievementName}>{name}</Text>
+                              <Text style={styles.achievementLandmark}>{landmark}</Text>
+                              <View style={styles.achievementProgress}>
+                                <View
+                                  style={[
+                                    styles.achievementProgressFill,
+                                    { width: `${pct}%` },
+                                  ]}
+                                />
+                              </View>
+                              <Text style={styles.achievementProgressText}>
+                                {river.earned
+                                  ? t("achievements.completed")
+                                  : t("achievements.progress", {
+                                      collected: river.collected,
+                                      total: river.total,
+                                    })}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
                     </>
                   ) : null}
                 </View>
@@ -2088,6 +2250,71 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8fafc",
   },
   statsText: { fontSize: 13, color: "#334155", marginTop: 2 },
+  achievementsSubhead: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0f172a",
+    marginTop: 10,
+  },
+  achievementHonorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  achievementHonorImg: { width: 54, height: 54, borderRadius: 27 },
+  achievementHonorBody: { flex: 1, marginLeft: 10 },
+  achievementsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    marginTop: 4,
+  },
+  achievementCard: {
+    width: "48%",
+    alignItems: "center",
+    padding: 8,
+    marginTop: 8,
+    borderRadius: 8,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  achievementCardEarned: { borderColor: "#93c5fd", backgroundColor: "#eff6ff" },
+  achievementRiverImg: { width: 76, height: 76, borderRadius: 38 },
+  achievementRiverImgLocked: { opacity: 0.45 },
+  achievementName: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0f172a",
+    marginTop: 4,
+    textAlign: "center",
+  },
+  achievementLandmark: {
+    fontSize: 11,
+    color: "#64748b",
+    textAlign: "center",
+    marginTop: 2,
+  },
+  achievementProgress: {
+    alignSelf: "stretch",
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#e2e8f0",
+    marginTop: 6,
+    overflow: "hidden",
+  },
+  achievementProgressFill: { height: "100%", backgroundColor: "#1e40af" },
+  achievementProgressText: {
+    fontSize: 11,
+    color: "#64748b",
+    fontWeight: "600",
+    marginTop: 4,
+  },
   leaderboardRow: {
     marginTop: 6,
     paddingVertical: 4,

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-jizera desc-jizera">
+  <title id="jizera">Jizera - Suché skály</title>
+  <desc id="desc-jizera">Hand-drawn achievement badge for the Jizera river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-jizera" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#c6a575"/>
+      <stop offset="0.62" stop-color="#8b6c42"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-jizera" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe4f4"/>
+      <stop offset="1" stop-color="#f5e4c4"/>
+    </linearGradient>
+    <linearGradient id="water-jizera" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#477d99"/>
+      <stop offset="1" stop-color="#295169"/>
+    </linearGradient>
+    <clipPath id="clip-jizera"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-jizera)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-jizera)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-jizera)">
+    <circle cx="386" cy="126" r="38" fill="#fff2d5" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff2d5" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#3a3023" opacity=".62">SU-TU</text>
+    
+    <path d="M24 250 Q132 214 240 238 Q354 208 488 246 L488 334 L24 334 Z" fill="#b4c8d4" opacity=".35"/>
+    <path d="M32 332 L126 280 L210 292 L300 276 L390 286 L480 332 Z" fill="#70856d"/>
+    <g fill="#c9a87a">
+      <polygon points="148,300 170,144 194,158 206,300"/>
+      <polygon points="198,300 226,108 256,126 268,300"/>
+      <polygon points="260,300 286,130 316,150 326,300"/>
+      <polygon points="318,300 342,166 370,178 384,300"/>
+      <polygon points="378,300 398,200 424,212 440,300"/>
+    </g>
+    <g fill="#9c7d56">
+      <polygon points="170,144 194,158 188,198 164,184"/>
+      <polygon points="226,108 256,126 246,168 218,148"/>
+      <polygon points="286,130 316,150 306,190 278,170"/>
+      <polygon points="342,166 370,178 362,212 334,198"/>
+      <polygon points="398,200 424,212 418,240 392,228"/>
+    </g>
+    <g stroke="#846747" stroke-width="3" opacity=".7">
+      <path d="M166 196 L196 208 M172 232 L202 242 M222 170 L256 184 M230 214 L262 226 M280 194 L314 208 M292 236 L320 246 M338 216 L368 226 M350 250 L376 258"/>
+    </g>
+    <g fill="#36533f">
+      <circle cx="74" cy="292" r="24"/>
+      <circle cx="106" cy="304" r="18"/>
+      <circle cx="438" cy="296" r="24"/>
+      <circle cx="462" cy="306" r="16"/>
+      <polygon points="118,332 134,282 150,332"/>
+      <polygon points="404,332 420,286 436,332"/>
+    </g>
+    <path d="M42 336 C104 326 148 350 212 338 C268 326 322 350 384 336 C428 328 458 338 482 344" fill="none" stroke="#edf4f8" stroke-opacity=".58" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-jizera)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#c6a575" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Jizera</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>
