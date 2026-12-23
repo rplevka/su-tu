@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-turiec desc-turiec">
+  <title id="turiec">Turiec - Matica slovenská in Martin</title>
+  <desc id="desc-turiec">Hand-drawn achievement badge for the Turiec river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-turiec" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#aa896f"/>
+      <stop offset="0.62" stop-color="#6a4a37"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-turiec" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9e4d1"/>
+      <stop offset="1" stop-color="#f3e2c1"/>
+    </linearGradient>
+    <linearGradient id="water-turiec" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4d7a8d"/>
+      <stop offset="1" stop-color="#2c4e5f"/>
+    </linearGradient>
+    <clipPath id="clip-turiec"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-turiec)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-turiec)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-turiec)">
+    <circle cx="386" cy="126" r="38" fill="#fff1d0" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff1d0" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#30251e" opacity=".62">SU-TU</text>
+    
+    <path d="M24 242 Q132 200 238 222 Q348 186 488 232 L488 334 L24 334 Z" fill="#b9c3ae" opacity=".4"/>
+    <path d="M34 332 L118 280 L214 290 L306 278 L396 290 L480 332 Z" fill="#75856b"/>
+    <g fill="#eadbc1">
+      <rect x="118" y="212" width="276" height="94"/>
+      <rect x="188" y="160" width="136" height="64"/>
+      <rect x="112" y="196" width="38" height="44"/>
+      <rect x="362" y="196" width="38" height="44"/>
+    </g>
+    <polygon points="106,196 131,160 156,196" fill="#70483b"/>
+    <polygon points="356,196 381,160 406,196" fill="#70483b"/>
+    <polygon points="182,160 256,104 330,160" fill="#70483b"/>
+    <g fill="#cfc1a8">
+      <rect x="208" y="176" width="14" height="50"/>
+      <rect x="234" y="176" width="14" height="50"/>
+      <rect x="260" y="176" width="14" height="50"/>
+      <rect x="286" y="176" width="14" height="50"/>
+      <rect x="194" y="240" width="124" height="10"/>
+      <rect x="236" y="266" width="40" height="40"/>
+    </g>
+    <g fill="#6c5b45">
+      <path d="M188 306 V256 H208 V306 M226 306 V256 H246 V306 M266 306 V256 H286 V306 M304 306 V256 H324 V306"/>
+      <rect x="138" y="234" width="12" height="24"/>
+      <rect x="166" y="234" width="12" height="24"/>
+      <rect x="334" y="234" width="12" height="24"/>
+      <rect x="362" y="234" width="12" height="24"/>
+    </g>
+    <g fill="#415b48">
+      <circle cx="70" cy="300" r="23"/>
+      <circle cx="448" cy="298" r="24"/>
+    </g>
+    <path d="M42 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#f3f1e4" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-turiec)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#aa896f" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Turiec</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-otava desc-otava">
+  <title id="otava">Otava - Stone Bridge in Písek</title>
+  <desc id="desc-otava">Hand-drawn achievement badge for the Otava river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-otava" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#a7b8a2"/>
+      <stop offset="0.62" stop-color="#6b7e6b"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-otava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d5e6ee"/>
+      <stop offset="1" stop-color="#f4e4c6"/>
+    </linearGradient>
+    <linearGradient id="water-otava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b7b93"/>
+      <stop offset="1" stop-color="#2c4e63"/>
+    </linearGradient>
+    <clipPath id="clip-otava"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-otava)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-otava)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-otava)">
+    <circle cx="386" cy="126" r="38" fill="#fff3d7" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff3d7" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#2c372e" opacity=".62">SU-TU</text>
+    
+    <path d="M24 240 Q132 200 238 222 Q348 188 488 232 L488 334 L24 334 Z" fill="#aebfc9" opacity=".36"/>
+    <path d="M34 330 L110 282 L192 290 L272 278 L354 290 L436 280 L480 330 Z" fill="#6e7c69"/>
+    <g fill="#d9cbb1">
+      <rect x="60" y="252" width="392" height="48"/>
+      <rect x="84" y="242" width="38" height="18"/>
+      <rect x="158" y="242" width="38" height="18"/>
+      <rect x="232" y="242" width="38" height="18"/>
+      <rect x="306" y="242" width="38" height="18"/>
+      <rect x="380" y="242" width="38" height="18"/>
+    </g>
+    <g fill="#4d5e5f">
+      <path d="M66 300 V284 Q92 250 118 284 V300 Z"/>
+      <path d="M140 300 V284 Q166 250 192 284 V300 Z"/>
+      <path d="M214 300 V284 Q240 250 266 284 V300 Z"/>
+      <path d="M288 300 V284 Q314 250 340 284 V300 Z"/>
+      <path d="M362 300 V284 Q388 250 414 284 V300 Z"/>
+    </g>
+    <g fill="#8a7963">
+      <rect x="82" y="244" width="10" height="28"/>
+      <rect x="118" y="244" width="10" height="28"/>
+      <rect x="156" y="244" width="10" height="28"/>
+      <rect x="192" y="244" width="10" height="28"/>
+      <rect x="230" y="244" width="10" height="28"/>
+      <rect x="266" y="244" width="10" height="28"/>
+      <rect x="304" y="244" width="10" height="28"/>
+      <rect x="340" y="244" width="10" height="28"/>
+      <rect x="378" y="244" width="10" height="28"/>
+      <rect x="414" y="244" width="10" height="28"/>
+    </g>
+    <g fill="#9e523e">
+      <polygon points="102,226 122,198 142,226"/>
+      <rect x="106" y="226" width="32" height="28" fill="#ddd0b9"/>
+      <polygon points="338,226 358,198 378,226"/>
+      <rect x="342" y="226" width="32" height="28" fill="#ddd0b9"/>
+    </g>
+    <g fill="#3f5848">
+      <circle cx="66" cy="304" r="20"/>
+      <circle cx="454" cy="302" r="22"/>
+    </g>
+    <path d="M42 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#eef4f7" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-otava)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#a7b8a2" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Otava</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

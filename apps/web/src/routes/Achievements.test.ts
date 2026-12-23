@@ -18,6 +18,44 @@ describe("achievement badge artwork", () => {
   it("ships unique SVG art for all river and honor badges", () => {
     const dir = path.join(root, "apps/web/public/badges");
     const files = fs.readdirSync(dir).filter((name) => name.endsWith(".svg")).sort();
+    expect(files).toHaveLength(38);
+    const riverKeys = [
+      "vltava",
+      "labe",
+      "morava",
+      "sazava",
+      "ohre",
+      "odra",
+      "svratka",
+      "becva",
+      "luznice",
+      "jihlava",
+      "jizera",
+      "berounka",
+      "oslava",
+      "svitava",
+      "dyje",
+      "ostravice",
+      "otava",
+      "litava",
+      "hron",
+      "vah",
+      "hornad",
+      "torysa",
+      "topla",
+      "poprad",
+      "turiec",
+      "nitra",
+      "slana",
+      "rimava",
+      "kysuca",
+      "laborec",
+      "slatina",
+      "hnilec",
+    ];
+    for (const key of riverKeys) {
+      expect(files).toContain(`river-${key}.svg`);
+    }
     expect(files).toEqual(
       expect.arrayContaining([
         "podium-bronze.svg",
@@ -25,22 +63,9 @@ describe("achievement badge artwork", () => {
         "podium-silver.svg",
         "region-cz.svg",
         "region-sk.svg",
-        "river-hornad.svg",
-        "river-hron.svg",
-        "river-labe.svg",
-        "river-morava.svg",
-        "river-odra.svg",
-        "river-ohre.svg",
-        "river-sazava.svg",
-        "river-svratka.svg",
-        "river-topla.svg",
-        "river-torysa.svg",
-        "river-vah.svg",
-        "river-vltava.svg",
         "top-collector.svg",
       ]),
     );
-    expect(files).toHaveLength(18);
     const hashes = new Set<string>();
     for (const file of files) {
       const text = fs.readFileSync(path.join(dir, file), "utf8");
@@ -144,7 +169,7 @@ describe("achievements profile surface", () => {
               total_earned: 0,
               river_badges: 0,
               rivers_completed: 0,
-              rivers_total: 12,
+              rivers_total: 32,
               podium_badges: 0,
               top_collector: false,
               region_top: [],
@@ -155,7 +180,7 @@ describe("achievements profile surface", () => {
       }),
     );
     const result = await fetchMyAchievements();
-    expect(result.summary.rivers_total).toBe(12);
+    expect(result.summary.rivers_total).toBe(32);
     expect(calls[0]).toContain("/achievements/me");
   });
 
