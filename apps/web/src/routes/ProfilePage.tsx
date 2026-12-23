@@ -22,7 +22,12 @@ import { registrationGate } from "../lib/registrationMode";
 import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
-import { achievementDetail, achievementTitle, activityProgressLabel } from "../lib/achievements";
+import {
+  achievementDetail,
+  achievementPercentLabel,
+  achievementTitle,
+  activityProgressLabel,
+} from "../lib/achievements";
 import type { ActivityAchievement } from "../lib/api";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import { LoginForm } from "../components/LoginForm";
@@ -560,6 +565,13 @@ export function ProfilePage() {
                             <span className="achievement-river__progress">
                               {activityProgressLabel(activity, t)}
                             </span>
+                            <span className="achievement-river__percent">
+                              {achievementPercentLabel(
+                                activity.earned_pct,
+                                activity.earned,
+                                t,
+                              )}
+                            </span>
                           </div>
                         </article>
                       );
@@ -627,6 +639,9 @@ export function ProfilePage() {
                                     collected: river.collected,
                                     total: river.total,
                                   })}
+                            </span>
+                            <span className="achievement-river__percent">
+                              {achievementPercentLabel(river.earned_pct, river.earned, t)}
                             </span>
                           </div>
                         </article>

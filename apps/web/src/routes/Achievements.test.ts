@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchMyAchievements } from "../lib/api";
 import {
   achievementDetail,
+  achievementPercentLabel,
   achievementTitle,
   activityProgressLabel,
   podiumTitle,
@@ -156,8 +157,13 @@ describe("achievement presentation helpers", () => {
       value: 4,
       target: 10,
       earned: false,
+      earned_pct: 8,
     };
     expect(activityProgressLabel(base, t)).toBe("4 / 10 visits");
+    expect(achievementPercentLabel(8, false, t)).toBe("8% of users achieved this");
+    expect(achievementPercentLabel(10, true, t)).toBe(
+      "You're among the 10% of users who earned this",
+    );
     expect(
       activityProgressLabel(
         {
@@ -216,6 +222,11 @@ describe("achievements profile surface", () => {
     expect(profile).toContain("showAllRivers");
     expect(profile).toContain("showAllActivity");
     expect(profile).toContain("activityProgressLabel");
+    expect(profile).toContain("activity.description");
+    expect(profile).toContain("activity.description_en");
+    expect(profile).toContain("earned_pct");
+    expect(profile).toContain("achievementPercentLabel");
+    expect(profile).toContain("river.earned_pct");
     expect(profile).toContain("image_url");
     expect(profile).toContain("landmark");
     expect(profile).toContain("river.earned");
@@ -290,6 +301,8 @@ describe("achievements profile surface", () => {
       "achievements.rule.weekendVisit",
       "achievements.rule.earlyVisit",
       "achievements.rule.fourSeasons",
+      "achievements.percentAchieved",
+      "achievements.percentYouEarned",
       "achievements.emptyHonors",
       "achievements.topCollector",
       "achievements.topCollectorDetail",

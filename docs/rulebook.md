@@ -369,7 +369,14 @@ user and badges add no points. Each definition row stores `key`, `group_key`,
 `sort_order`, and `is_active`. Editing a row changes the profile response and
 new artwork path without a migration; setting `is_active = false` hides it.
 The API also exposes `activities` in `GET /achievements/me`; earned activity
-badges appear in `earned` with kind `activity`.
+badges appear in `earned` with kind `activity`. The profile shows each
+definition's localized `description` under its badge title.
+
+Each river and activity badge carries `earned_pct`: the whole-number percentage
+of active registered users who currently satisfy that badge rule. It is
+recomputed on read from all users' non-deleted visits to published POIs. The
+profile shows it as small text under the progress line, using the earned
+wording for badges the caller holds and the general wording for locked badges.
 
 | Metric | Rule fields | Value | Default tiers |
 |---|---|---|---|

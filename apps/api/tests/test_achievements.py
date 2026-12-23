@@ -293,6 +293,7 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
         assert vltava["total"] == len(poi_ids)
         assert vltava["collected"] == 1
         assert vltava["earned"] is False
+        assert vltava["earned_pct"] >= 0
         assert vltava["landmark"]
         assert vltava["image_url"] == "/badges/river-vltava.svg"
         assert data["summary"]["rivers_total"] == 32
@@ -502,6 +503,29 @@ async def test_activity_badges_progress_and_earned_from_seeded_definitions(clien
         unique_places_1 = activities["unique_places_1"]
         assert unique_places_1["name"] == "První úlovek"
         assert unique_places_1["name_en"] == "First Catch"
+        assert unique_places_1["description"] == "Navštivte alespoň jedno místo."
+        assert unique_places_1["description_en"] == "Visit at least one place."
+        cohort = (
+            await db_session.execute(
+                text(
+                    "SELECT "
+                    "(SELECT count(DISTINCT v.user_id) FROM visits v "
+                    " JOIN pois p ON p.id = v.poi_id "
+                    " JOIN users u ON u.id = v.user_id "
+                    " WHERE v.deleted_at IS NULL AND p.status = 'published' "
+                    " AND u.is_active), "
+                    "(SELECT count(*) FROM users WHERE is_active)"
+                )
+            )
+        ).one()
+        expected_pct = round(100 * int(cohort[0]) / int(cohort[1])) if int(cohort[1]) else 0
+        assert unique_places_1["earned_pct"] == expected_pct
+        assert activities["daily_streak_3"]["description"] == (
+            "Navštivte alespoň jedno místo 3 dny po sobě."
+        )
+        assert activities["daily_streak_3"]["description_en"] == (
+            "Visit at least one place 3 days in a row."
+        )
         assert unique_places_1["group_key"] == "unique_places"
         assert unique_places_1["metric"] == "unique_places"
         assert unique_places_1["value"] == 3
@@ -750,15 +774,17 @@ async def test_seeded_activity_definitions_have_served_artwork(db_session):
     rows = (
         await db_session.execute(
             text(
-                "SELECT key, image_url FROM achievement_definitions "
-                "WHERE is_active ORDER BY sort_order, key"
+                "SELECT key, image_url, description, description_en "
+                "FROM achievement_definitions WHERE is_active ORDER BY sort_order, key"
             )
         )
     ).all()
     assert len(rows) == 41
     api_dir = ROOT / "apps" / "api" / "app" / "modules" / "gamification" / "badge_art"
-    for _key, image_url in rows:
+    for _key, image_url, description, description_en in rows:
         assert image_url.startswith("/badges/")
+        assert description and description.strip()
+        assert description_en and description_en.strip()
         assert (api_dir / Path(image_url).name).is_file()
 
 

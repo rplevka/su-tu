@@ -262,6 +262,8 @@ export const en = {
   "achievements.rule.weekendVisit": "Visit on a Saturday or Sunday",
   "achievements.rule.earlyVisit": "Visit before 9:00 Prague time",
   "achievements.rule.fourSeasons": "Visit in all four seasons",
+  "achievements.percentAchieved": "{pct}% of users achieved this",
+  "achievements.percentYouEarned": "You're among the {pct}% of users who earned this",
   "achievements.emptyHonors": "No collector honors yet. Lead the overall board, your region, or finish in the first three at a confluence.",
   "achievements.topCollector": "Top collector",
   "achievements.topCollectorDetail": "All-time leader - {points} points",

@@ -63,3 +63,14 @@ export function activityProgressLabel(
         : ACTIVITY_UNIT_KEYS[activity.group_key] ?? "achievements.unit.generic";
   return t(unitKey, { value: activity.value, target: activity.target });
 }
+
+export function achievementPercentLabel(
+  pct: number,
+  earned: boolean,
+  t: Translate,
+): string {
+  return t(
+    earned ? "achievements.percentYouEarned" : "achievements.percentAchieved",
+    { pct },
+  );
+}

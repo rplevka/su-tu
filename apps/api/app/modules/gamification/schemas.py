@@ -83,6 +83,7 @@ class RiverAchievementResponse(BaseModel):
     collected: int
     total: int
     earned: bool
+    earned_pct: int = 0
     earned_at: datetime | None = None
 
 
@@ -100,6 +101,7 @@ class ActivityAchievementResponse(BaseModel):
     value: int
     target: int
     earned: bool
+    earned_pct: int = 0
     earned_at: datetime | None = None
 
 

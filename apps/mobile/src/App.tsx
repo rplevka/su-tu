@@ -907,6 +907,11 @@ export default function App() {
     return t(unitKey, { value: activity.value, target: activity.target });
   };
 
+  const achievementPercentLabel = (pct: number, earned: boolean): string =>
+    t(earned ? "achievements.percentYouEarned" : "achievements.percentAchieved", {
+      pct,
+    });
+
   const honors =
     achievements?.earned.filter(
       (badge) =>
@@ -1533,6 +1538,12 @@ export default function App() {
                                 <Text style={styles.achievementProgressText}>
                                   {activityProgressLabel(activity)}
                                 </Text>
+                                <Text style={styles.achievementPercentText}>
+                                  {achievementPercentLabel(
+                                    activity.earned_pct,
+                                    activity.earned,
+                                  )}
+                                </Text>
                               </View>
                             );
                           })}
@@ -1610,6 +1621,9 @@ export default function App() {
                                         collected: river.collected,
                                         total: river.total,
                                       })}
+                                </Text>
+                                <Text style={styles.achievementPercentText}>
+                                  {achievementPercentLabel(river.earned_pct, river.earned)}
                                 </Text>
                               </View>
                             );
@@ -2479,6 +2493,12 @@ const styles = StyleSheet.create({
     color: "#64748b",
     fontWeight: "600",
     marginTop: 4,
+  },
+  achievementPercentText: {
+    fontSize: 10,
+    color: "#64748b",
+    marginTop: 2,
+    textAlign: "center",
   },
   leaderboardRow: {
     marginTop: 6,
