@@ -29,7 +29,7 @@ async def _register_and_login(client: AsyncClient, email: str, display_name: str
 
 
 async def _make_admin(client: AsyncClient, db_session, email: str):
-    token = await _register_and_login(client, email, "AdminTester")
+    await _register_and_login(client, email, "AdminTester")
     await db_session.execute(
         text("UPDATE users SET role='admin' WHERE email=:e"), {"e": email.lower()}
     )
