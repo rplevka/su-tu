@@ -939,16 +939,19 @@ export type StagingListResponse = {
 
 export type StagingReviewAction = "approve" | "reject";
 
-/** GET /admin/staging?status=&limit=&offset= - admin staging review list (§6.4, §13.1). */
+/** GET /admin/staging?status=&limit=&offset=&name= - admin staging review list (§6.4, §13.1). */
 export async function listStaging(
   status = "pending",
   limit = 20,
   offset = 0,
+  name?: string,
 ): Promise<StagingListResponse> {
   const q = new URLSearchParams();
   if (status) q.set("status", status);
   if (limit != null) q.set("limit", String(limit));
   if (offset != null) q.set("offset", String(offset));
+  const trimmedName = name?.trim();
+  if (trimmedName) q.set("name", trimmedName);
   const suffix = q.toString() ? `?${q.toString()}` : "";
   const res = await apiFetch(`/admin/staging${suffix}`);
   if (!res.ok) return apiFailure(res, "GET /admin/staging failed");

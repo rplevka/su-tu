@@ -10,9 +10,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const apiPath = path.join(here, "..", "lib", "api.ts");
 const pagePath = path.join(here, "AdminPage.tsx");
 const mapPath = path.join(here, "..", "components", "AdminMovePinMap.tsx");
+const reviewMapPath = path.join(here, "..", "components", "AdminReviewMap.tsx");
 const apiSrc = fs.readFileSync(apiPath, "utf8");
 const pageSrc = fs.readFileSync(pagePath, "utf8");
 const mapSrc = fs.readFileSync(mapPath, "utf8");
+const reviewMapSrc = fs.readFileSync(reviewMapPath, "utf8");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,6 +44,22 @@ describe("admin staging api client (api.ts)", () => {
     const data = await listStaging("pending", 20, 0);
     expect(data).toEqual({ items: [], total: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("listStaging sends a trimmed name filter and omits blank names", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: unknown) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
+      }),
+    );
+    await listStaging("pending", 20, 0, "  Punkva ");
+    await listStaging("pending", 20, 0, "   ");
+    expect(urls[0]).toContain("/admin/staging");
+    expect(urls[0]).toContain("name=Punkva");
+    expect(urls[1]).not.toContain("name=");
   });
 
   it("reviewStaging sends PATCH with action and throws status plus body slice on failure", async () => {
@@ -279,6 +297,40 @@ describe("AdminPage invitations", () => {
     const refetchIdx = pageSrc.indexOf("await loadInvitations();", revokeIdx);
     expect(revokeIdx).toBeGreaterThan(-1);
     expect(refetchIdx).toBeGreaterThan(revokeIdx);
+  });
+});
+
+describe("AdminPage review interface", () => {
+  it("has a name filter and a selected-point review with map", () => {
+    for (const id of [
+      "staging-name-filter",
+      "staging-filter-apply",
+      "staging-filter-clear",
+      "staging-review-panel",
+      "staging-review-approve",
+      "staging-review-reject",
+      "staging-review-empty",
+      "staging-select-",
+    ]) {
+      expect(pageSrc).toContain(id);
+    }
+    expect(pageSrc).toContain("AdminReviewMap");
+    expect(pageSrc).toContain("applyStagingNameFilter");
+    expect(pageSrc).toContain('listStaging("pending", 50, 0, name)');
+    expect(pageSrc).toContain("selectedStaging.metadata");
+    expect(pageSrc).toContain('t("admin.stagingNoMatch")');
+    expect(pageSrc).toContain('t("admin.reviewTitle")');
+  });
+
+  it("renders an interactive MapLibre preview for the selected point", () => {
+    expect(reviewMapSrc).toContain('data-testid="admin-review-map"');
+    expect(reviewMapSrc).toContain("resolveMapStyle");
+    expect(reviewMapSrc).toContain("new maplibregl.Map");
+    expect(reviewMapSrc).toContain("new maplibregl.Marker");
+    expect(reviewMapSrc).toContain("flyTo");
+    expect(reviewMapSrc).toContain("admin.reviewMapHint");
+    expect(reviewMapSrc).toContain("admin.reviewMapUnavailable");
+    expect(pageSrc).not.toContain("window.location.reload");
   });
 });
 
