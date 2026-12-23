@@ -22,6 +22,14 @@
   min-height: 0;
 }
 
+.map-container--fixing .maplibregl-canvas {
+  cursor: crosshair;
+}
+
+.map-container--fixing .maplibregl-marker {
+  pointer-events: none;
+}
+
 /* Floating controls */
 .map-floating {
   position: fixed;

@@ -13,12 +13,21 @@ import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 import { markerBadge } from "../lib/markerBadge";
 
+export type FixPositionOverlay = {
+  originalLat: number;
+  originalLon: number;
+  lat: number;
+  lon: number;
+};
+
 type MapViewProps = {
   pois: PoiFeature[];
   candidates?: StagingCandidatePoint[];
   selectedId: number | null;
   onSelect: (poi: PoiFeature) => void;
   onSelectCandidate?: (candidate: StagingCandidatePoint) => void;
+  fixPosition?: FixPositionOverlay | null;
+  onFixPick?: (lat: number, lon: number) => void;
   userPosition: GeoPosition | null;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
   initialCenter?: [number, number];
@@ -91,6 +100,8 @@ export function MapView({
   selectedId,
   onSelect,
   onSelectCandidate,
+  fixPosition,
+  onFixPick,
   userPosition,
   onBoundsChange,
   initialCenter = CZ_CENTER,
@@ -119,6 +130,10 @@ export function MapView({
   const onBoundsChangeRef = useRef(onBoundsChange);
   const candidatesRef = useRef<StagingCandidatePoint[]>(candidates ?? []);
   const onSelectCandidateRef = useRef(onSelectCandidate);
+  const fixPositionRef = useRef<FixPositionOverlay | null>(fixPosition ?? null);
+  const onFixPickRef = useRef(onFixPick);
+  const fixOriginalMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const fixTargetMarkerRef = useRef<maplibregl.Marker | null>(null);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
   const [styleReady, setStyleReady] = useState(false);
   const styleReadyRef = useRef(false);
@@ -141,6 +156,12 @@ export function MapView({
   useEffect(() => {
     onSelectCandidateRef.current = onSelectCandidate;
   }, [onSelectCandidate]);
+  useEffect(() => {
+    fixPositionRef.current = fixPosition ?? null;
+  }, [fixPosition]);
+  useEffect(() => {
+    onFixPickRef.current = onFixPick;
+  }, [onFixPick]);
 
   // Init map
   useEffect(() => {
@@ -161,6 +182,10 @@ export function MapView({
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.on("click", (event) => {
+      if (!fixPositionRef.current) return;
+      onFixPickRef.current?.(event.lngLat.lat, event.lngLat.lng);
+    });
 
     mapRef.current = map;
     // expose for puppeteer verification per task (panBy/easeTo)
@@ -232,6 +257,7 @@ export function MapView({
       }
       ensureCandidateLayer(map);
       map.on("click", "candidate-points-circle", (event) => {
+        if (fixPositionRef.current) return;
         const id = Number(event.features?.[0]?.properties?.id);
         if (!Number.isFinite(id)) return;
         const candidate = candidatesRef.current.find((item) => item.id === id);
@@ -256,6 +282,14 @@ export function MapView({
       markersMapRef.current.clear();
       for (const m of markersRef.current) m.remove();
       markersRef.current = [];
+      if (fixOriginalMarkerRef.current) {
+        fixOriginalMarkerRef.current.remove();
+        fixOriginalMarkerRef.current = null;
+      }
+      if (fixTargetMarkerRef.current) {
+        fixTargetMarkerRef.current.remove();
+        fixTargetMarkerRef.current = null;
+      }
       styleReadyRef.current = false;
       map.remove();
       mapRef.current = null;
@@ -461,6 +495,46 @@ export function MapView({
       // style not ready yet
     }
   }, [candidates, styleReady]);
+
+  // Fix-position overlay markers: original position stays visible, target follows clicks.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady) return;
+    if (!fixPosition) {
+      if (fixOriginalMarkerRef.current) {
+        fixOriginalMarkerRef.current.remove();
+        fixOriginalMarkerRef.current = null;
+      }
+      if (fixTargetMarkerRef.current) {
+        fixTargetMarkerRef.current.remove();
+        fixTargetMarkerRef.current = null;
+      }
+      return;
+    }
+    if (!fixOriginalMarkerRef.current) {
+      fixOriginalMarkerRef.current = new maplibregl.Marker({ color: "#64748b" })
+        .setLngLat([fixPosition.originalLon, fixPosition.originalLat])
+        .addTo(map);
+    } else {
+      fixOriginalMarkerRef.current.setLngLat([fixPosition.originalLon, fixPosition.originalLat]);
+    }
+    if (!fixTargetMarkerRef.current) {
+      fixTargetMarkerRef.current = new maplibregl.Marker({ color: "#f59e0b" })
+        .setLngLat([fixPosition.lon, fixPosition.lat])
+        .addTo(map);
+    } else {
+      fixTargetMarkerRef.current.setLngLat([fixPosition.lon, fixPosition.lat]);
+    }
+  }, [fixPosition, styleReady]);
+
+  // Center on the original point when fix-position mode starts.
+  const fixOriginalLat = fixPosition?.originalLat;
+  const fixOriginalLon = fixPosition?.originalLon;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || fixOriginalLat == null || fixOriginalLon == null) return;
+    map.flyTo({ center: [fixOriginalLon, fixOriginalLat], zoom: 15, essential: true });
+  }, [fixOriginalLat, fixOriginalLon]);
 
   // When selected or collected state changes, re-render clusters (update styles)
   useEffect(() => {
@@ -693,7 +767,7 @@ export function MapView({
   return (
     <div
       ref={containerRef}
-      className="map-container"
+      className={`map-container${fixPosition ? " map-container--fixing" : ""}`}
       style={{ width: "100%", height: "100%" }}
       data-testid="map-container"
     />
