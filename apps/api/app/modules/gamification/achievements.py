@@ -355,6 +355,18 @@ def _river_badge_for_metadata(metadata: object) -> tuple[RiverBadge, ...]:
     return tuple(found)
 
 
+def _sort_river_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Order river badges by completion ratio, then collected count."""
+    return sorted(
+        rows,
+        key=lambda row: (
+            row["collected"] / row["total"] if row["total"] else 0.0,
+            row["collected"],
+        ),
+        reverse=True,
+    )
+
+
 async def _river_progress(
     session: AsyncSession,
     user_id: int,
@@ -423,7 +435,7 @@ async def _river_progress(
                     "total": total,
                 }
             )
-    return river_rows, earned_rows
+    return _sort_river_rows(river_rows), earned_rows
 
 
 async def _region_top_points(session: AsyncSession) -> dict[str, tuple[int, int]]:
