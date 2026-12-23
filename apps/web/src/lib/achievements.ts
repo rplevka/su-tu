@@ -1,5 +1,5 @@
 import type { I18nKey, Locale } from "@su-tu/shared";
-import type { EarnedAchievement } from "./api";
+import type { ActivityAchievement, EarnedAchievement } from "./api";
 
 export type Translate = (
   key: I18nKey,
@@ -35,4 +35,31 @@ export function achievementDetail(badge: EarnedAchievement, t: Translate): strin
   }
   if (badge.kind === "poi_podium") return badge.poi_name ?? badge.name;
   return badge.name;
+}
+
+const ACTIVITY_UNIT_KEYS: Record<string, I18nKey> = {
+  unique_places: "achievements.unit.places",
+  visits: "achievements.unit.visits",
+  first_finder: "achievements.unit.finds",
+  springs: "achievements.unit.springs",
+  confluences: "achievements.unit.confluences",
+  countries: "achievements.unit.countries",
+  weekly_streak: "achievements.unit.weeks",
+  daily_streak: "achievements.unit.days",
+};
+
+export function activityProgressLabel(
+  activity: ActivityAchievement,
+  t: Translate,
+): string {
+  if (activity.earned) return t("achievements.completed");
+  if (activity.metric === "weekend_visit") return t("achievements.rule.weekendVisit");
+  if (activity.metric === "early_visit") return t("achievements.rule.earlyVisit");
+  const unitKey =
+    activity.metric === "four_seasons"
+      ? "achievements.unit.seasons"
+      : activity.metric === "monthly_visits"
+        ? "achievements.unit.monthly"
+        : ACTIVITY_UNIT_KEYS[activity.group_key] ?? "achievements.unit.generic";
+  return t(unitKey, { value: activity.value, target: activity.target });
 }

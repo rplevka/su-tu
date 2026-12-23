@@ -3,7 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchMyAchievements } from "../lib/api";
-import { achievementDetail, achievementTitle, podiumTitle } from "../lib/achievements";
+import {
+  achievementDetail,
+  achievementTitle,
+  activityProgressLabel,
+  podiumTitle,
+} from "../lib/achievements";
 import { cs, en, type I18nKey } from "@su-tu/shared";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -18,7 +23,7 @@ describe("achievement badge artwork", () => {
   it("ships unique SVG art for all river and honor badges", () => {
     const dir = path.join(root, "apps/web/public/badges");
     const files = fs.readdirSync(dir).filter((name) => name.endsWith(".svg")).sort();
-    expect(files).toHaveLength(38);
+    expect(files).toHaveLength(50);
     const riverKeys = [
       "vltava",
       "labe",
@@ -132,6 +137,65 @@ describe("achievement presentation helpers", () => {
     expect(podiumTitle(2, t)).toBe("Second finder");
     expect(podiumTitle(3, t)).toBe("Third finder");
   });
+
+  it("formats activity badge progress and rules by group and metric", () => {
+    const t = (key: I18nKey, params?: Record<string, string | number>) => {
+      let value: string = en[key];
+      for (const [k, v] of Object.entries(params ?? {})) {
+        value = value.replaceAll(`{${k}}`, String(v));
+      }
+      return value;
+    };
+    const base = {
+      key: "visits_10",
+      group_key: "visits",
+      name: "Teploměr zahřátý",
+      name_en: "GPS Warm-Up",
+      image_url: "/badges/achievement-visits.svg",
+      metric: "total_visits",
+      value: 4,
+      target: 10,
+      earned: false,
+    };
+    expect(activityProgressLabel(base, t)).toBe("4 / 10 visits");
+    expect(
+      activityProgressLabel(
+        {
+          ...base,
+          key: "visits_10",
+          earned: true,
+          value: 10,
+        },
+        t,
+      ),
+    ).toBe("Completed");
+    expect(
+      activityProgressLabel(
+        {
+          ...base,
+          key: "fun_weekend",
+          group_key: "fun",
+          metric: "weekend_visit",
+          value: 0,
+          target: 1,
+        },
+        t,
+      ),
+    ).toBe("Visit on a Saturday or Sunday");
+    expect(
+      activityProgressLabel(
+        {
+          ...base,
+          key: "weekly_streak_4",
+          group_key: "weekly_streak",
+          metric: "weekly_streak",
+          value: 2,
+          target: 4,
+        },
+        t,
+      ),
+    ).toBe("2 / 4 weeks");
+  });
 });
 
 describe("achievements profile surface", () => {
@@ -142,13 +206,22 @@ describe("achievements profile surface", () => {
     expect(api).toContain("fetchMyAchievements");
     expect(profile).toContain("fetchMyAchievements");
     expect(profile).toContain("achievements-card");
+    expect(profile).toContain("achievements-activity");
     expect(profile).toContain("achievements-rivers");
     expect(profile).toContain("achievements-honors");
     expect(profile).toContain("achievements-river-");
+    expect(profile).toContain("achievement-activity-");
+    expect(profile).toContain("achievements-show-more-rivers");
+    expect(profile).toContain("achievements-show-more-activity");
+    expect(profile).toContain("showAllRivers");
+    expect(profile).toContain("showAllActivity");
+    expect(profile).toContain("activityProgressLabel");
     expect(profile).toContain("image_url");
     expect(profile).toContain("landmark");
     expect(profile).toContain("river.earned");
     expect(profile).toContain("achievements.summary");
+    expect(profile).toContain("achievements.showMore");
+    expect(profile).toContain("achievements.showLess");
     expect(profile.indexOf("achievements-card")).toBeGreaterThan(
       profile.indexOf("profile-points-card"),
     );
@@ -165,6 +238,7 @@ describe("achievements profile surface", () => {
           JSON.stringify({
             earned: [],
             rivers: [],
+            activities: [],
             summary: {
               total_earned: 0,
               river_badges: 0,
@@ -193,9 +267,29 @@ describe("achievements profile surface", () => {
       "achievements.hint",
       "achievements.summary",
       "achievements.honors",
+      "achievements.activity",
       "achievements.rivers",
+      "achievements.emptyRivers",
+      "achievements.emptyActivity",
+      "achievements.showAll",
+      "achievements.showMore",
+      "achievements.showLess",
       "achievements.completed",
       "achievements.progress",
+      "achievements.unit.generic",
+      "achievements.unit.places",
+      "achievements.unit.visits",
+      "achievements.unit.finds",
+      "achievements.unit.springs",
+      "achievements.unit.confluences",
+      "achievements.unit.countries",
+      "achievements.unit.weeks",
+      "achievements.unit.days",
+      "achievements.unit.seasons",
+      "achievements.unit.monthly",
+      "achievements.rule.weekendVisit",
+      "achievements.rule.earlyVisit",
+      "achievements.rule.fourSeasons",
       "achievements.emptyHonors",
       "achievements.topCollector",
       "achievements.topCollectorDetail",

@@ -29,6 +29,11 @@ even. For example, `39.5` becomes `40` and `38.5` becomes `38`.
   Slovakia, and the first three collectors at a confluence also earn badges.
   Badges are computed live from current visits and points; undoing a visit
   removes its badge.
+- Activity badges reward unique places, total visits, first finds, categories,
+  both countries, longest weekly and daily streaks, weekend visits, early
+  visits, all four seasons, and five visits in a month. Their names, artwork,
+  order, active flag, and thresholds live in `achievement_definitions` and can
+  change without a migration.
 
 ## Shrnutí pro uživatele (česky)
 
@@ -50,6 +55,11 @@ even. For example, `39.5` becomes `40` and `38.5` becomes `38`.
   charakteristickým místem. Odznak dostane i celkový nejlepší sběratel, nejlepší
   sběratel v Česku nebo na Slovensku a první tři sběratelé na soutoku. Odznaky se
   počítají průběžně ze současných návštěv a bodů; vrácení návštěvy odznak odebere.
+- Odznaky aktivity odměňují unikátní místa, celkové návštěvy, první nálezy,
+  kategorie, obě země, nejdelší týdenní a denní série, víkendové návštěvy,
+  návštěvy před snídaní, čtyři roční období a pět návštěv v měsíci. Jejich názvy,
+  obrázky, pořadí, aktivní příznak a prahy jsou uložené v tabulce
+  `achievement_definitions` a lze je změnit bez migrace.
 
 ## Points for a visit
 
@@ -266,9 +276,11 @@ change points and there is no achievement ledger. Undoing a visit removes badges
 that depended on it.
 
 `GET /achievements/me` returns the caller's earned badges, every river badge
-with `collected` and `total` progress, and summary counts. River badges are
-ordered by completion ratio from highest to lowest, with ties broken by the
-collected confluence count. `<img>` artwork uses `/badges/<key>.svg`.
+with `collected` and `total` progress, every activity badge with `value` and
+`target` progress, and summary counts. River badges are ordered by completion
+ratio from highest to lowest, with ties broken by the collected confluence
+count. Activity badges follow `achievement_definitions.sort_order`. `<img>`
+artwork uses `/badges/<key>.svg`.
 
 ### River completion badges
 
@@ -347,6 +359,40 @@ medallion with a characteristic landmark:
 - **Confluence podium**: every non-deleted visit whose `poi_visit_rank` is 1,
   2, or 3 earns a gold, silver, or bronze finder badge for that POI. Deleted
   visits do not earn a podium badge; the stored rank gap remains.
+
+### Activity, visit, and streak badges
+
+Activity badges are seeded into `achievement_definitions` and computed on read
+from non-deleted visits to currently published POIs. No rows are written per
+user and badges add no points. Each definition row stores `key`, `group_key`,
+`name`, `name_en`, `description`, `description_en`, `image_url`, a JSONB `rule`,
+`sort_order`, and `is_active`. Editing a row changes the profile response and
+new artwork path without a migration; setting `is_active = false` hides it.
+The API also exposes `activities` in `GET /achievements/me`; earned activity
+badges appear in `earned` with kind `activity`.
+
+| Metric | Rule fields | Value | Default tiers |
+|---|---|---|---|
+| `unique_places` | `threshold` | Distinct published POIs visited | 1, 10, 25, 50, 100, 250 |
+| `total_visits` | `threshold` | Non-deleted visits, revisits included | 10, 25, 50, 100, 250, 500 |
+| `first_finds` | `threshold` | Visits with `poi_visit_rank = 1` | 1, 10, 25, 50 |
+| `category_unique` | `category_slug`, `threshold` | Distinct published POIs in category | `pramen` 10/50/100, `soutok` 10/50/100 |
+| `country_both` | none | Number of CZ and SK with at least one visit, target 2 | 2 |
+| `country_each` | `threshold` | Lower of CZ and SK distinct POI counts | 10, 50, 100 |
+| `weekly_streak` | `threshold` | Longest run of consecutive ISO weeks with a visit | 2, 4, 8, 12, 26, 52 |
+| `daily_streak` | `threshold` | Longest run of consecutive local calendar days | 3, 7, 14, 30, 100 |
+| `weekend_visit` | none | 1 when any visit falls on Saturday or Sunday | 1 |
+| `early_visit` | none | 1 when any visit starts before 09:00 local time | 1 |
+| `four_seasons` | none | Meteorological seasons with at least one visit, target 4 | 4 |
+| `monthly_visits` | `threshold` | Largest visit count in one local calendar month | 5 |
+
+Date and time metrics use `Europe/Prague` local dates and times. Daily streaks
+use consecutive local dates; weekly streaks use consecutive Monday-start ISO
+weeks. Streak badges use the longest run in the user's current visit history,
+so a later gap does not remove them while the supporting visits remain. A
+returned or soft-deleted visit removes its contribution immediately. The 41
+seeded names are the Czech and English award names in migration
+`010_achievement_definitions`.
 
 ## Admin tunables
 

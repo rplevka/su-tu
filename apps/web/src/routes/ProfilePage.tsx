@@ -22,7 +22,8 @@ import { registrationGate } from "../lib/registrationMode";
 import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
-import { achievementDetail, achievementTitle } from "../lib/achievements";
+import { achievementDetail, achievementTitle, activityProgressLabel } from "../lib/achievements";
+import type { ActivityAchievement } from "../lib/api";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import { LoginForm } from "../components/LoginForm";
 
@@ -123,6 +124,8 @@ export function ProfilePage() {
   const [editMsg, setEditMsg] = useState<string | null>(null);
   const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
   const [undoPendingId, setUndoPendingId] = useState<number | null>(null);
+  const [showAllRivers, setShowAllRivers] = useState(false);
+  const [showAllActivity, setShowAllActivity] = useState(false);
 
   const meQ = useQuery({
     queryKey: ["me"],
@@ -328,7 +331,22 @@ export function ProfilePage() {
   const me = meQ.data;
   const achievements = achievementsQ.data;
   const honors =
-    achievements?.earned.filter((badge) => badge.kind !== "river_completion") ?? [];
+    achievements?.earned.filter(
+      (badge) =>
+        badge.kind === "top_collector" ||
+        badge.kind === "region_top" ||
+        badge.kind === "poi_podium",
+    ) ?? [];
+  const rivers = achievements?.rivers ?? [];
+  const activeRivers = rivers.filter((river) => river.earned || river.collected > 0);
+  const visibleRivers = showAllRivers ? rivers : activeRivers;
+  const hiddenRiverCount = rivers.length - activeRivers.length;
+  const activities = achievements?.activities ?? [];
+  const activeActivities = activities.filter(
+    (activity) => activity.earned || activity.value > 0,
+  );
+  const visibleActivities = showAllActivity ? activities : activeActivities;
+  const hiddenActivityCount = activities.length - activeActivities.length;
 
   return (
     <div className="profile-page" data-testid="profile-page">
@@ -492,53 +510,144 @@ export function ProfilePage() {
                   </ul>
                 )}
               </section>
+              <section className="achievements-section" data-testid="achievements-activity">
+                <h3>{t("achievements.activity")}</h3>
+                {visibleActivities.length === 0 ? (
+                  <div className="hint--muted" data-testid="achievements-activity-empty">
+                    {t("achievements.emptyActivity")}
+                  </div>
+                ) : (
+                  <div className="achievements-river-grid">
+                    {visibleActivities.map((activity: ActivityAchievement) => {
+                      const name = locale === "cs" ? activity.name : activity.name_en;
+                      const description =
+                        locale === "cs" ? activity.description : activity.description_en;
+                      const pct =
+                        activity.target > 0
+                          ? Math.min(
+                              100,
+                              Math.round((activity.value / activity.target) * 100),
+                            )
+                          : 0;
+                      return (
+                        <article
+                          key={activity.key}
+                          className={`achievement-river achievement-activity ${
+                            activity.earned
+                              ? "achievement-river--earned"
+                              : "achievement-river--locked"
+                          }`}
+                          data-testid={`achievement-activity-${activity.key}`}
+                          data-earned={activity.earned ? "true" : "false"}
+                        >
+                          <img
+                            className="achievement-river__img"
+                            src={activity.image_url}
+                            alt={name}
+                            loading="lazy"
+                          />
+                          <div className="achievement-river__body">
+                            <strong>{name}</strong>
+                            <span className="achievement-river__landmark">
+                              {description ?? ""}
+                            </span>
+                            <div className="progress-bar progress-bar--small">
+                              <div
+                                className="progress-bar__fill"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="achievement-river__progress">
+                              {activityProgressLabel(activity, t)}
+                            </span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+                {hiddenActivityCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--small achievements-toggle"
+                    data-testid="achievements-show-more-activity"
+                    onClick={() => setShowAllActivity((value) => !value)}
+                  >
+                    {showAllActivity
+                      ? t("achievements.showLess")
+                      : activeActivities.length === 0
+                        ? t("achievements.showAll", { count: activities.length })
+                        : t("achievements.showMore", { count: hiddenActivityCount })}
+                  </button>
+                )}
+              </section>
               <section className="achievements-section" data-testid="achievements-rivers">
                 <h3>{t("achievements.rivers")}</h3>
-                <div className="achievements-river-grid">
-                  {achievements.rivers.map((river) => {
-                    const name = locale === "cs" ? river.name : river.name_en;
-                    const landmark = locale === "cs" ? river.landmark : river.landmark_en;
-                    const pct =
-                      river.total > 0
-                        ? Math.min(100, Math.round((river.collected / river.total) * 100))
-                        : 0;
-                    return (
-                      <article
-                        key={river.key}
-                        className={`achievement-river ${
-                          river.earned ? "achievement-river--earned" : "achievement-river--locked"
-                        }`}
-                        data-testid={`achievement-river-${river.key}`}
-                        data-earned={river.earned ? "true" : "false"}
-                      >
-                        <img
-                          className="achievement-river__img"
-                          src={river.image_url}
-                          alt={`${name} - ${landmark}`}
-                          loading="lazy"
-                        />
-                        <div className="achievement-river__body">
-                          <strong>{name}</strong>
-                          <span className="achievement-river__landmark">{landmark}</span>
-                          <div className="progress-bar progress-bar--small">
-                            <div
-                              className="progress-bar__fill"
-                              style={{ width: `${pct}%` }}
-                            />
+                {visibleRivers.length === 0 ? (
+                  <div className="hint--muted" data-testid="achievements-rivers-empty">
+                    {t("achievements.emptyRivers")}
+                  </div>
+                ) : (
+                  <div className="achievements-river-grid">
+                    {visibleRivers.map((river) => {
+                      const name = locale === "cs" ? river.name : river.name_en;
+                      const landmark = locale === "cs" ? river.landmark : river.landmark_en;
+                      const pct =
+                        river.total > 0
+                          ? Math.min(100, Math.round((river.collected / river.total) * 100))
+                          : 0;
+                      return (
+                        <article
+                          key={river.key}
+                          className={`achievement-river ${
+                            river.earned ? "achievement-river--earned" : "achievement-river--locked"
+                          }`}
+                          data-testid={`achievement-river-${river.key}`}
+                          data-earned={river.earned ? "true" : "false"}
+                        >
+                          <img
+                            className="achievement-river__img"
+                            src={river.image_url}
+                            alt={`${name} - ${landmark}`}
+                            loading="lazy"
+                          />
+                          <div className="achievement-river__body">
+                            <strong>{name}</strong>
+                            <span className="achievement-river__landmark">{landmark}</span>
+                            <div className="progress-bar progress-bar--small">
+                              <div
+                                className="progress-bar__fill"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="achievement-river__progress">
+                              {river.earned
+                                ? t("achievements.completed")
+                                : t("achievements.progress", {
+                                    collected: river.collected,
+                                    total: river.total,
+                                  })}
+                            </span>
                           </div>
-                          <span className="achievement-river__progress">
-                            {river.earned
-                              ? t("achievements.completed")
-                              : t("achievements.progress", {
-                                  collected: river.collected,
-                                  total: river.total,
-                                })}
-                          </span>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+                {hiddenRiverCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--small achievements-toggle"
+                    data-testid="achievements-show-more-rivers"
+                    onClick={() => setShowAllRivers((value) => !value)}
+                  >
+                    {showAllRivers
+                      ? t("achievements.showLess")
+                      : activeRivers.length === 0
+                        ? t("achievements.showAll", { count: rivers.length })
+                        : t("achievements.showMore", { count: hiddenRiverCount })}
+                  </button>
+                )}
               </section>
             </>
           )}
