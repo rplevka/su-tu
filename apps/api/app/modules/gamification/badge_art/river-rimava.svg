@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-rimava desc-rimava">
+  <title id="rimava">Rimava - St. John the Baptist Church</title>
+  <desc id="desc-rimava">Hand-drawn achievement badge for the Rimava river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-rimava" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#c19579"/>
+      <stop offset="0.62" stop-color="#825840"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-rimava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#efe0c2"/>
+      <stop offset="1" stop-color="#d1e1e9"/>
+    </linearGradient>
+    <linearGradient id="water-rimava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4d7a91"/>
+      <stop offset="1" stop-color="#2d4d61"/>
+    </linearGradient>
+    <clipPath id="clip-rimava"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-rimava)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-rimava)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-rimava)">
+    <circle cx="386" cy="126" r="38" fill="#fff2d2" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff2d2" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#36281f" opacity=".62">SU-TU</text>
+    
+    <path d="M24 238 Q132 196 238 220 Q348 184 488 230 L488 334 L24 334 Z" fill="#c4b893" opacity=".4"/>
+    <path d="M34 332 L112 282 L206 292 L302 280 L394 290 L480 332 Z" fill="#7d8260"/>
+    <g fill="#eddcb8">
+      <rect x="192" y="196" width="128" height="110"/>
+      <rect x="318" y="146" width="54" height="160"/>
+      <rect x="154" y="232" width="46" height="74"/>
+      <rect x="356" y="230" width="44" height="76"/>
+    </g>
+    <polygon points="312,146 345,88 378,146" fill="#7f4033"/>
+    <polygon points="186,196 214,164 242,196" fill="#7f4033"/>
+    <polygon points="258,196 286,164 314,196" fill="#7f4033"/>
+    <polygon points="150,232 177,204 204,232" fill="#8f5040"/>
+    <polygon points="352,230 378,204 404,230" fill="#8f5040"/>
+    <g fill="#655542">
+      <rect x="336" y="166" width="10" height="24" rx="5"/>
+      <rect x="358" y="166" width="10" height="24" rx="5"/>
+      <path d="M222 306 V252 Q244 224 266 252 V306 Z"/>
+      <path d="M286 262 V238 Q296 224 306 238 V262 Z"/>
+      <rect x="174" y="250" width="10" height="20"/>
+      <rect x="204" y="250" width="10" height="20"/>
+      <rect x="372" y="248" width="10" height="20"/>
+      <rect x="338" y="244" width="8" height="22"/>
+    </g>
+    <path d="M345 88 V58 M336 68 H354" stroke="#e6c98f" stroke-width="4" stroke-linecap="round"/>
+    <g fill="#3f5944">
+      <circle cx="68" cy="300" r="23"/>
+      <circle cx="444" cy="298" r="24"/>
+    </g>
+    <path d="M42 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#f5f0e0" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-rimava)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#c19579" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Rimava</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

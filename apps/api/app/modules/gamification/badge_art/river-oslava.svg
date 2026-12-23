@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-oslava desc-oslava">
+  <title id="oslava">Oslava - Náměšť nad Oslavou Castle</title>
+  <desc id="desc-oslava">Hand-drawn achievement badge for the Oslava river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-oslava" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#c2a17b"/>
+      <stop offset="0.62" stop-color="#876545"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-oslava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8dcc4"/>
+      <stop offset="1" stop-color="#cfdfeb"/>
+    </linearGradient>
+    <linearGradient id="water-oslava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#527c95"/>
+      <stop offset="1" stop-color="#2e4e64"/>
+    </linearGradient>
+    <clipPath id="clip-oslava"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-oslava)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-oslava)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-oslava)">
+    <circle cx="386" cy="126" r="38" fill="#fff4da" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff4da" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#382d24" opacity=".62">SU-TU</text>
+    
+    <path d="M24 238 Q134 196 236 220 Q348 186 488 232 L488 334 L24 334 Z" fill="#b6a8b4" opacity=".4"/>
+    <path d="M34 332 L118 278 L216 292 L310 280 L398 290 L480 332 Z" fill="#7b8267"/>
+    <g fill="#e7d6bc">
+      <rect x="128" y="190" width="256" height="112"/>
+      <rect x="158" y="166" width="196" height="34"/>
+      <rect x="236" y="144" width="54" height="56"/>
+      <rect x="104" y="222" width="34" height="80"/>
+      <rect x="374" y="222" width="34" height="80"/>
+    </g>
+    <g fill="#8b4a3a">
+      <polygon points="100,222 121,194 142,222"/>
+      <polygon points="370,222 391,194 412,222"/>
+      <polygon points="150,166 184,136 218,166"/>
+      <polygon points="294,166 326,136 360,166"/>
+      <polygon points="232,144 263,104 294,144"/>
+    </g>
+    <g fill="#5f5142">
+      <rect x="254" y="160" width="18" height="22"/>
+      <rect x="162" y="208" width="14" height="26"/>
+      <rect x="196" y="208" width="14" height="26"/>
+      <rect x="230" y="208" width="14" height="26"/>
+      <rect x="268" y="208" width="14" height="26"/>
+      <rect x="302" y="208" width="14" height="26"/>
+      <rect x="336" y="208" width="14" height="26"/>
+      <path d="M244 302 V246 Q263 226 282 246 V302 Z"/>
+      <path d="M146 302 V266 H170 V302 M334 302 V266 H358 V302 Z"/>
+      <path d="M158 190 H354" stroke="#b79c78" stroke-width="5" opacity=".7"/>
+    </g>
+    <g fill="#445d48">
+      <circle cx="70" cy="302" r="22"/>
+      <circle cx="448" cy="300" r="24"/>
+    </g>
+    <path d="M42 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#f4ecdf" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-oslava)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#c2a17b" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Oslava</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from app.modules.gamification.achievements import (
     RIVER_BADGES,
+    _river_badge_for_metadata,
     normalize_river_name,
 )
 
@@ -107,7 +108,7 @@ async def _delete_pois(db_session, poi_ids: list[int]) -> None:
 
 def test_river_catalog_is_curated_and_art_exists():
     keys = [badge.key for badge in RIVER_BADGES]
-    assert len(keys) == 12
+    assert len(keys) == 32
     assert len(set(keys)) == len(keys)
     assert keys == [
         "vltava",
@@ -117,18 +118,38 @@ def test_river_catalog_is_curated_and_art_exists():
         "ohre",
         "odra",
         "svratka",
+        "becva",
+        "luznice",
+        "jihlava",
+        "jizera",
+        "berounka",
+        "oslava",
+        "svitava",
+        "dyje",
+        "ostravice",
+        "otava",
+        "litava",
         "hron",
         "vah",
         "hornad",
         "torysa",
         "topla",
+        "poprad",
+        "turiec",
+        "nitra",
+        "slana",
+        "rimava",
+        "kysuca",
+        "laborec",
+        "slatina",
+        "hnilec",
     ]
     web_dir = ROOT / "apps" / "web" / "public" / "badges"
     api_dir = ROOT / "apps" / "api" / "app" / "modules" / "gamification" / "badge_art"
     web_files = sorted(path.name for path in web_dir.glob("*.svg"))
     api_files = sorted(path.name for path in api_dir.glob("*.svg"))
     assert web_files == api_files
-    assert len(web_files) == 18
+    assert len(web_files) == 38
     for name in web_files:
         assert (web_dir / name).read_bytes() == (api_dir / name).read_bytes()
     for badge in RIVER_BADGES:
@@ -156,6 +177,14 @@ def test_normalize_river_name_strips_diacritics_and_punctuation():
     assert normalize_river_name("Váh") == "vah"
     assert normalize_river_name("Ohře") == "ohre"
     assert normalize_river_name("  Hornád / Hornad ") == "hornad hornad"
+
+
+def test_becva_aliases_share_one_badge():
+    badges = _river_badge_for_metadata(
+        {"river_a": "Vsetínská Bečva", "river_b": "Rožnovská Bečva"}
+    )
+    assert [badge.key for badge in badges] == ["becva"]
+    assert normalize_river_name("Vsetínská Bečva") == "vsetinska becva"
 
 
 @pytest.mark.asyncio
@@ -201,14 +230,14 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
         assert r.status_code == 200, r.text
         data = r.json()
         rivers = {badge["key"]: badge for badge in data["rivers"]}
-        assert len(rivers) == 12
+        assert len(rivers) == 32
         vltava = rivers["vltava"]
         assert vltava["total"] == len(poi_ids)
         assert vltava["collected"] == 1
         assert vltava["earned"] is False
         assert vltava["landmark"]
         assert vltava["image_url"] == "/badges/river-vltava.svg"
-        assert data["summary"]["rivers_total"] == 12
+        assert data["summary"]["rivers_total"] == 32
 
         # Visit the remaining confluences and complete the river badge.
         for index, poi_id in enumerate(poi_ids[1:], start=2):
