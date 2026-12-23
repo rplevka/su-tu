@@ -197,8 +197,8 @@ RIVER_BADGES: tuple[RiverBadge, ...] = (
         "litava",
         "Litava",
         "Litava",
-        "Zámek Slavkov u Brna",
-        "Slavkov u Brna Castle",
+        "Bitva tří císařů u Slavkova",
+        "Battle of the Three Emperors at Austerlitz",
         "/badges/river-litava.svg",
     ),
     RiverBadge(
@@ -261,8 +261,8 @@ RIVER_BADGES: tuple[RiverBadge, ...] = (
         "nitra",
         "Nitra",
         "Nitra",
-        "Nitriansky hrad",
-        "Nitra Castle",
+        "Bojnický zámok",
+        "Bojnice Castle",
         "/badges/river-nitra.svg",
     ),
     RiverBadge(

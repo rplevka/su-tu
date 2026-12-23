@@ -320,7 +320,7 @@ medallion with a characteristic landmark:
 | Dyje | Zámek Vranov nad Dyjí |
 | Ostravice | Kostel sv. Bartoloměje v Ostravě |
 | Otava | Kamenný most v Písku |
-| Litava | Zámek Slavkov u Brna |
+| Litava | Bitva tří císařů u Slavkova |
 | Hron | Zvolenský zámok |
 | Váh | Trenčiansky hrad |
 | Hornád | Spišský hrad |
@@ -328,7 +328,7 @@ medallion with a characteristic landmark:
 | Topľa | Bardejov |
 | Poprad | Kriváň a Popradské pleso |
 | Turiec | Matica slovenská v Martine |
-| Nitra | Nitriansky hrad |
+| Nitra | Bojnický zámok |
 | Slaná | Hrad Krásna Hôrka |
 | Rimava | Kostol sv. Jána Krstiteľa v Rimavskej Sobote |
 | Kysuca | Budatínsky hrad |
