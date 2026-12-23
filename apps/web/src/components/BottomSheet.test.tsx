@@ -119,7 +119,7 @@ describe("POI bottom sheet structure", () => {
     expect(html).toBe("");
   });
 
-  it("shows the admin fix-position link only for admins", () => {
+  it("shows the admin fix-position button only for admins", () => {
     const adminHtml = renderToStaticMarkup(
       <BottomSheet
         poi={poi}
@@ -127,10 +127,13 @@ describe("POI bottom sheet structure", () => {
         userPosition={null}
         isCollected={false}
         isAdmin
+        onFixPosition={() => undefined}
       />,
     );
     expect(adminHtml).toContain('data-testid="fix-position-btn"');
-    expect(adminHtml).toContain('href="/admin?movePoi=1#admin-pois"');
+    expect(adminHtml).toContain("<button");
+    expect(adminHtml).not.toContain('href="/admin?movePoi=1#admin-pois"');
+    expect(src).toContain("onFixPosition");
     expect(src).toContain('t("detail.fixPosition")');
 
     const normalHtml = renderToStaticMarkup(
@@ -139,6 +142,7 @@ describe("POI bottom sheet structure", () => {
         onClose={() => undefined}
         userPosition={null}
         isCollected={false}
+        onFixPosition={() => undefined}
       />,
     );
     expect(normalHtml).not.toContain('data-testid="fix-position-btn"');

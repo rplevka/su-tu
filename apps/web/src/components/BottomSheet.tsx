@@ -39,6 +39,7 @@ type BottomSheetProps = {
   isAdmin?: boolean;
   pointsValue?: number | null;
   onCollected?: (visit: VisitSuccess) => void;
+  onFixPosition?: (poi: PoiFeature) => void;
 };
 
 export function BottomSheet({
@@ -49,6 +50,7 @@ export function BottomSheet({
   isAdmin = false,
   pointsValue,
   onCollected,
+  onFixPosition,
 }: BottomSheetProps) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -443,15 +445,16 @@ export function BottomSheet({
             </div>
           )}
 
-          {isAdmin && (
-            <a
+          {isAdmin && onFixPosition && (
+            <button
+              type="button"
               className="btn btn--secondary poi-sheet__fix-position"
-              href={`/admin?movePoi=${props.id}#admin-pois`}
               data-testid="fix-position-btn"
+              onClick={() => onFixPosition(poi)}
             >
               <Icon name="map" size={18} />
               <span>{t("detail.fixPosition")}</span>
-            </a>
+            </button>
           )}
 
           <div className="poi-sheet__secondary">
