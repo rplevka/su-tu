@@ -5,6 +5,7 @@ import {
   leafletFlyToScript,
   leafletHtml,
   leafletUpdateScript,
+  leafletUnitsScript,
   leafletUserScript,
   parseLeafletMessage,
   zoomForLatitudeDelta,
@@ -47,6 +48,65 @@ describe("leaflet map html", () => {
     assert.ok(SOUTOK_SPRING_SVG.includes('viewBox="0 0 1024 1024"'), "wrong spring viewBox");
     assert.ok(SOUTOK_SPRING_SVG.includes("M512 230"), "missing spring droplet");
     assert.ok(SOUTOK_SPRING_SVG.includes("#bfe3f2"), "missing spring disc");
+  });
+
+  it("renders side zoom buttons, a slider and double-tap-hold slide zoom", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(html.includes('id="zoom-panel"'), "missing zoom control panel");
+    assert.ok(html.includes('id="zoom-in"'), "missing zoom in button");
+    assert.ok(html.includes('id="zoom-out"'), "missing zoom out button");
+    assert.ok(html.includes('id="zoom-slider"'), "missing zoom slider");
+    assert.ok(html.includes("map.zoomIn("), "zoom in button must call map.zoomIn");
+    assert.ok(html.includes("map.zoomOut("), "zoom out button must call map.zoomOut");
+    assert.ok(html.includes("map.setZoom("), "slider must set map zoom");
+    assert.ok(html.includes("slideGesture"), "missing double-tap-hold gesture state");
+    assert.ok(html.includes("map.dragging.disable()"), "slide zoom must lock map panning");
+    assert.ok(html.includes("suppressClickUntil"), "slide zoom must suppress trailing tap");
+    assert.ok(html.includes("Math.round(slideGesture.startZoom"), "slide must map drag to zoom");
+    assert.ok(html.includes("animate: true"), "zoom changes must animate");
+    assert.ok(html.includes("duration: 0.2"), "button zoom must use a short animation");
+    assert.ok(html.includes("duration: 0.12"), "slide zoom must use a fast animation");
+    assert.ok(html.includes("bottom: 76px"), "zoom panel must sit near the locate button");
+    assert.ok(html.includes(".zoom-panel.raised"), "zoom panel must lift above the POI sheet");
+    assert.ok(
+      html.includes('zoomPanel.classList.toggle("raised"'),
+      "POI selection must raise the zoom panel",
+    );
+  });
+
+  it("draws a two-finger distance line and fades it three seconds after release", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(html.includes('id="measure-overlay"'), "missing measurement overlay");
+    assert.ok(html.includes('id="measure-line"'), "missing measurement line");
+    assert.ok(html.includes('id="measure-point-1"'), "missing first edge point");
+    assert.ok(html.includes('id="measure-point-2"'), "missing second edge point");
+    assert.ok(html.includes('id="measure-label"'), "missing distance label");
+    assert.ok(html.includes("showMeasure"), "missing two-finger show handler");
+    assert.ok(html.includes("startMeasureHold"), "missing two-finger hold gate");
+    assert.ok(html.includes("measureHoldTimer"), "missing hold timer");
+    assert.ok(html.includes("cancelMeasureHold"), "pinch must cancel measurement");
+    assert.ok(html.includes("map.touchZoom.disable()"), "measurement must lock pinch zoom");
+    assert.ok(html.includes("scheduleMeasureFade"), "missing release fade handler");
+    assert.ok(html.includes("3000"), "fade must wait three seconds after release");
+    assert.ok(html.includes("formatMeasureDistance"), "missing distance formatter");
+    assert.ok(html.includes("setUnits"), "missing units update hook");
+  });
+
+  it("updates measurement units through the bridge", () => {
+    assert.equal(leafletUnitsScript("imperial"), 'window.setUnits("imperial"); true;');
+    assert.equal(leafletUnitsScript("metric"), 'window.setUnits("metric"); true;');
   });
 
   it("derives integer zoom from latitude delta", () => {
