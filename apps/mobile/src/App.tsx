@@ -81,6 +81,7 @@ import {
   uploadAvatar,
   type Category,
   type AchievementsMeResponse,
+  type ActivityAchievement,
   type EarnedAchievement,
   type LeaderboardItem,
   type MeResponse,
@@ -150,6 +151,8 @@ export default function App() {
   const [achievements, setAchievements] = useState<AchievementsMeResponse | null>(null);
   const [achievementsLoading, setAchievementsLoading] = useState(false);
   const [achievementsError, setAchievementsError] = useState<string | null>(null);
+  const [showAllRivers, setShowAllRivers] = useState(false);
+  const [showAllActivity, setShowAllActivity] = useState(false);
   const [pointsLoading, setPointsLoading] = useState(false);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const [boardLoading, setBoardLoading] = useState(false);
@@ -881,6 +884,47 @@ export default function App() {
     return badge.name;
   };
 
+  const activityProgressLabel = (activity: ActivityAchievement): string => {
+    if (activity.earned) return t("achievements.completed");
+    if (activity.metric === "weekend_visit") return t("achievements.rule.weekendVisit");
+    if (activity.metric === "early_visit") return t("achievements.rule.earlyVisit");
+    const unitByGroup: Record<string, Parameters<typeof t>[0]> = {
+      unique_places: "achievements.unit.places",
+      visits: "achievements.unit.visits",
+      first_finder: "achievements.unit.finds",
+      springs: "achievements.unit.springs",
+      confluences: "achievements.unit.confluences",
+      countries: "achievements.unit.countries",
+      weekly_streak: "achievements.unit.weeks",
+      daily_streak: "achievements.unit.days",
+    };
+    const unitKey =
+      activity.metric === "four_seasons"
+        ? "achievements.unit.seasons"
+        : activity.metric === "monthly_visits"
+          ? "achievements.unit.monthly"
+          : unitByGroup[activity.group_key] ?? "achievements.unit.generic";
+    return t(unitKey, { value: activity.value, target: activity.target });
+  };
+
+  const honors =
+    achievements?.earned.filter(
+      (badge) =>
+        badge.kind === "top_collector" ||
+        badge.kind === "region_top" ||
+        badge.kind === "poi_podium",
+    ) ?? [];
+  const allRivers = achievements?.rivers ?? [];
+  const activeRivers = allRivers.filter((river) => river.earned || river.collected > 0);
+  const visibleRivers = showAllRivers ? allRivers : activeRivers;
+  const hiddenRiverCount = allRivers.length - activeRivers.length;
+  const allActivities = achievements?.activities ?? [];
+  const activeActivities = allActivities.filter(
+    (activity) => activity.earned || activity.value > 0,
+  );
+  const visibleActivities = showAllActivity ? allActivities : activeActivities;
+  const hiddenActivityCount = allActivities.length - activeActivities.length;
+
   const visitHistory = useMemo(() => {
     // In-memory only - joins already fetched visits with the already loaded
     // POI set, no extra network request to render history. Names resolve
@@ -1403,89 +1447,190 @@ export default function App() {
                       <Text style={styles.achievementsSubhead}>
                         {t("achievements.honors")}
                       </Text>
-                      {achievements.earned.filter((b) => b.kind !== "river_completion")
-                        .length === 0 ? (
+                      {honors.length === 0 ? (
                         <Text style={styles.statsText} testID="achievements-honors-empty">
                           {t("achievements.emptyHonors")}
                         </Text>
                       ) : (
-                        achievements.earned
-                          .filter((b) => b.kind !== "river_completion")
-                          .map((badge) => (
-                            <View
-                              key={badge.key}
-                              style={styles.achievementHonorRow}
-                              testID={`achievement-${badge.key}`}
-                            >
-                              <SvgUri
-                                uri={assetUrl(badge.image_url)}
-                                width={54}
-                                height={54}
-                                style={styles.achievementHonorImg}
-                              />
-                              <View style={styles.achievementHonorBody}>
-                                <Text style={styles.achievementName}>
-                                  {achievementTitle(badge)}
-                                </Text>
-                                <Text style={styles.statsText}>
-                                  {achievementDetail(badge)}
+                        honors.map((badge) => (
+                          <View
+                            key={badge.key}
+                            style={styles.achievementHonorRow}
+                            testID={`achievement-${badge.key}`}
+                          >
+                            <SvgUri
+                              uri={assetUrl(badge.image_url)}
+                              width={54}
+                              height={54}
+                              style={styles.achievementHonorImg}
+                            />
+                            <View style={styles.achievementHonorBody}>
+                              <Text style={styles.achievementName}>
+                                {achievementTitle(badge)}
+                              </Text>
+                              <Text style={styles.statsText}>
+                                {achievementDetail(badge)}
+                              </Text>
+                            </View>
+                          </View>
+                        ))
+                      )}
+                      <Text style={styles.achievementsSubhead}>
+                        {t("achievements.activity")}
+                      </Text>
+                      {visibleActivities.length === 0 ? (
+                        <Text style={styles.statsText} testID="achievements-activity-empty">
+                          {t("achievements.emptyActivity")}
+                        </Text>
+                      ) : (
+                        <View style={styles.achievementsGrid}>
+                          {visibleActivities.map((activity) => {
+                            const name =
+                              locale === "cs" ? activity.name : activity.name_en;
+                            const description =
+                              locale === "cs"
+                                ? activity.description
+                                : activity.description_en;
+                            const pct =
+                              activity.target > 0
+                                ? Math.min(
+                                    100,
+                                    Math.round((activity.value / activity.target) * 100),
+                                  )
+                                : 0;
+                            return (
+                              <View
+                                key={activity.key}
+                                style={[
+                                  styles.achievementCard,
+                                  activity.earned && styles.achievementCardEarned,
+                                ]}
+                                testID={`achievement-activity-${activity.key}`}
+                              >
+                                <SvgUri
+                                  uri={assetUrl(activity.image_url)}
+                                  width={76}
+                                  height={76}
+                                  style={[
+                                    styles.achievementRiverImg,
+                                    !activity.earned && styles.achievementRiverImgLocked,
+                                  ]}
+                                />
+                                <Text style={styles.achievementName}>{name}</Text>
+                                {description ? (
+                                  <Text style={styles.achievementLandmark}>
+                                    {description}
+                                  </Text>
+                                ) : null}
+                                <View style={styles.achievementProgress}>
+                                  <View
+                                    style={[
+                                      styles.achievementProgressFill,
+                                      { width: `${pct}%` },
+                                    ]}
+                                  />
+                                </View>
+                                <Text style={styles.achievementProgressText}>
+                                  {activityProgressLabel(activity)}
                                 </Text>
                               </View>
-                            </View>
-                          ))
+                            );
+                          })}
+                        </View>
                       )}
+                      {hiddenActivityCount > 0 ? (
+                        <TouchableOpacity
+                          style={styles.achievementsToggle}
+                          onPress={() => setShowAllActivity((value) => !value)}
+                          testID="achievements-show-more-activity"
+                        >
+                          <Text style={styles.achievementsToggleText}>
+                            {showAllActivity
+                              ? t("achievements.showLess")
+                              : activeActivities.length === 0
+                                ? t("achievements.showAll", { count: allActivities.length })
+                                : t("achievements.showMore", {
+                                    count: hiddenActivityCount,
+                                  })}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
                       <Text style={styles.achievementsSubhead}>
                         {t("achievements.rivers")}
                       </Text>
-                      <View style={styles.achievementsGrid}>
-                        {achievements.rivers.map((river) => {
-                          const name = locale === "cs" ? river.name : river.name_en;
-                          const landmark =
-                            locale === "cs" ? river.landmark : river.landmark_en;
-                          const pct =
-                            river.total > 0
-                              ? Math.min(100, Math.round((river.collected / river.total) * 100))
-                              : 0;
-                          return (
-                            <View
-                              key={river.key}
-                              style={[
-                                styles.achievementCard,
-                                river.earned && styles.achievementCardEarned,
-                              ]}
-                              testID={`achievement-river-${river.key}`}
-                            >
-                              <SvgUri
-                                uri={assetUrl(river.image_url)}
-                                width={76}
-                                height={76}
+                      {visibleRivers.length === 0 ? (
+                        <Text style={styles.statsText} testID="achievements-rivers-empty">
+                          {t("achievements.emptyRivers")}
+                        </Text>
+                      ) : (
+                        <View style={styles.achievementsGrid}>
+                          {visibleRivers.map((river) => {
+                            const name = locale === "cs" ? river.name : river.name_en;
+                            const landmark =
+                              locale === "cs" ? river.landmark : river.landmark_en;
+                            const pct =
+                              river.total > 0
+                                ? Math.min(
+                                    100,
+                                    Math.round((river.collected / river.total) * 100),
+                                  )
+                                : 0;
+                            return (
+                              <View
+                                key={river.key}
                                 style={[
-                                  styles.achievementRiverImg,
-                                  !river.earned && styles.achievementRiverImgLocked,
+                                  styles.achievementCard,
+                                  river.earned && styles.achievementCardEarned,
                                 ]}
-                              />
-                              <Text style={styles.achievementName}>{name}</Text>
-                              <Text style={styles.achievementLandmark}>{landmark}</Text>
-                              <View style={styles.achievementProgress}>
-                                <View
+                                testID={`achievement-river-${river.key}`}
+                              >
+                                <SvgUri
+                                  uri={assetUrl(river.image_url)}
+                                  width={76}
+                                  height={76}
                                   style={[
-                                    styles.achievementProgressFill,
-                                    { width: `${pct}%` },
+                                    styles.achievementRiverImg,
+                                    !river.earned && styles.achievementRiverImgLocked,
                                   ]}
                                 />
+                                <Text style={styles.achievementName}>{name}</Text>
+                                <Text style={styles.achievementLandmark}>{landmark}</Text>
+                                <View style={styles.achievementProgress}>
+                                  <View
+                                    style={[
+                                      styles.achievementProgressFill,
+                                      { width: `${pct}%` },
+                                    ]}
+                                  />
+                                </View>
+                                <Text style={styles.achievementProgressText}>
+                                  {river.earned
+                                    ? t("achievements.completed")
+                                    : t("achievements.progress", {
+                                        collected: river.collected,
+                                        total: river.total,
+                                      })}
+                                </Text>
                               </View>
-                              <Text style={styles.achievementProgressText}>
-                                {river.earned
-                                  ? t("achievements.completed")
-                                  : t("achievements.progress", {
-                                      collected: river.collected,
-                                      total: river.total,
-                                    })}
-                              </Text>
-                            </View>
-                          );
-                        })}
-                      </View>
+                            );
+                          })}
+                        </View>
+                      )}
+                      {hiddenRiverCount > 0 ? (
+                        <TouchableOpacity
+                          style={styles.achievementsToggle}
+                          onPress={() => setShowAllRivers((value) => !value)}
+                          testID="achievements-show-more-rivers"
+                        >
+                          <Text style={styles.achievementsToggleText}>
+                            {showAllRivers
+                              ? t("achievements.showLess")
+                              : activeRivers.length === 0
+                                ? t("achievements.showAll", { count: allRivers.length })
+                                : t("achievements.showMore", { count: hiddenRiverCount })}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </>
                   ) : null}
                 </View>
@@ -2260,6 +2405,21 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#0f172a",
     marginTop: 10,
+  },
+  achievementsToggle: {
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#fff",
+    alignItems: "center",
+  },
+  achievementsToggleText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#1e40af",
   },
   achievementHonorRow: {
     flexDirection: "row",

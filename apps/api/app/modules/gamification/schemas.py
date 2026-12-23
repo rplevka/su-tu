@@ -67,7 +67,7 @@ class LeaderboardResponse(BaseModel):
 
 
 AchievementKind = Literal[
-    "river_completion", "top_collector", "region_top", "poi_podium"
+    "river_completion", "top_collector", "region_top", "poi_podium", "activity"
 ]
 
 
@@ -82,6 +82,23 @@ class RiverAchievementResponse(BaseModel):
     image_url: str
     collected: int
     total: int
+    earned: bool
+    earned_at: datetime | None = None
+
+
+class ActivityAchievementResponse(BaseModel):
+    """One DB-defined activity, visit, or streak badge with caller progress."""
+
+    key: str
+    group_key: str
+    name: str
+    name_en: str
+    description: str | None = None
+    description_en: str | None = None
+    image_url: str
+    metric: str
+    value: int
+    target: int
     earned: bool
     earned_at: datetime | None = None
 
@@ -117,8 +134,9 @@ class AchievementSummaryResponse(BaseModel):
 
 
 class AchievementsMeResponse(BaseModel):
-    """Profile achievements payload: earned badges plus river progress."""
+    """Profile achievements payload: earned badges plus river and activity progress."""
 
     earned: list[EarnedAchievementResponse]
     rivers: list[RiverAchievementResponse]
+    activities: list[ActivityAchievementResponse] = Field(default_factory=list)
     summary: AchievementSummaryResponse

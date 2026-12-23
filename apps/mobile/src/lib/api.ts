@@ -217,7 +217,23 @@ export async function fetchMyPoints(
 export type AchievementsMeResponse = {
   earned: EarnedAchievement[];
   rivers: RiverAchievement[];
+  activities: ActivityAchievement[];
   summary: AchievementsSummary;
+};
+
+export type ActivityAchievement = {
+  key: string;
+  group_key: string;
+  name: string;
+  name_en: string;
+  description?: string | null;
+  description_en?: string | null;
+  image_url: string;
+  metric: string;
+  value: number;
+  target: number;
+  earned: boolean;
+  earned_at?: string | null;
 };
 
 export type RiverAchievement = {
@@ -235,7 +251,12 @@ export type RiverAchievement = {
 
 export type EarnedAchievement = {
   key: string;
-  kind: "river_completion" | "top_collector" | "region_top" | "poi_podium";
+  kind:
+    | "river_completion"
+    | "top_collector"
+    | "region_top"
+    | "poi_podium"
+    | "activity";
   name: string;
   name_en: string;
   image_url: string;
@@ -259,7 +280,7 @@ export type AchievementsSummary = {
   region_top: string[];
 };
 
-/** GET /achievements/me - earned badges plus river progress for the profile. */
+/** GET /achievements/me - earned badges plus river and activity progress for the profile. */
 export async function fetchMyAchievements(): Promise<AchievementsMeResponse> {
   const res = await apiFetch("/achievements/me");
   if (res.status === 401) {

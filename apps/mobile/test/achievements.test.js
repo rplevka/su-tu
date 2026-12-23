@@ -24,7 +24,14 @@ describe("mobile achievement badges", () => {
       "profile-achievements-card",
       "fetchMyAchievements",
       "achievement-river-",
+      "achievement-activity-",
       "achievements-honors-empty",
+      "achievements.activity",
+      "achievements.showMore",
+      "achievements.showLess",
+      "showAllRivers",
+      "showAllActivity",
+      "activityProgressLabel",
       "achievementTitle",
       "achievementDetail",
       "assetUrl",
@@ -49,6 +56,10 @@ describe("mobile achievement badges", () => {
     assert.ok(src.includes("<SvgUri"), "badge artwork must use SvgUri");
     assert.ok(src.includes("uri={assetUrl(badge.image_url)}"), "honor badge must load SVG URL");
     assert.ok(src.includes("uri={assetUrl(river.image_url)}"), "river badge must load SVG URL");
+    assert.ok(
+      src.includes("uri={assetUrl(activity.image_url)}"),
+      "activity badge must load SVG URL",
+    );
     assert.ok(
       !/source=\{\{\s*uri:\s*assetUrl\((?:badge|river)\.image_url\)/.test(src),
       "badge artwork must not use Image with an SVG URL",

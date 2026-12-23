@@ -608,6 +608,10 @@
   font-weight: var(--weight-heavy);
 }
 
+.achievements-toggle {
+  align-self: flex-start;
+}
+
 .achievements-honor-list {
   display: flex;
   flex-direction: column;

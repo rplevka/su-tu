@@ -196,6 +196,7 @@ export function RulesPage() {
         <h2>{t("rules.achievementsTitle")}</h2>
         <p>{t("rules.achievementsDesc")}</p>
         <p>{t("rules.achievementsHonors")}</p>
+        <p>{t("rules.achievementsActivity")}</p>
         <p>{t("rules.achievementsDynamic")}</p>
       </section>
 
