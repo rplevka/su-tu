@@ -25,7 +25,11 @@ from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
 _NON_WORD_RE = re.compile(r"[^a-z0-9]+")
-_PRAGUE = ZoneInfo("Europe/Prague")
+_COUNTRY_TIMEZONES: dict[str, ZoneInfo] = {
+    "CZ": ZoneInfo("Europe/Prague"),
+    "SK": ZoneInfo("Europe/Bratislava"),
+}
+_DEFAULT_TIMEZONE = _COUNTRY_TIMEZONES["CZ"]
 _EARLY_VISIT_HOUR = 9
 _PODIUM_IMAGES = {
     1: "/badges/podium-gold.svg",
@@ -368,6 +372,14 @@ def _season_for_month(month: int) -> int:
     return 4
 
 
+def _timezone_for_country(country: object) -> ZoneInfo:
+    """Return the POI country's local timezone, falling back to Czech time."""
+    if country is None:
+        return _DEFAULT_TIMEZONE
+    code = str(country).strip().upper()
+    return _COUNTRY_TIMEZONES.get(code, _DEFAULT_TIMEZONE)
+
+
 def _compute_activity_stats(rows: list[Any]) -> _ActivityStats:
     poi_ids: set[int] = set()
     category_pois: dict[str, set[int]] = defaultdict(set)
@@ -385,14 +397,15 @@ def _compute_activity_stats(rows: list[Any]) -> _ActivityStats:
         poi_ids.add(pid)
         if category_slug:
             category_pois[str(category_slug)].add(pid)
-        if country:
-            country_pois[str(country).upper()].add(pid)
+        country_code = str(country).strip().upper() if country else None
+        if country_code:
+            country_pois[country_code].add(pid)
         if visit_rank == 1:
             first_finds += 1
 
         if visited_at.tzinfo is None:
             visited_at = visited_at.replace(tzinfo=UTC)
-        local = visited_at.astimezone(_PRAGUE)
+        local = visited_at.astimezone(_timezone_for_country(country_code))
         local_date = local.date()
         local_dates.add(local_date)
         local_weeks.add(local_date - timedelta(days=local_date.weekday()))
