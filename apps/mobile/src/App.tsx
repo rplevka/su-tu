@@ -35,6 +35,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import { haversineMeters, t as tr, type Locale } from "@su-tu/shared";
+import { SvgUri } from "react-native-svg";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
 import { FunnelIcon, GearIcon } from "./components/MapIcons";
 import { useLocation } from "./hooks/useLocation";
@@ -1416,8 +1417,10 @@ export default function App() {
                               style={styles.achievementHonorRow}
                               testID={`achievement-${badge.key}`}
                             >
-                              <Image
-                                source={{ uri: assetUrl(badge.image_url) }}
+                              <SvgUri
+                                uri={assetUrl(badge.image_url)}
+                                width={54}
+                                height={54}
                                 style={styles.achievementHonorImg}
                               />
                               <View style={styles.achievementHonorBody}>
@@ -1452,8 +1455,10 @@ export default function App() {
                               ]}
                               testID={`achievement-river-${river.key}`}
                             >
-                              <Image
-                                source={{ uri: assetUrl(river.image_url) }}
+                              <SvgUri
+                                uri={assetUrl(river.image_url)}
+                                width={76}
+                                height={76}
                                 style={[
                                   styles.achievementRiverImg,
                                   !river.earned && styles.achievementRiverImgLocked,
