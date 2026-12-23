@@ -7,10 +7,12 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
@@ -194,6 +196,13 @@ app.include_router(users_router, prefix="/api/v1", tags=["users"])
 app.include_router(pois_router, prefix="/api/v1", tags=["pois", "categories"])
 app.include_router(visits_router, prefix="/api/v1/visits", tags=["visits"])
 app.include_router(gamification_router, prefix="/api/v1", tags=["gamification"])
+app.mount(
+    "/badges",
+    StaticFiles(
+        directory=Path(__file__).resolve().parent / "modules" / "gamification" / "badge_art"
+    ),
+    name="badges",
+)
 app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
 app.include_router(invitations_router, prefix="/api/v1/admin", tags=["admin", "invitations"])
 

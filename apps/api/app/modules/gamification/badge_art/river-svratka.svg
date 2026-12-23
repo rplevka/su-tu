@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-svratka desc-svratka">
+  <title id="svratka">Svratka - Špilberk Castle and Petrov</title>
+  <desc id="desc-svratka">Hand-drawn achievement badge for the Svratka river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-svratka" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#b16a8c"/>
+      <stop offset="0.62" stop-color="#6d2c4e"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-svratka" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d2e6f3"/>
+      <stop offset="1" stop-color="#f4dcc0"/>
+    </linearGradient>
+    <linearGradient id="water-svratka" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4e6c8f"/>
+      <stop offset="1" stop-color="#2c405c"/>
+    </linearGradient>
+    <clipPath id="clip-svratka"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-svratka)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-svratka)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-svratka)">
+    <circle cx="386" cy="126" r="38" fill="#fff0d0" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff0d0" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#2c2234" opacity=".62">SU-TU</text>
+    
+    <path d="M28 226 Q132 184 236 208 Q342 178 486 218 L486 336 L28 336 Z" fill="#8c7389" opacity=".35"/>
+    <path d="M34 334 Q148 260 244 262 Q340 264 480 334 Z" fill="#63734f"/>
+    <g fill="#2d2430">
+      <rect x="190" y="142" width="34" height="120"/>
+      <polygon points="186,142 207,96 228,142"/>
+      <rect x="224" y="172" width="34" height="90"/>
+      <polygon points="220,172 241,126 262,172"/>
+      <rect x="266" y="160" width="24" height="102"/>
+      <rect x="264" y="154" width="28" height="10"/>
+      <polygon points="270,154 278,132 286,154"/>
+      <rect x="166" y="222" width="158" height="58"/>
+      <rect x="164" y="212" width="16" height="14"/>
+      <rect x="192" y="212" width="16" height="14"/>
+      <rect x="220" y="212" width="16" height="14"/>
+      <rect x="248" y="212" width="16" height="14"/>
+      <rect x="276" y="212" width="16" height="14"/>
+      <rect x="304" y="212" width="16" height="14"/>
+      <rect x="132" y="256" width="52" height="48"/>
+      <polygon points="128,256 158,228 188,256"/>
+    </g>
+    <g fill="#e9d7bd" opacity=".82">
+      <rect x="200" y="168" width="9" height="20"/>
+      <rect x="214" y="168" width="9" height="20"/>
+      <rect x="234" y="190" width="9" height="22"/>
+      <rect x="248" y="190" width="9" height="22"/>
+      <rect x="184" y="242" width="14" height="24"/>
+      <rect x="214" y="242" width="14" height="24"/>
+      <rect x="244" y="242" width="14" height="24"/>
+      <rect x="274" y="242" width="14" height="24"/>
+    </g>
+    <path d="M36 336 C100 324 144 350 208 336 C264 324 312 350 372 336 C418 326 454 338 484 344" fill="none" stroke="#e8d8ef" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-svratka)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#b16a8c" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Svratka</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

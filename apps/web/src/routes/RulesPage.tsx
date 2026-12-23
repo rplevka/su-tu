@@ -192,6 +192,13 @@ export function RulesPage() {
         </p>
       </section>
 
+      <section className="rules-section" data-testid="rules-achievements">
+        <h2>{t("rules.achievementsTitle")}</h2>
+        <p>{t("rules.achievementsDesc")}</p>
+        <p>{t("rules.achievementsHonors")}</p>
+        <p>{t("rules.achievementsDynamic")}</p>
+      </section>
+
       <section className="rules-section">
         <h2>{t("rules.adminTitle")}</h2>
         <p>{t("rules.adminDesc")}</p>

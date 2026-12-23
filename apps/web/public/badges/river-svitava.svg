@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-svitava desc-svitava">
+  <title id="svitava">Svitava - Blansko Castle</title>
+  <desc id="desc-svitava">Hand-drawn achievement badge for the Svitava river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-svitava" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#81a898"/>
+      <stop offset="0.62" stop-color="#3f6658"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-svitava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d3e5df"/>
+      <stop offset="1" stop-color="#f2e4c9"/>
+    </linearGradient>
+    <linearGradient id="water-svitava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a7c8e"/>
+      <stop offset="1" stop-color="#2b4e5d"/>
+    </linearGradient>
+    <clipPath id="clip-svitava"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-svitava)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-svitava)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-svitava)">
+    <circle cx="386" cy="126" r="38" fill="#fff2d7" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff2d7" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#24362f" opacity=".62">SU-TU</text>
+    
+    <path d="M24 238 Q132 196 236 218 Q346 184 488 230 L488 334 L24 334 Z" fill="#9fb4a8" opacity=".4"/>
+    <path d="M34 332 L112 276 L202 270 L304 282 L392 276 L480 332 Z" fill="#6d7d68"/>
+    <g fill="#eee4d2">
+      <rect x="178" y="196" width="156" height="104"/>
+      <rect x="116" y="224" width="62" height="76"/>
+      <rect x="334" y="224" width="62" height="76"/>
+      <rect x="242" y="164" width="28" height="40"/>
+    </g>
+    <g fill="#4d6170">
+      <polygon points="110,224 147,184 184,224"/>
+      <polygon points="328,224 365,184 402,224"/>
+      <polygon points="172,196 222,154 272,196"/>
+      <polygon points="240,196 302,154 362,196"/>
+    </g>
+    <polygon points="242,164 256,128 270,164" fill="#6d4537"/>
+    <g fill="#756858">
+      <rect x="198" y="224" width="14" height="24"/>
+      <rect x="230" y="224" width="14" height="24"/>
+      <rect x="268" y="224" width="14" height="24"/>
+      <rect x="300" y="224" width="14" height="24"/>
+      <rect x="136" y="244" width="12" height="20"/>
+      <rect x="354" y="244" width="12" height="20"/>
+      <path d="M244 300 V260 Q256 244 268 260 V300 Z"/>
+    </g>
+    <g fill="#415d4a">
+      <circle cx="78" cy="302" r="24"/>
+      <circle cx="432" cy="300" r="26"/>
+      <circle cx="458" cy="312" r="16"/>
+    </g>
+    <g fill="#2d4938">
+      <polygon points="66,332 92,268 118,332"/>
+      <polygon points="388,332 418,262 448,332"/>
+      <polygon points="430,332 452,280 474,332"/>
+    </g>
+    <path d="M42 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#edf4ec" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-svitava)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#81a898" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Svitava</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

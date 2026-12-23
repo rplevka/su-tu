@@ -1,7 +1,7 @@
 """Gamification response schemas - points breakdown, leaderboard (§14 DDL, §5.3 config)."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
@@ -64,3 +64,61 @@ class LeaderboardResponse(BaseModel):
     limit: int
     offset: int
     period: str
+
+
+AchievementKind = Literal[
+    "river_completion", "top_collector", "region_top", "poi_podium"
+]
+
+
+class RiverAchievementResponse(BaseModel):
+    """One curated river badge with the caller's completion progress."""
+
+    key: str
+    name: str
+    name_en: str
+    landmark: str
+    landmark_en: str
+    image_url: str
+    collected: int
+    total: int
+    earned: bool
+    earned_at: datetime | None = None
+
+
+class EarnedAchievementResponse(BaseModel):
+    """One badge currently held by the caller."""
+
+    key: str
+    kind: AchievementKind
+    name: str
+    name_en: str
+    image_url: str
+    earned_at: datetime | None = None
+    tier: int | None = None
+    poi_id: int | None = None
+    poi_name: str | None = None
+    region: str | None = None
+    points: int | None = None
+    collected: int | None = None
+    total: int | None = None
+
+
+class AchievementSummaryResponse(BaseModel):
+    """Counts for the profile achievements card header."""
+
+    total_earned: int
+    river_badges: int
+    rivers_completed: int
+    rivers_total: int
+    podium_badges: int
+    top_collector: bool
+    region_top: list[str]
+
+
+class AchievementsMeResponse(BaseModel):
+    """Profile achievements payload: earned badges plus river progress."""
+
+    earned: list[EarnedAchievementResponse]
+    rivers: list[RiverAchievementResponse]
+    summary: AchievementSummaryResponse

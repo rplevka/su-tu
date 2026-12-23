@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-slana desc-slana">
+  <title id="slana">Slaná - Krásna Hôrka Castle</title>
+  <desc id="desc-slana">Hand-drawn achievement badge for the Slaná river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-slana" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#c17c72"/>
+      <stop offset="0.62" stop-color="#83403a"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-slana" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d7e4d4"/>
+      <stop offset="1" stop-color="#f3dfc2"/>
+    </linearGradient>
+    <linearGradient id="water-slana" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b7890"/>
+      <stop offset="1" stop-color="#2c4d60"/>
+    </linearGradient>
+    <clipPath id="clip-slana"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-slana)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-slana)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-slana)">
+    <circle cx="386" cy="126" r="38" fill="#fff0cd" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff0cd" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#33211f" opacity=".62">SU-TU</text>
+    
+    <path d="M24 238 Q132 196 238 218 Q348 182 488 228 L488 334 L24 334 Z" fill="#a8b6b4" opacity=".4"/>
+    <path d="M34 332 L104 278 L166 232 L256 188 L350 228 L418 276 L480 332 Z" fill="#5f7a5e"/>
+    <path d="M78 332 L140 280 L208 244 L256 224 L312 244 L374 284 L436 332 Z" fill="#455f47"/>
+    <g fill="#f1e7d1">
+      <rect x="190" y="206" width="124" height="72"/>
+      <rect x="232" y="148" width="48" height="66"/>
+      <rect x="166" y="228" width="32" height="44"/>
+      <rect x="314" y="214" width="34" height="54"/>
+      <rect x="220" y="196" width="64" height="14"/>
+    </g>
+    <polygon points="228,148 256,98 284,148" fill="#993e30"/>
+    <polygon points="162,228 182,202 202,228" fill="#993e30"/>
+    <polygon points="310,214 331,188 352,214" fill="#993e30"/>
+    <g fill="#5b4836">
+      <rect x="246" y="166" width="10" height="20" rx="5"/>
+      <rect x="266" y="166" width="10" height="20" rx="5"/>
+      <rect x="214" y="232" width="12" height="20"/>
+      <rect x="244" y="232" width="12" height="20"/>
+      <rect x="280" y="232" width="12" height="20"/>
+      <rect x="178" y="244" width="9" height="16"/>
+      <path d="M232 278 V256 Q246 238 260 256 V278 Z"/>
+    </g>
+    <g fill="#324b38">
+      <circle cx="86" cy="300" r="23"/>
+      <circle cx="120" cy="312" r="17"/>
+      <circle cx="420" cy="300" r="24"/>
+      <circle cx="450" cy="312" r="17"/>
+    </g>
+    <path d="M42 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#e7f0e8" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-slana)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#c17c72" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Slaná</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

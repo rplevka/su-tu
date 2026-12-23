@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-vah desc-vah">
+  <title id="vah">Váh - Trenčín Castle</title>
+  <desc id="desc-vah">Hand-drawn achievement badge for the Váh river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-vah" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#7a9ec3"/>
+      <stop offset="0.62" stop-color="#34577f"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-vah" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe4f2"/>
+      <stop offset="1" stop-color="#f3ddb6"/>
+    </linearGradient>
+    <linearGradient id="water-vah" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b709c"/>
+      <stop offset="1" stop-color="#214765"/>
+    </linearGradient>
+    <clipPath id="clip-vah"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-vah)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-vah)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-vah)">
+    <circle cx="386" cy="126" r="38" fill="#fff0cc" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff0cc" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#26384d" opacity=".62">SU-TU</text>
+    
+    <path d="M24 232 Q132 186 236 210 Q350 176 488 220 L488 336 L24 336 Z" fill="#7d9eb6" opacity=".38"/>
+    <path d="M44 332 L92 262 L168 236 L238 250 L302 212 L352 246 L420 270 L478 332 Z" fill="#b59b80"/>
+    <path d="M76 332 L120 292 L184 276 L238 294 L298 274 L354 294 L432 332 Z" fill="#8a7663"/>
+    <g fill="#273b52">
+      <rect x="196" y="122" width="84" height="126"/>
+      <rect x="186" y="114" width="18" height="18"/>
+      <rect x="210" y="114" width="18" height="18"/>
+      <rect x="236" y="114" width="18" height="18"/>
+      <rect x="260" y="114" width="18" height="18"/>
+      <polygon points="186,114 198,94 210,114"/>
+      <polygon points="262,114 274,94 286,114"/>
+      <rect x="276" y="158" width="64" height="62"/>
+      <rect x="270" y="152" width="16" height="12"/>
+      <rect x="298" y="152" width="16" height="12"/>
+      <rect x="326" y="152" width="16" height="12"/>
+      <rect x="332" y="198" width="46" height="42"/>
+      <polygon points="140,238 174,196 208,238"/>
+      <rect x="154" y="226" width="36" height="48"/>
+    </g>
+    <g fill="#d9e6ef" opacity=".85">
+      <rect x="208" y="144" width="14" height="28"/>
+      <rect x="236" y="144" width="14" height="28"/>
+      <rect x="220" y="188" width="18" height="30"/>
+      <rect x="292" y="174" width="12" height="22"/>
+      <rect x="314" y="174" width="12" height="22"/>
+      <rect x="166" y="246" width="12" height="20"/>
+    </g>
+    <path d="M36 338 C104 326 148 352 214 338 C274 326 328 350 390 336 C430 328 460 340 482 344" fill="none" stroke="#d9edf8" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-vah)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#7a9ec3" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Váh</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

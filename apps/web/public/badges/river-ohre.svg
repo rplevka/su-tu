@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-ohre desc-ohre">
+  <title id="ohre">Ohře - Loket Castle</title>
+  <desc id="desc-ohre">Hand-drawn achievement badge for the Ohře river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-ohre" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#a792c4"/>
+      <stop offset="0.62" stop-color="#6e5a91"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-ohre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d5e1ef"/>
+      <stop offset="1" stop-color="#f4d6ac"/>
+    </linearGradient>
+    <linearGradient id="water-ohre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#647d9b"/>
+      <stop offset="1" stop-color="#3d5067"/>
+    </linearGradient>
+    <clipPath id="clip-ohre"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-ohre)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-ohre)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-ohre)">
+    <circle cx="386" cy="126" r="38" fill="#ffe9c2" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#ffe9c2" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#283848" opacity=".62">SU-TU</text>
+    
+    <path d="M30 222 Q130 176 244 204 Q354 170 486 212 L486 336 L30 336 Z" fill="#8b7da0" opacity=".38"/>
+    <path d="M36 332 C88 274 130 230 236 232 C340 234 380 268 480 332 Z" fill="#8f806e"/>
+    <path d="M84 332 C132 292 174 264 244 262 C314 260 360 286 430 332 Z" fill="#6f6357"/>
+    <g fill="#273646">
+      <rect x="178" y="154" width="132" height="108" rx="4"/>
+      <rect x="176" y="146" width="18" height="13"/>
+      <rect x="210" y="146" width="18" height="13"/>
+      <rect x="244" y="146" width="18" height="13"/>
+      <rect x="278" y="146" width="18" height="13"/>
+      <rect x="174" y="132" width="54" height="22"/>
+      <polygon points="170,132 201,100 232,132"/>
+      <rect x="270" y="128" width="44" height="80"/>
+      <polygon points="266,128 292,86 318,128"/>
+      <rect x="150" y="204" width="34" height="58"/>
+      <polygon points="150,204 167,174 184,204"/>
+    </g>
+    <g fill="#f3d9b5" opacity=".86">
+      <rect x="190" y="186" width="14" height="30"/>
+      <rect x="216" y="186" width="14" height="30"/>
+      <rect x="242" y="186" width="14" height="30"/>
+      <rect x="282" y="166" width="10" height="24"/>
+      <rect x="300" y="166" width="10" height="24"/>
+    </g>
+    <g fill="#c7b29a">
+      <rect x="68" y="296" width="48" height="40"/>
+      <polygon points="64,296 92,272 120,296"/>
+      <rect x="372" y="284" width="56" height="52"/>
+      <polygon points="368,284 400,256 432,284"/>
+      <rect x="438" y="300" width="36" height="36"/>
+      <polygon points="434,300 456,282 478,300"/>
+    </g>
+    <path d="M40 338 C94 328 142 356 204 342 C262 330 312 352 374 338 C420 328 456 340 482 344" fill="none" stroke="#e8d5f6" stroke-opacity=".5" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-ohre)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#a792c4" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Ohře</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

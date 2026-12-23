@@ -1187,6 +1187,58 @@ export async function fetchMyPoints(
   return (await res.json()) as PointsHistoryResponse;
 }
 
+export type RiverAchievement = {
+  key: string;
+  name: string;
+  name_en: string;
+  landmark: string;
+  landmark_en: string;
+  image_url: string;
+  collected: number;
+  total: number;
+  earned: boolean;
+  earned_at?: string | null;
+};
+
+export type EarnedAchievement = {
+  key: string;
+  kind: "river_completion" | "top_collector" | "region_top" | "poi_podium";
+  name: string;
+  name_en: string;
+  image_url: string;
+  earned_at?: string | null;
+  tier?: number | null;
+  poi_id?: number | null;
+  poi_name?: string | null;
+  region?: string | null;
+  points?: number | null;
+  collected?: number | null;
+  total?: number | null;
+};
+
+export type AchievementsSummary = {
+  total_earned: number;
+  river_badges: number;
+  rivers_completed: number;
+  rivers_total: number;
+  podium_badges: number;
+  top_collector: boolean;
+  region_top: string[];
+};
+
+export type AchievementsMeResponse = {
+  earned: EarnedAchievement[];
+  rivers: RiverAchievement[];
+  summary: AchievementsSummary;
+};
+
+/** GET /achievements/me - earned badges plus river progress for the profile. */
+export async function fetchMyAchievements(): Promise<AchievementsMeResponse> {
+  const res = await apiFetch("/achievements/me");
+  if (!res.ok) return apiFailure(res, "GET /achievements/me failed");
+  return (await res.json()) as AchievementsMeResponse;
+}
+
 /** Check if bbox string is valid and within 2deg limit (§13.3). Returns true if usable. */
 export function isBboxUsable(bbox: string | null | undefined): boolean {
   if (!bbox) return false;
