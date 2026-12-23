@@ -168,7 +168,7 @@ async def test_admin_staging_list(client: AsyncClient, db_session):
     token, _ = await _make_admin(client, db_session)
     headers = {"Authorization": f"Bearer {token}"}
     suffix = uuid.uuid4().hex[:6]
-    s1 = await _insert_staging(db_session, f"Staging List A {suffix}", lon=14.51, lat=50.01)
+    s1 = await _insert_staging(db_session, f"Staging List Á {suffix}", lon=14.51, lat=50.01)
     s2 = await _insert_staging(db_session, f"Staging List B {suffix}", lon=14.52, lat=50.02)
     s3 = await _insert_staging(
         db_session, f"Staging List C {suffix}", lon=14.53, lat=50.03, status="rejected"
@@ -188,6 +188,19 @@ async def test_admin_staging_list(client: AsyncClient, db_session):
         )
         assert r.status_code == 200
         assert len(r.json()["items"]) == 1
+
+        # name filter is case-insensitive and matches substring
+        r = await client.get(
+            "/api/v1/admin/staging",
+            headers=headers,
+            params={"status": "pending", "name": f"list a {suffix}"},
+        )
+        assert r.status_code == 200, r.text
+        filtered = r.json()
+        filtered_ids = {item["id"] for item in filtered["items"]}
+        assert s1 in filtered_ids
+        assert s2 not in filtered_ids
+        assert filtered["total"] == 1
 
         r = await client.get("/api/v1/admin/staging?status=rejected", headers=headers)
         assert r.status_code == 200

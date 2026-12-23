@@ -121,12 +121,21 @@ async def list_staging(
     status: str = "pending",
     limit: int = 20,
     offset: int = 0,
+    name: str | None = None,
 ) -> tuple[list[StagingPoi], int]:
     if limit < 1 or limit > 100:
         raise ValueError("limit must be between 1 and 100")
     if offset < 0:
         raise ValueError("offset must be >= 0")
     filters = [StagingPoi.status == status]
+    term = name.strip() if isinstance(name, str) else ""
+    if term:
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        filters.append(
+            func.unaccent(StagingPoi.name).ilike(
+                func.unaccent(f"%{escaped}%"), escape="\\"
+            )
+        )
     count_stmt = select(func.count()).select_from(StagingPoi).where(*filters)
     total = int((await session.execute(count_stmt)).scalar() or 0)
     stmt = select(StagingPoi).where(*filters).order_by(StagingPoi.id).limit(limit).offset(offset)

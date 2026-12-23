@@ -65,6 +65,11 @@ def _validate_lon_lat(lon: float | None, lat: float | None) -> str | None:
 @router.get("/staging")
 async def list_staging(
     status: str = Query("pending", description="pending, approved or rejected"),
+    name: str | None = Query(
+        None,
+        max_length=200,
+        description="optional case- and diacritic-insensitive name contains filter",
+    ),
     limit: int = Query(20, ge=1, le=100, description="limit <=100"),
     offset: int = Query(0, ge=0, description="offset"),
     session: AsyncSession = Depends(get_session),  # noqa: B008
@@ -79,7 +84,7 @@ async def list_staging(
         )
     try:
         rows, total = await admin_service.list_staging(
-            session, status=status, limit=limit, offset=offset
+            session, status=status, limit=limit, offset=offset, name=name
         )
     except ValueError as e:
         return problem_response(422, "Validation Error", str(e), "VALIDATION_ERROR")
