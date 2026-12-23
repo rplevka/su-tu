@@ -315,6 +315,40 @@ async def test_admin_approve_validates_category_and_coords(client: AsyncClient, 
     assert r.json()["code"] == "NOT_FOUND"
 
 
+async def test_admin_approve_with_new_position(client: AsyncClient, db_session):
+    token, _ = await _make_admin(client, db_session)
+    headers = {"Authorization": f"Bearer {token}"}
+    suffix = uuid.uuid4().hex[:6]
+    sid = await _insert_staging(
+        db_session, f"Approve Moved {suffix}", lon=14.60, lat=50.10
+    )
+    poi_id = None
+    try:
+        r = await client.patch(
+            f"/api/v1/admin/staging/{sid}",
+            headers=headers,
+            json={"action": "approve", "lon": 14.61, "lat": 50.11},
+        )
+        assert r.status_code == 201, r.text
+        poi = r.json()["poi"]
+        poi_id = poi["id"]
+        assert poi["lon"] == pytest.approx(14.61)
+        assert poi["lat"] == pytest.approx(50.11)
+        result = await db_session.execute(
+            text("SELECT ST_X(geom::geometry), ST_Y(geom::geometry) FROM pois WHERE id=:i"),
+            {"i": poi_id},
+        )
+        row = result.fetchone()
+        assert row is not None
+        assert row[0] == pytest.approx(14.61)
+        assert row[1] == pytest.approx(50.11)
+    finally:
+        if poi_id is not None:
+            await _cleanup_poi(db_session, poi_id)
+        await _cleanup_staging(db_session, sid)
+        await clear_cache()
+
+
 # ---------------------------------------------------------------------------
 # Reject sets rejected
 # ---------------------------------------------------------------------------
