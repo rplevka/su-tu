@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import Supercluster from "supercluster";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { PoiFeature } from "../lib/api";
+import type { PoiFeature, StagingCandidatePoint } from "../lib/api";
 import { CZ_CENTER, CZ_ZOOM, bboxFromMapBounds, circlePolygon } from "../lib/map";
 import {
   nextZoomForCluster,
@@ -15,8 +15,10 @@ import { markerBadge } from "../lib/markerBadge";
 
 type MapViewProps = {
   pois: PoiFeature[];
+  candidates?: StagingCandidatePoint[];
   selectedId: number | null;
   onSelect: (poi: PoiFeature) => void;
+  onSelectCandidate?: (candidate: StagingCandidatePoint) => void;
   userPosition: GeoPosition | null;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
   initialCenter?: [number, number];
@@ -24,6 +26,35 @@ type MapViewProps = {
   visitedIds?: Set<number>;
   categoryColors: Record<string, string>;
 };
+
+function ensureCandidateLayer(map: maplibregl.Map) {
+  try {
+    if (!map.isStyleLoaded()) return;
+    if (!map.getSource("candidate-points")) {
+      map.addSource("candidate-points", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!map.getLayer("candidate-points-circle")) {
+      map.addLayer({
+        id: "candidate-points-circle",
+        type: "circle",
+        source: "candidate-points",
+        paint: {
+          "circle-radius": 7,
+          "circle-color": "#f97316",
+          "circle-opacity": 0.55,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.5,
+          "circle-stroke-opacity": 0.9,
+        },
+      });
+    }
+  } catch {
+    // style not ready yet
+  }
+}
 
 /**
  * Collection target radius for a category slug per shared tokens.
@@ -56,8 +87,10 @@ export function getSelectedTargetFeature(
 
 export function MapView({
   pois,
+  candidates,
   selectedId,
   onSelect,
+  onSelectCandidate,
   userPosition,
   onBoundsChange,
   initialCenter = CZ_CENTER,
@@ -84,6 +117,8 @@ export function MapView({
   const selectedIdRef = useRef<number | null>(selectedId);
   const categoryColorsRef = useRef<Record<string, string>>(categoryColors);
   const onBoundsChangeRef = useRef(onBoundsChange);
+  const candidatesRef = useRef<StagingCandidatePoint[]>(candidates ?? []);
+  const onSelectCandidateRef = useRef(onSelectCandidate);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
   const [styleReady, setStyleReady] = useState(false);
   const styleReadyRef = useRef(false);
@@ -100,6 +135,12 @@ export function MapView({
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
   }, [onBoundsChange]);
+  useEffect(() => {
+    candidatesRef.current = candidates ?? [];
+  }, [candidates]);
+  useEffect(() => {
+    onSelectCandidateRef.current = onSelectCandidate;
+  }, [onSelectCandidate]);
 
   // Init map
   useEffect(() => {
@@ -189,6 +230,19 @@ export function MapView({
           paint: { "line-color": "#f59e0b", "line-width": 2, "line-opacity": 0.8 },
         });
       }
+      ensureCandidateLayer(map);
+      map.on("click", "candidate-points-circle", (event) => {
+        const id = Number(event.features?.[0]?.properties?.id);
+        if (!Number.isFinite(id)) return;
+        const candidate = candidatesRef.current.find((item) => item.id === id);
+        if (candidate) onSelectCandidateRef.current?.(candidate);
+      });
+      map.on("mouseenter", "candidate-points-circle", () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", "candidate-points-circle", () => {
+        map.getCanvas().style.cursor = "";
+      });
       prevZoomRef.current = Math.floor(map.getZoom());
       handleMoveEnd();
       // initial clusters with global bbox
@@ -378,6 +432,35 @@ export function MapView({
       // ignore - style not ready
     }
   }, [pois, selectedId, styleReady]);
+
+  // Render pending staging candidates as translucent orange points.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady) return;
+    try {
+      if (!map.isStyleLoaded()) return;
+      ensureCandidateLayer(map);
+      const source = map.getSource("candidate-points") as maplibregl.GeoJSONSource | undefined;
+      source?.setData({
+        type: "FeatureCollection",
+        features: (candidates ?? []).map((candidate) => ({
+          type: "Feature" as const,
+          geometry: {
+            type: "Point" as const,
+            coordinates: [candidate.lon, candidate.lat] as [number, number],
+          },
+          properties: {
+            id: candidate.id,
+            name: candidate.name,
+            category_slug: candidate.category_slug,
+            confidence: candidate.confidence,
+          },
+        })),
+      });
+    } catch {
+      // style not ready yet
+    }
+  }, [candidates, styleReady]);
 
   // When selected or collected state changes, re-render clusters (update styles)
   useEffect(() => {

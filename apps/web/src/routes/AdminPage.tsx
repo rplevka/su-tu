@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { I18nKey } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
 import { UserError, userMessage } from "../lib/errors";
@@ -46,6 +46,10 @@ function invitationStatusLabel(t: (key: I18nKey) => string, status: InvitationSt
 
 export function AdminPage() {
   const { t } = useI18n();
+  const [searchParams] = useSearchParams();
+  const movePoiParam = searchParams.get("movePoi");
+  const initialMovePoiId =
+    movePoiParam && /^\d+$/.test(movePoiParam) ? movePoiParam : "1";
   const [me, setMe] = useState<MeResponse | null>(null);
   const [meLoading, setMeLoading] = useState(true);
   const [unauthenticated, setUnauthenticated] = useState(false);
@@ -61,7 +65,8 @@ export function AdminPage() {
   >({});
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [movePoiId, setMovePoiId] = useState("1");
+  const [movePoiId, setMovePoiId] = useState(initialMovePoiId);
+  const initialMovePoiLoadedRef = useRef<string | null>(null);
   const [movePoi, setMovePoi] = useState<PoiFeature | null>(null);
   const [moveLat, setMoveLat] = useState("50.11");
   const [moveLon, setMoveLon] = useState("14.61");
@@ -453,6 +458,26 @@ export function AdminPage() {
       setMoveLoading(false);
     }
   }, [movePoiId, t]);
+
+  useEffect(() => {
+    if (!movePoiParam || !/^\d+$/.test(movePoiParam)) return;
+    setMovePoiId(movePoiParam);
+  }, [movePoiParam]);
+
+  useEffect(() => {
+    if (me?.role !== "admin") return;
+    if (!movePoiParam || !/^\d+$/.test(movePoiParam)) return;
+    if (movePoiId !== movePoiParam) return;
+    if (initialMovePoiLoadedRef.current === movePoiParam) return;
+    initialMovePoiLoadedRef.current = movePoiParam;
+    void loadMovePoi();
+  }, [me, movePoiParam, movePoiId, loadMovePoi]);
+
+  useEffect(() => {
+    if (me?.role !== "admin") return;
+    if (typeof window === "undefined" || window.location.hash !== "#admin-pois") return;
+    document.getElementById("admin-pois")?.scrollIntoView({ block: "start" });
+  }, [me]);
 
   const handleMove = useCallback(async () => {
     setMoveError(null);

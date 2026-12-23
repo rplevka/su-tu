@@ -10,9 +10,12 @@ type FilterControlsProps = {
   collected: CollectedFilter;
   search: string;
   isAuthed: boolean;
+  isAdmin?: boolean;
+  showCandidates?: boolean;
   onCategoryChange: (category: string | null) => void;
   onCollectedChange: (collected: CollectedFilter) => void;
   onSearchChange: (search: string) => void;
+  onShowCandidatesChange?: (show: boolean) => void;
   compact?: boolean;
 };
 
@@ -27,9 +30,12 @@ export function FilterControls({
   collected,
   search,
   isAuthed,
+  isAdmin = false,
+  showCandidates = false,
   onCategoryChange,
   onCollectedChange,
   onSearchChange,
+  onShowCandidatesChange,
   compact = false,
 }: FilterControlsProps) {
   const { t, locale } = useI18n();
@@ -111,6 +117,31 @@ export function FilterControls({
           data-testid="filter-search"
         />
       </label>
+
+      {isAdmin && onShowCandidatesChange && (
+        <div className="filter-sheet__candidates" data-testid="filter-candidates">
+          <div
+            className="filter-sheet__chips"
+            role="group"
+            aria-label={t("filter.candidatesGroup")}
+          >
+            <button
+              type="button"
+              className={`chip chip--small ${showCandidates ? "chip--active" : ""}`}
+              aria-pressed={showCandidates}
+              onClick={() => onShowCandidatesChange(!showCandidates)}
+              data-testid="filter-show-candidates"
+            >
+              {t("filter.showCandidates")}
+            </button>
+          </div>
+          {showCandidates && (
+            <div className="filter-sheet__hint" data-testid="filter-candidates-hint">
+              {t("filter.candidatesHint")}
+            </div>
+          )}
+        </div>
+      )}
 
       {!isAuthed && collected !== "all" && (
         <div className="filter-sheet__hint" data-testid="filter-login-hint">
