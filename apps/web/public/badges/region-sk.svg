@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-region-sk desc-region-sk">
+  <title id="region-sk">Slovakia top collector</title>
+  <desc id="desc-region-sk">Regional honor badge for the top collector in Slovakia. su-tu.</desc>
+  <defs>
+    <radialGradient id="ring-region-sk" cx="35%" cy="28%" r="82%">
+      <stop offset="0" stop-color="#a9d0ff"/>
+      <stop offset=".6" stop-color="#235a9e"/>
+      <stop offset="1" stop-color="#10233b"/>
+    </radialGradient>
+    <radialGradient id="field-region-sk" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#214667"/>
+      <stop offset="1" stop-color="#0b1f35"/>
+    </radialGradient>
+    <clipPath id="clip-region-sk"><circle cx="256" cy="256" r="218"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#ring-region-sk)" stroke="#0b1f35" stroke-width="7"/>
+  <circle cx="256" cy="256" r="231" fill="none" stroke="#fff7e6" stroke-opacity=".62" stroke-width="2.5" stroke-dasharray="3 7"/>
+  <circle cx="256" cy="256" r="218" fill="url(#field-region-sk)" stroke="#0b1f35" stroke-width="4"/>
+  <g clip-path="url(#clip-region-sk)">
+    <circle cx="256" cy="256" r="186" fill="none" stroke="#f5c84c" stroke-opacity=".35" stroke-width="2"/>
+    
+    <path d="M80 168 Q184 102 256 98 Q332 102 432 168" fill="none" stroke="#e7b95f" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+    <rect x="160" y="146" width="192" height="46" fill="#ffffff"/>
+    <rect x="160" y="192" width="192" height="46" fill="#0b4ea2"/>
+    <rect x="160" y="238" width="192" height="46" fill="#ee1c25"/>
+    <path d="M220 350 C230 326 282 326 292 350 Z" fill="#0b4ea2"/>
+    <path d="M174 374 C196 342 248 342 270 374 Z" fill="#0b4ea2"/>
+    <path d="M242 374 C264 342 316 342 338 374 Z" fill="#0b4ea2"/>
+    <path d="M256 170 V318 M256 220 H236 M256 246 H276" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+    <path d="M220 214 Q256 188 292 214" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round"/>
+    <path d="M256 318 L236 336 L256 352 L276 336 Z" fill="#ffffff"/>
+    <path d="M256 318 L236 336 L256 352 L276 336 Z" fill="#ee1c25" opacity=".85"/>
+    <path d="M176 252 L190 216 L212 238 L232 200 L252 238 L274 200 L294 238 L314 216 L336 252 Z" fill="#f5c84c" stroke="#966114" stroke-width="5"/>
+    <circle cx="232" cy="196" r="10" fill="#fff3c4" stroke="#966114" stroke-width="4"/>
+    <circle cx="274" cy="196" r="10" fill="#fff3c4" stroke="#966114" stroke-width="4"/>
+    <circle cx="134" cy="300" r="13" fill="#e7b95f"/>
+    <circle cx="378" cy="300" r="13" fill="#e7b95f"/>
+    
+  </g>
+  <path d="M100 402 L412 402 L436 428 L412 456 L100 456 L76 428 Z" fill="#10233b" stroke="#f5c84c" stroke-width="3.5"/>
+  <text x="256" y="444" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#fff7e6" letter-spacing="1.5">SLOVAKIA</text>
+</svg>

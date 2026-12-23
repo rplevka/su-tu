@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-hron desc-hron">
+  <title id="hron">Hron - Zvolen Castle</title>
+  <desc id="desc-hron">Hand-drawn achievement badge for the Hron river with its landmark. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-hron" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#70aa9b"/>
+      <stop offset="0.62" stop-color="#2b6b5e"/>
+      <stop offset="1" stop-color="#0b3352"/>
+    </radialGradient>
+    <linearGradient id="sky-hron" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cbe3d8"/>
+      <stop offset="1" stop-color="#f4e3b4"/>
+    </linearGradient>
+    <linearGradient id="water-hron" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f806f"/>
+      <stop offset="1" stop-color="#234f44"/>
+    </linearGradient>
+    <clipPath id="clip-hron"><circle cx="256" cy="256" r="220"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-hron)" stroke="#0b3352" stroke-width="7"/>
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="220" fill="url(#sky-hron)" stroke="#0b3352" stroke-width="4"/>
+  <g clip-path="url(#clip-hron)">
+    <circle cx="386" cy="126" r="38" fill="#fff4d1" opacity=".9"/>
+    <circle cx="386" cy="126" r="50" fill="#fff4d1" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#20352e" opacity=".62">SU-TU</text>
+    
+    <path d="M26 238 Q124 194 234 216 Q338 180 488 224 L488 334 L26 334 Z" fill="#8eb39e" opacity=".42"/>
+    <path d="M30 332 Q142 280 250 286 Q354 282 486 332 Z" fill="#7b9b7d"/>
+    <g fill="#f3ead6">
+      <rect x="132" y="204" width="132" height="102"/>
+      <polygon points="120,204 198,144 276,204"/>
+      <rect x="286" y="130" width="58" height="176"/>
+      <polygon points="280,130 315,70 350,130"/>
+      <rect x="274" y="120" width="82" height="16"/>
+      <rect x="150" y="252" width="90" height="10"/>
+    </g>
+    <g fill="#44695a">
+      <path d="M144 274 V248 Q160 230 176 248 V274 Z"/>
+      <path d="M184 274 V248 Q200 230 216 248 V274 Z"/>
+      <path d="M224 274 V248 Q240 230 256 248 V274 Z"/>
+      <path d="M298 164 V146 Q315 130 332 146 V164 Z"/>
+      <path d="M286 274 V246 Q301 228 316 246 V274 Z"/>
+      <path d="M320 274 V246 Q335 228 350 246 V274 Z"/>
+    </g>
+    <g fill="#2e483e">
+      <rect x="180" y="196" width="12" height="20"/>
+      <rect x="214" y="196" width="12" height="20"/>
+      <rect x="248" y="196" width="12" height="20"/>
+      <rect x="306" y="104" width="14" height="20"/>
+    </g>
+    <path d="M104 244 H150 V270 H104 Z" fill="#f3ead6"/>
+    <path d="M362 244 H410 V270 H362 Z" fill="#f3ead6"/>
+    <polygon points="98,244 127,218 156,244" fill="#3c5c50"/>
+    <polygon points="356,244 386,216 416,244" fill="#3c5c50"/>
+    <g fill="#3a6f62" opacity=".6">
+      <circle cx="102" cy="292" r="24"/>
+      <circle cx="134" cy="302" r="18"/>
+      <circle cx="406" cy="294" r="22"/>
+    </g>
+    <path d="M34 336 C92 326 138 350 194 338 C248 326 302 348 358 336 C406 328 450 338 480 344" fill="none" stroke="#d6efe3" stroke-opacity=".6" stroke-width="4" stroke-linecap="round"/>
+    
+    <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-hron)"/>
+    <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
+    <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#70aa9b" stroke-width="3.5"/>
+    <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
+    <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Hron</text>
+  </g>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#0b3352" stroke-width="4"/>
+  <circle cx="256" cy="12" r="5" fill="#fff7e6" opacity=".9"/>
+  <circle cx="256" cy="500" r="5" fill="#fff7e6" opacity=".9"/>
+</svg>

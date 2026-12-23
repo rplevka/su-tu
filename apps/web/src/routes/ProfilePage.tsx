@@ -6,6 +6,7 @@ import {
   fetchStats,
   fetchMyVisits,
   fetchMyLeaderboard,
+  fetchMyAchievements,
   fetchExport,
   deleteMe,
   deleteVisit,
@@ -21,6 +22,7 @@ import { registrationGate } from "../lib/registrationMode";
 import { usePois } from "../hooks/usePois";
 import { useVisits } from "../hooks/useVisits";
 import { buildVisitHistory } from "../lib/clustering";
+import { achievementDetail, achievementTitle } from "../lib/achievements";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import { LoginForm } from "../components/LoginForm";
 
@@ -106,7 +108,7 @@ function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
 }
 
 export function ProfilePage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const authed = isAuthenticated();
   // Tolerate logged-out state: history section gates on visitsUnauthorized
   // and shows a login hint instead of an empty list.
@@ -136,6 +138,14 @@ export function ProfilePage() {
   const pointsQ = useQuery({
     queryKey: ["leaderboard", "me", "all", null],
     queryFn: () => fetchMyLeaderboard({ period: "all" }),
+    enabled: authed,
+    staleTime: 30 * 1000,
+    retry: false,
+  });
+
+  const achievementsQ = useQuery({
+    queryKey: ["achievements", "me"],
+    queryFn: fetchMyAchievements,
     enabled: authed,
     staleTime: 30 * 1000,
     retry: false,
@@ -249,6 +259,7 @@ export function ProfilePage() {
       await deleteVisit(visitId);
       await qc.invalidateQueries({ queryKey: ["visits", "me"] });
       await qc.invalidateQueries({ queryKey: ["me", "stats"] });
+      await qc.invalidateQueries({ queryKey: ["achievements", "me"] });
     } catch (e) {
       setUndoErrors((prev) => ({ ...prev, [visitId]: userMessage(e, t, "error.undoFailed") }));
     } finally {
@@ -315,6 +326,9 @@ export function ProfilePage() {
 
   const stats = statsQ.data;
   const me = meQ.data;
+  const achievements = achievementsQ.data;
+  const honors =
+    achievements?.earned.filter((badge) => badge.kind !== "river_completion") ?? [];
 
   return (
     <div className="profile-page" data-testid="profile-page">
@@ -422,6 +436,112 @@ export function ProfilePage() {
               {t("nav.rules")}
             </Link>
           </div>
+        </div>
+
+        <div className="profile-card achievements-card" data-testid="achievements-card">
+          <h2>{t("achievements.title")}</h2>
+          <div className="hint--muted">{t("achievements.hint")}</div>
+          {achievementsQ.isLoading && (
+            <div className="profile-loading" data-testid="achievements-loading">
+              {t("common.loading")}
+            </div>
+          )}
+          {achievementsQ.error && (
+            <div className="profile-error" data-testid="achievements-error">
+              {userMessage(achievementsQ.error, t, "achievements.loadFailed")}
+            </div>
+          )}
+          {achievements && (
+            <>
+              <div className="achievements-summary" data-testid="achievements-summary">
+                {t("achievements.summary", {
+                  earned: achievements.summary.total_earned,
+                  rivers: achievements.summary.rivers_completed,
+                  total: achievements.summary.rivers_total,
+                })}
+              </div>
+              <section className="achievements-section" data-testid="achievements-honors">
+                <h3>{t("achievements.honors")}</h3>
+                {honors.length === 0 ? (
+                  <div className="hint--muted" data-testid="achievements-honors-empty">
+                    {t("achievements.emptyHonors")}
+                  </div>
+                ) : (
+                  <ul className="achievements-honor-list">
+                    {honors.map((badge) => {
+                      const title = achievementTitle(badge, locale, t);
+                      return (
+                        <li
+                          key={badge.key}
+                          className="achievement-honor"
+                          data-testid={`achievement-${badge.key}`}
+                        >
+                          <img
+                            className="achievement-honor__img"
+                            src={badge.image_url}
+                            alt={title}
+                            loading="lazy"
+                          />
+                          <div className="achievement-honor__body">
+                            <strong>{title}</strong>
+                            <span className="hint--muted">{achievementDetail(badge, t)}</span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+              <section className="achievements-section" data-testid="achievements-rivers">
+                <h3>{t("achievements.rivers")}</h3>
+                <div className="achievements-river-grid">
+                  {achievements.rivers.map((river) => {
+                    const name = locale === "cs" ? river.name : river.name_en;
+                    const landmark = locale === "cs" ? river.landmark : river.landmark_en;
+                    const pct =
+                      river.total > 0
+                        ? Math.min(100, Math.round((river.collected / river.total) * 100))
+                        : 0;
+                    return (
+                      <article
+                        key={river.key}
+                        className={`achievement-river ${
+                          river.earned ? "achievement-river--earned" : "achievement-river--locked"
+                        }`}
+                        data-testid={`achievement-river-${river.key}`}
+                        data-earned={river.earned ? "true" : "false"}
+                      >
+                        <img
+                          className="achievement-river__img"
+                          src={river.image_url}
+                          alt={`${name} - ${landmark}`}
+                          loading="lazy"
+                        />
+                        <div className="achievement-river__body">
+                          <strong>{name}</strong>
+                          <span className="achievement-river__landmark">{landmark}</span>
+                          <div className="progress-bar progress-bar--small">
+                            <div
+                              className="progress-bar__fill"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="achievement-river__progress">
+                            {river.earned
+                              ? t("achievements.completed")
+                              : t("achievements.progress", {
+                                  collected: river.collected,
+                                  total: river.total,
+                                })}
+                          </span>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
         </div>
 
         <div className="profile-card" data-testid="stats-card">
