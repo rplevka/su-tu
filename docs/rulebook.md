@@ -393,10 +393,12 @@ wording for badges the caller holds and the general wording for locked badges.
 | `four_seasons` | none | Meteorological seasons with at least one visit, target 4 | 4 |
 | `monthly_visits` | `threshold` | Largest visit count in one local calendar month | 5 |
 
-Date and time metrics use `Europe/Prague` local dates and times. Daily streaks
-use consecutive local dates; weekly streaks use consecutive Monday-start ISO
-weeks. Streak badges use the longest run in the user's current visit history,
-so a later gap does not remove them while the supporting visits remain. A
+Date and time metrics convert each visit to the local timezone of the POI's
+country: `CZ` uses `Europe/Prague`, `SK` uses `Europe/Bratislava`, and missing
+or unknown countries fall back to `Europe/Prague`. Daily streaks use
+consecutive local dates; weekly streaks use consecutive Monday-start ISO weeks.
+Streak badges use the longest run in the user's current visit history, so a
+later gap does not remove them while the supporting visits remain. A
 returned or soft-deleted visit removes its contribution immediately. The 41
 seeded names are the Czech and English award names in migration
 `010_achievement_definitions`.

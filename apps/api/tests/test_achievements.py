@@ -4,10 +4,12 @@ import uuid
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import text
 
+from app.modules.gamification import achievements as achievements_module
 from app.modules.gamification.achievements import (
     RIVER_BADGES,
     _river_badge_for_metadata,
@@ -219,6 +221,31 @@ def test_becva_aliases_share_one_badge():
     )
     assert [badge.key for badge in badges] == ["becva"]
     assert normalize_river_name("Vsetínská Bečva") == "vsetinska becva"
+
+
+def test_activity_timezones_follow_poi_country():
+    assert achievements_module._timezone_for_country("CZ").key == "Europe/Prague"
+    assert achievements_module._timezone_for_country("SK").key == "Europe/Bratislava"
+    assert achievements_module._timezone_for_country("sk").key == "Europe/Bratislava"
+    assert achievements_module._timezone_for_country(None).key == "Europe/Prague"
+
+
+def test_activity_time_metrics_use_poi_country_timezone(monkeypatch):
+    monkeypatch.setitem(
+        achievements_module._COUNTRY_TIMEZONES,
+        "XX",
+        ZoneInfo("America/New_York"),
+    )
+    rows = [
+        (1, 1, datetime(2026, 1, 5, 4, 30, tzinfo=UTC), "pramen", "XX"),
+        (2, 1, datetime(2026, 1, 5, 10, 30, tzinfo=UTC), "pramen", "XX"),
+    ]
+    stats = achievements_module._compute_activity_stats(rows)
+    assert stats.weekend_visit is True
+    assert stats.early_visit is True
+    assert stats.best_daily_streak == 2
+    assert stats.seasons == 1
+    assert stats.monthly_visits == 2
 
 
 def test_river_rows_sort_by_completion_ratio():
@@ -526,6 +553,12 @@ async def test_activity_badges_progress_and_earned_from_seeded_definitions(clien
         assert activities["daily_streak_3"]["description_en"] == (
             "Visit at least one place 3 days in a row."
         )
+        assert activities["fun_early_bird"]["description"] == (
+            "Navštivte místo před 9:00 místního času."
+        )
+        assert activities["fun_early_bird"]["description_en"] == (
+            "Visit a place before 09:00 local time."
+        )
         assert unique_places_1["group_key"] == "unique_places"
         assert unique_places_1["metric"] == "unique_places"
         assert unique_places_1["value"] == 3
@@ -672,7 +705,7 @@ async def test_activity_definitions_can_be_edited_and_disabled_in_db(client, db_
 
 
 @pytest.mark.asyncio
-async def test_streak_badges_use_prague_calendar_days_and_weeks(client, db_session):
+async def test_streak_badges_use_local_calendar_days_and_weeks(client, db_session):
     user_id, token = await _register_and_login(client, "streak")
     poi_ids: list[int] = []
     try:
