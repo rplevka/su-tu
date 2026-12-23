@@ -214,6 +214,71 @@ export async function fetchMyPoints(
   return (await res.json()) as PointsHistoryResponse;
 }
 
+export type AchievementsMeResponse = {
+  earned: EarnedAchievement[];
+  rivers: RiverAchievement[];
+  summary: AchievementsSummary;
+};
+
+export type RiverAchievement = {
+  key: string;
+  name: string;
+  name_en: string;
+  landmark: string;
+  landmark_en: string;
+  image_url: string;
+  collected: number;
+  total: number;
+  earned: boolean;
+  earned_at?: string | null;
+};
+
+export type EarnedAchievement = {
+  key: string;
+  kind: "river_completion" | "top_collector" | "region_top" | "poi_podium";
+  name: string;
+  name_en: string;
+  image_url: string;
+  earned_at?: string | null;
+  tier?: number | null;
+  poi_id?: number | null;
+  poi_name?: string | null;
+  region?: string | null;
+  points?: number | null;
+  collected?: number | null;
+  total?: number | null;
+};
+
+export type AchievementsSummary = {
+  total_earned: number;
+  river_badges: number;
+  rivers_completed: number;
+  rivers_total: number;
+  podium_badges: number;
+  top_collector: boolean;
+  region_top: string[];
+};
+
+/** GET /achievements/me - earned badges plus river progress for the profile. */
+export async function fetchMyAchievements(): Promise<AchievementsMeResponse> {
+  const res = await apiFetch("/achievements/me");
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`GET /achievements/me failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as AchievementsMeResponse;
+}
+
+/** Resolve a static badge path against the API host root. */
+export function assetUrl(path: string): string {
+  const base = getApiBase();
+  const root = base.endsWith("/api/v1") ? base.slice(0, -7) : base;
+  return `${root}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 export type MeResponse = {
   id: number;
   email: string;
