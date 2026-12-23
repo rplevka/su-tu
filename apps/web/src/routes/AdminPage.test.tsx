@@ -11,10 +11,12 @@ const apiPath = path.join(here, "..", "lib", "api.ts");
 const pagePath = path.join(here, "AdminPage.tsx");
 const mapPath = path.join(here, "..", "components", "AdminMovePinMap.tsx");
 const reviewMapPath = path.join(here, "..", "components", "AdminReviewMap.tsx");
+const cssPath = path.join(here, "..", "styles", "admin.css");
 const apiSrc = fs.readFileSync(apiPath, "utf8");
 const pageSrc = fs.readFileSync(pagePath, "utf8");
 const mapSrc = fs.readFileSync(mapPath, "utf8");
 const reviewMapSrc = fs.readFileSync(reviewMapPath, "utf8");
+const adminCssSrc = fs.readFileSync(cssPath, "utf8");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -331,6 +333,15 @@ describe("AdminPage review interface", () => {
     expect(reviewMapSrc).toContain("admin.reviewMapHint");
     expect(reviewMapSrc).toContain("admin.reviewMapUnavailable");
     expect(pageSrc).not.toContain("window.location.reload");
+  });
+
+  it("puts the review map above the list on narrow screens", () => {
+    const mobileCss = adminCssSrc.slice(adminCssSrc.indexOf("@media (max-width: 900px)"));
+    expect(mobileCss).toContain(".admin-review-panel");
+    expect(mobileCss).toContain("order: -1");
+    expect(mobileCss).toContain(".admin-review-list");
+    expect(mobileCss).toContain("order: 1");
+    expect(mobileCss).toContain("max-height: 55vh");
   });
 });
 
