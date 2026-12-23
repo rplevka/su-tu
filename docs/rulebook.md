@@ -24,6 +24,11 @@ even. For example, `39.5` becomes `40` and `38.5` becomes `38`.
   can be filtered by all time, the current year, the current month, and category.
 - Undo within 24 hours removes the visit and its points. The first-find rank and
   the revisit cooldown stay.
+- Completing all published confluences of an eligible major river earns its
+  landmark badge. The all-time top collector, the top collector in Czechia or
+  Slovakia, and the first three collectors at a confluence also earn badges.
+  Badges are computed live from current visits and points; undoing a visit
+  removes its badge.
 
 ## Shrnutí pro uživatele (česky)
 
@@ -41,6 +46,10 @@ even. For example, `39.5` becomes `40` and `38.5` becomes `38`.
   lze filtrovat za celou dobu, aktuální rok, aktuální měsíc a kategorii.
 - Undo do 24 hodin návštěvu i její body odebere. Pořadí prvního nálezu a cooldown
   pro opakovanou návštěvu zůstávají.
+- Dokončení všech publikovaných soutoků vybrané velké řeky přinese odznak s jejím
+  charakteristickým místem. Odznak dostane i celkový nejlepší sběratel, nejlepší
+  sběratel v Česku nebo na Slovensku a první tři sběratelé na soutoku. Odznaky se
+  počítají průběžně ze současných návštěv a bodů; vrácení návštěvy odznak odebere.
 
 ## Points for a visit
 
@@ -249,6 +258,66 @@ value      = round(100 * 1.583333...)
 
 The revisit at 1400 m shows half-to-even rounding: `39.5` becomes `40` because 40
 is the even neighbour.
+
+## Achievements and badges
+
+Profile achievements are computed on read, like the leaderboard. They do not
+change points and there is no achievement ledger. Undoing a visit removes badges
+that depended on it.
+
+`GET /achievements/me` returns the caller's earned badges, every river badge
+with `collected` and `total` progress, and summary counts. `<img>` artwork uses
+`/badges/<key>.svg`.
+
+### River completion badges
+
+A river badge is earned when the caller has a non-deleted visit to every
+published `soutok` POI in Czechia or Slovakia whose `metadata.river_a` or
+`metadata.river_b` normalizes to that river. Hidden and non-CZ/SK POIs do not
+count. Each badge keeps partial progress visible.
+
+Eligible rivers come from a curated catalog selected on 2026-12-23 from the
+published CZ/SK `soutok` dataset:
+
+1. Count each normalized `river_a` and `river_b` name.
+2. Exclude generic creek, mill race, canal, ditch, and nameless stream words such
+   as `potok`, `potůček`, `jarok`, `náhon`, `stoka`, `strouha`, `kanál`,
+   `příkop`, `svodnice`, `přítok`, and `rameno`.
+3. Keep the 12 names with at least 70 confluences. This cuts small creeks while
+   giving a balanced Czech and Slovak set: Vltava 174, Labe 169, Hron 135, Váh
+   100, Sázava 92, Morava 92, Odra 80, Torysa 76, Topľa 75, Ohře 75, Svratka 73,
+   and Hornád 73. The next name, Poprad, has 67.
+
+The catalog is static until re-curated, so existing badge keys and artwork stay
+stable as new OSM confluences arrive. Each river badge carries a hand-drawn SVG
+medallion with a characteristic landmark:
+
+| River | Landmark |
+|---|---|
+| Vltava | Karlův most a Pražský hrad |
+| Labe | Hrad Střekov |
+| Morava | Sloup Nejsvětější Trojice v Olomouci |
+| Sázava | Český Šternberk |
+| Ohře | Hrad Loket |
+| Odra | Dolní Vítkovice |
+| Svratka | Hrad Špilberk a Petrov |
+| Hron | Zvolenský zámok |
+| Váh | Trenčiansky hrad |
+| Hornád | Spišský hrad |
+| Torysa | Šarišský hrad |
+| Topľa | Bardejov |
+
+### Collector honor badges
+
+- **Top collector**: rank 1 on the all-time, all-category leaderboard with
+  positive points. Ties follow the leaderboard: lower `user_id` wins.
+- **Region top collector**: rank 1 by all-time points among POIs whose
+  `metadata.country` is `CZ` or `SK`; ties use lower `user_id`. In v1 each
+  app-country is a region. The region registry can later map to kraje without
+  changing the badge contract.
+- **Confluence podium**: every non-deleted visit whose `poi_visit_rank` is 1,
+  2, or 3 earns a gold, silver, or bronze finder badge for that POI. Deleted
+  visits do not earn a podium badge; the stored rank gap remains.
 
 ## Admin tunables
 
