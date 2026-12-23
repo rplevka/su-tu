@@ -49,11 +49,25 @@ describe("POI visit book", () => {
     expect(sheet).toContain("average_rating");
   });
 
+  it("opens the full visit log from the POI summary", () => {
+    const sheet = read(sheetPath);
+    expect(sheet).toContain('data-testid="open-visit-log"');
+    expect(sheet).toContain('data-testid="visit-log-screen"');
+    expect(sheet).toContain("visitLogOpen");
+    expect(sheet).toContain('t("detail.bookOpen"');
+    const summaryIdx = sheet.indexOf('data-testid="open-visit-log"');
+    const detailsIdx = sheet.indexOf('id="poi-sheet-details"');
+    expect(summaryIdx).toBeGreaterThan(-1);
+    expect(detailsIdx).toBeGreaterThan(-1);
+    expect(summaryIdx).toBeLessThan(detailsIdx);
+  });
+
   it("has localized book and review copy in both languages", () => {
     const en = read(enPath);
     const cs = read(csPath);
     for (const key of [
       "detail.bookTitle",
+      "detail.bookOpen",
       "detail.bookLoginHint",
       "detail.bookCount",
       "detail.bookLastVisit",

@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -218,6 +219,7 @@ export default function MapScreen({
   const [reviewComment, setReviewComment] = useState("");
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [visitLogOpen, setVisitLogOpen] = useState(false);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
   const sheetAnim = useRef(new Animated.Value(400)).current;
   const mapSource = useMemo(
@@ -317,6 +319,7 @@ export default function MapScreen({
     setReviewRating(0);
     setReviewComment("");
     setReviewMsg(null);
+    setVisitLogOpen(false);
   }, [selectedId]);
 
   useEffect(() => {
@@ -686,6 +689,7 @@ export default function MapScreen({
       )}
 
       {selected && (
+        <>
         <Animated.View
           style={[
             styles.detailCard,
@@ -842,8 +846,54 @@ export default function MapScreen({
               {reviewMsg}
             </Text>
           )}
-          <View style={styles.bookBox} testID="visit-book">
-            <Text style={styles.bookTitle}>{t("detail.bookTitle")}</Text>
+          <TouchableOpacity
+            style={styles.visitLogButton}
+            testID="open-visit-log"
+            accessibilityRole="button"
+            onPress={() => setVisitLogOpen(true)}
+          >
+            <Text style={styles.visitLogButtonText}>
+              {book
+                ? t("detail.bookOpen", { count: book.visit_count })
+                : bookLoading
+                  ? t("common.loading")
+                  : t("detail.bookTitle")}
+            </Text>
+          </TouchableOpacity>
+          {!userLocation && !selectedCollected && (
+            <Text style={styles.collectHint} testID="collect-hint">
+              {t("detail.locateToEnable")}
+            </Text>
+          )}
+          <TouchableOpacity onPress={closeDetail} accessibilityRole="button">
+            <Text style={styles.detailClose}>{t("map.close")}</Text>
+          </TouchableOpacity>
+          </ScrollView>
+        </Animated.View>
+        <Modal
+          visible={visitLogOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setVisitLogOpen(false)}
+          testID="visit-log-screen"
+        >
+          <View style={styles.visitLogBackdrop}>
+            <View style={styles.visitLogCard}>
+              <View style={styles.visitLogHeader}>
+                <Text style={styles.bookTitle}>{t("detail.bookTitle")}</Text>
+                <TouchableOpacity
+                  onPress={() => setVisitLogOpen(false)}
+                  testID="visit-log-close"
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.detailClose}>{t("map.close")}</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                style={styles.visitLogScroll}
+                contentContainerStyle={styles.visitLogContent}
+              >
+                <View style={styles.bookBox} testID="visit-book">
             {bookLoading && (
               <Text style={styles.detailMeta}>{t("common.loading")}</Text>
             )}
@@ -901,16 +951,11 @@ export default function MapScreen({
               </>
             )}
           </View>
-          {!userLocation && !selectedCollected && (
-            <Text style={styles.collectHint} testID="collect-hint">
-              {t("detail.locateToEnable")}
-            </Text>
-          )}
-          <TouchableOpacity onPress={closeDetail} accessibilityRole="button">
-            <Text style={styles.detailClose}>{t("map.close")}</Text>
-          </TouchableOpacity>
-          </ScrollView>
-        </Animated.View>
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+        </>
       )}
     </View>
   );
@@ -1080,6 +1125,37 @@ const styles = StyleSheet.create({
   },
   bookEntryName: { fontSize: 13, fontWeight: "600", color: "#0f172a" },
   bookStars: { fontSize: 13, color: "#f59e0b", marginTop: 2 },
+  visitLogButton: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#f8fafc",
+  },
+  visitLogButtonText: { color: "#1e40af", fontSize: 13, fontWeight: "700" },
+  visitLogBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "flex-end",
+  },
+  visitLogCard: {
+    maxHeight: "86%",
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    padding: 16,
+  },
+  visitLogHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  visitLogScroll: { marginTop: 8 },
+  visitLogContent: { paddingBottom: 16 },
   detailName: { fontSize: 16, fontWeight: "600" },
   detailMeta: { fontSize: 13, color: "#475569", marginTop: 2 },
   detailPoints: { fontSize: 13, color: "#1e40af", marginTop: 2, fontWeight: "600" },

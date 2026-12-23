@@ -490,6 +490,12 @@ Admin (role=admin):
                                  url is the only place the raw token appears
   GET  /admin/invitations?status=all|pending|used|revoked|expired&limit=&offset=
   POST /admin/invitations/{id}/revoke   (used or already revoked 409)
+  GET  /admin/users?q=&status=all|active|inactive&limit=&offset=
+                                 -> {items, total, limit, offset}
+  PATCH /admin/users/{id}       {is_active} (cannot deactivate self 409)
+  GET  /admin/users/{id}/visits?limit=&offset=  (includes rejected rows)
+  DELETE /admin/visits/{id}     (soft delete + ledger reversal)
+  POST /admin/visits/{id}/reject  (alias for DELETE)
 ```
 
 ### 13.2 Idempotency
@@ -825,6 +831,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-13 | OSM spring nodes and wiki-sourced seed coordinates are authoritative; calculated stream sources are subordinate and suppressed by matching spring name or 100 m proximity | User treats OSM and wiki coordinates as source of truth; an official-registry-only tier would drop valid mapped springs | Yes - add a stricter quality tier or adjust the guard | 350 pins sat exactly on a confluence and 4,435 rows came from the mouth-biased first-member method; the previous fixture has the same coordinates, so a revert would not help; real springs and confluences stay published | Yes - restore selected rows from the two stream-source backup snapshots |
 | 2026-12-12 | Dataset expands from Czechia to Czechia and Slovakia across confluences, springs, and stream sources; metadata.country is physical location from boundary polygons and may be null outside both; Slovakia rollback hides rows and keeps visits | User requested the neighboring dataset; same PBF pipeline and schemas, no client contract change; physical country supports future country filters without trusting border-spill extracts | Yes - hide rows with country=SK; boundary assignment rerunnable |
 | 2026-12-22 | Connected stream sources also emit one way-component source per named component no relation anchors, anchored by a published confluence leaf and keyed `source_id=osm:way:<lowest way id>`; components without such a confluence stay skipped | The relation-only loop missed entire relationless stream components and same-name basins whose relation sits elsewhere, such as Dražovický potok, Lysovický potok, and the Slavkov Němčanský potok; OSM way direction is not trusted to guess an unanchored mouth | Yes - recompute fixture and reload; hide or delete `osm:way:%` rows to roll back |
+| 2026-12-21 | Admin user and submission moderation: searchable user list with stats, activate/deactivate accounts, per-user visit list including rejected rows, reject visit as soft delete plus ledger reversal; visit log opens from the POI detail sheet visit count on web and mobile | Gives admins moderation control without erasing audit rows; deactivation blocks logins and access tokens, self-deactivation is rejected; rejected visits leave stats, leaderboard and visit book while the row remains for audit; the visit log modal keeps the POI detail sheet compact | Yes - add hard delete, role management, or restore if needed |
 
 Append new rows when future sessions change direction - do not edit history.
 
