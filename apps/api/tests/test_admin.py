@@ -121,6 +121,9 @@ async def test_admin_requires_auth(client: AsyncClient):
     assert r.status_code == 401, r.text
     assert r.json()["code"] == "UNAUTHORIZED"
 
+    r = await client.get("/api/v1/admin/staging/candidates")
+    assert r.status_code == 401, r.text
+
     r = await client.patch("/api/v1/admin/staging/1", json={"action": "reject"})
     assert r.status_code == 401, r.text
     assert r.json()["code"] == "UNAUTHORIZED"
@@ -142,6 +145,9 @@ async def test_admin_forbidden_for_user(client: AsyncClient):
     assert "type" in j
     assert "title" in j
     assert "detail" in j
+
+    r = await client.get("/api/v1/admin/staging/candidates", headers=headers)
+    assert r.status_code == 403, r.text
 
     r = await client.patch(
         "/api/v1/admin/staging/1", headers=headers, json={"action": "reject"}
@@ -168,7 +174,7 @@ async def test_admin_staging_list(client: AsyncClient, db_session):
     token, _ = await _make_admin(client, db_session)
     headers = {"Authorization": f"Bearer {token}"}
     suffix = uuid.uuid4().hex[:6]
-    s1 = await _insert_staging(db_session, f"Staging List A {suffix}", lon=14.51, lat=50.01)
+    s1 = await _insert_staging(db_session, f"Staging List Á {suffix}", lon=14.51, lat=50.01)
     s2 = await _insert_staging(db_session, f"Staging List B {suffix}", lon=14.52, lat=50.02)
     s3 = await _insert_staging(
         db_session, f"Staging List C {suffix}", lon=14.53, lat=50.03, status="rejected"
@@ -188,6 +194,34 @@ async def test_admin_staging_list(client: AsyncClient, db_session):
         )
         assert r.status_code == 200
         assert len(r.json()["items"]) == 1
+
+        # name filter is case-insensitive and matches substring
+        r = await client.get(
+            "/api/v1/admin/staging",
+            headers=headers,
+            params={"status": "pending", "name": f"list a {suffix}"},
+        )
+        assert r.status_code == 200, r.text
+        filtered = r.json()
+        filtered_ids = {item["id"] for item in filtered["items"]}
+        assert s1 in filtered_ids
+        assert s2 not in filtered_ids
+        assert filtered["total"] == 1
+
+        # admin map candidate endpoint returns compact pending points only
+        r = await client.get("/api/v1/admin/staging/candidates", headers=headers)
+        assert r.status_code == 200, r.text
+        candidates = r.json()
+        candidate_by_id = {item["id"]: item for item in candidates["items"]}
+        assert s1 in candidate_by_id
+        assert s2 in candidate_by_id
+        assert s3 not in candidate_by_id
+        assert candidates["total"] == len(candidates["items"])
+        candidate = candidate_by_id[s1]
+        assert candidate["name"] == f"Staging List Á {suffix}"
+        assert candidate["lon"] == pytest.approx(14.51)
+        assert candidate["lat"] == pytest.approx(50.01)
+        assert "metadata" not in candidate
 
         r = await client.get("/api/v1/admin/staging?status=rejected", headers=headers)
         assert r.status_code == 200
@@ -300,6 +334,40 @@ async def test_admin_approve_validates_category_and_coords(client: AsyncClient, 
     )
     assert r.status_code == 404
     assert r.json()["code"] == "NOT_FOUND"
+
+
+async def test_admin_approve_with_new_position(client: AsyncClient, db_session):
+    token, _ = await _make_admin(client, db_session)
+    headers = {"Authorization": f"Bearer {token}"}
+    suffix = uuid.uuid4().hex[:6]
+    sid = await _insert_staging(
+        db_session, f"Approve Moved {suffix}", lon=14.60, lat=50.10
+    )
+    poi_id = None
+    try:
+        r = await client.patch(
+            f"/api/v1/admin/staging/{sid}",
+            headers=headers,
+            json={"action": "approve", "lon": 14.61, "lat": 50.11},
+        )
+        assert r.status_code == 201, r.text
+        poi = r.json()["poi"]
+        poi_id = poi["id"]
+        assert poi["lon"] == pytest.approx(14.61)
+        assert poi["lat"] == pytest.approx(50.11)
+        result = await db_session.execute(
+            text("SELECT ST_X(geom::geometry), ST_Y(geom::geometry) FROM pois WHERE id=:i"),
+            {"i": poi_id},
+        )
+        row = result.fetchone()
+        assert row is not None
+        assert row[0] == pytest.approx(14.61)
+        assert row[1] == pytest.approx(50.11)
+    finally:
+        if poi_id is not None:
+            await _cleanup_poi(db_session, poi_id)
+        await _cleanup_staging(db_session, sid)
+        await clear_cache()
 
 
 # ---------------------------------------------------------------------------

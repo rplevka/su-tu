@@ -480,7 +480,8 @@ Users:
 
 Admin (role=admin):
   POST /admin/ingest/run
-  GET  /admin/staging?status=pending
+  GET  /admin/staging?status=pending&name=
+  GET  /admin/staging/candidates (compact pending map points)
   PATCH /admin/staging/{id}     {action: approve|hide|move, geom?, metadata?}
   PATCH /admin/pois/{id}        {geom, status, metadata}
   PATCH /admin/categories/{slug} {config}

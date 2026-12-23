@@ -10,9 +10,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const apiPath = path.join(here, "..", "lib", "api.ts");
 const pagePath = path.join(here, "AdminPage.tsx");
 const mapPath = path.join(here, "..", "components", "AdminMovePinMap.tsx");
+const reviewMapPath = path.join(here, "..", "components", "AdminReviewMap.tsx");
+const cssPath = path.join(here, "..", "styles", "admin.css");
 const apiSrc = fs.readFileSync(apiPath, "utf8");
 const pageSrc = fs.readFileSync(pagePath, "utf8");
 const mapSrc = fs.readFileSync(mapPath, "utf8");
+const reviewMapSrc = fs.readFileSync(reviewMapPath, "utf8");
+const adminCssSrc = fs.readFileSync(cssPath, "utf8");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -42,6 +46,37 @@ describe("admin staging api client (api.ts)", () => {
     const data = await listStaging("pending", 20, 0);
     expect(data).toEqual({ items: [], total: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("listStaging sends a trimmed name filter and omits blank names", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: unknown) => {
+        urls.push(String(url));
+        return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 });
+      }),
+    );
+    await listStaging("pending", 20, 0, "  Punkva ");
+    await listStaging("pending", 20, 0, "   ");
+    expect(urls[0]).toContain("/admin/staging");
+    expect(urls[0]).toContain("name=Punkva");
+    expect(urls[1]).not.toContain("name=");
+  });
+
+  it("reviewStaging sends optional coordinates with approve", async () => {
+    let body: Record<string, unknown> | null = null;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init?: RequestInit) => {
+        body = JSON.parse(String(init?.body ?? "{}"));
+        return new Response(JSON.stringify({ staging: { id: 42, status: "approved" } }), {
+          status: 201,
+        });
+      }),
+    );
+    await reviewStaging(42, "approve", { lat: 49.3724, lon: 16.7297 });
+    expect(body).toEqual({ action: "approve", lat: 49.3724, lon: 16.7297 });
   });
 
   it("reviewStaging sends PATCH with action and throws status plus body slice on failure", async () => {
@@ -282,6 +317,59 @@ describe("AdminPage invitations", () => {
   });
 });
 
+describe("AdminPage review interface", () => {
+  it("has a name filter and a selected-point review with map", () => {
+    for (const id of [
+      "staging-name-filter",
+      "staging-filter-apply",
+      "staging-filter-clear",
+      "staging-review-panel",
+      "staging-review-approve",
+      "staging-review-reject",
+      "staging-review-empty",
+      "staging-review-reset",
+      "staging-review-coords",
+      "staging-select-",
+    ]) {
+      expect(pageSrc).toContain(id);
+    }
+    expect(pageSrc).toContain("AdminReviewMap");
+    expect(pageSrc).toContain("applyStagingNameFilter");
+    expect(pageSrc).toContain('listStaging("pending", 50, 0, name)');
+    expect(pageSrc).toContain("selectedStaging.metadata");
+    expect(pageSrc).toContain('t("admin.stagingNoMatch")');
+    expect(pageSrc).toContain('t("admin.reviewTitle")');
+    expect(pageSrc).toContain("handleStagingMapPick");
+    expect(pageSrc).toContain("handleResetStagingPosition");
+    expect(pageSrc).toContain('reviewStaging(id, "approve", picked)');
+    expect(pageSrc).toContain("stagingPositions");
+  });
+
+  it("renders an interactive MapLibre preview for the selected point", () => {
+    expect(reviewMapSrc).toContain('data-testid="admin-review-map"');
+    expect(reviewMapSrc).toContain("resolveMapStyle");
+    expect(reviewMapSrc).toContain("new maplibregl.Map");
+    expect(reviewMapSrc).toContain("new maplibregl.Marker");
+    expect(reviewMapSrc).toContain("map.on(\"click\"");
+    expect(reviewMapSrc).toContain("onPick");
+    expect(reviewMapSrc).toContain("targetLat");
+    expect(reviewMapSrc).toContain("targetLon");
+    expect(reviewMapSrc).toContain("flyTo");
+    expect(reviewMapSrc).toContain("admin.reviewMapHint");
+    expect(reviewMapSrc).toContain("admin.reviewMapUnavailable");
+    expect(pageSrc).not.toContain("window.location.reload");
+  });
+
+  it("puts the review map above the list on narrow screens", () => {
+    const mobileCss = adminCssSrc.slice(adminCssSrc.indexOf("@media (max-width: 900px)"));
+    expect(mobileCss).toContain(".admin-review-panel");
+    expect(mobileCss).toContain("order: -1");
+    expect(mobileCss).toContain(".admin-review-list");
+    expect(mobileCss).toContain("order: 1");
+    expect(mobileCss).toContain("max-height: 55vh");
+  });
+});
+
 describe("AdminPage layout", () => {
   it("uses a multi-purpose title and logical section anchors", () => {
     expect(pageSrc).toContain('t("admin.title")');
@@ -312,5 +400,22 @@ describe("AdminPage layout", () => {
     expect(mapSrc).toContain("data-testid=\"admin-move-map\"");
     expect(pageSrc).toContain("setMoveLat(nextLat.toFixed(6))");
     expect(pageSrc).toContain("setMoveLon(nextLon.toFixed(6))");
+  });
+
+  it("allows fullscreen on both admin review maps", () => {
+    expect(mapSrc).toContain("new maplibregl.FullscreenControl()");
+    expect(reviewMapSrc).toContain("new maplibregl.FullscreenControl()");
+    expect(mapSrc).toContain("ResizeObserver");
+    expect(reviewMapSrc).toContain("ResizeObserver");
+  });
+
+  it("prefills and auto-loads the move POI from the map fix-position link", () => {
+    expect(pageSrc).toContain("useSearchParams");
+    expect(pageSrc).toContain('searchParams.get("movePoi")');
+    expect(pageSrc).toContain("initialMovePoiId");
+    expect(pageSrc).toContain("initialMovePoiLoadedRef");
+    expect(pageSrc).toContain("loadMovePoi");
+    expect(pageSrc).toContain('window.location.hash !== "#admin-pois"');
+    expect(pageSrc).toContain("scrollIntoView");
   });
 });

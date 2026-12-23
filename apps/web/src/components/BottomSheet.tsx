@@ -36,8 +36,10 @@ type BottomSheetProps = {
   onClose: () => void;
   userPosition: GeoPosition | null;
   isCollected: boolean;
+  isAdmin?: boolean;
   pointsValue?: number | null;
   onCollected?: (visit: VisitSuccess) => void;
+  onFixPosition?: (poi: PoiFeature) => void;
 };
 
 export function BottomSheet({
@@ -45,8 +47,10 @@ export function BottomSheet({
   onClose,
   userPosition,
   isCollected,
+  isAdmin = false,
   pointsValue,
   onCollected,
+  onFixPosition,
 }: BottomSheetProps) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -439,6 +443,18 @@ export function BottomSheet({
             >
               {collectMsg}
             </div>
+          )}
+
+          {isAdmin && onFixPosition && (
+            <button
+              type="button"
+              className="btn btn--secondary poi-sheet__fix-position"
+              data-testid="fix-position-btn"
+              onClick={() => onFixPosition(poi)}
+            >
+              <Icon name="map" size={18} />
+              <span>{t("detail.fixPosition")}</span>
+            </button>
           )}
 
           <div className="poi-sheet__secondary">

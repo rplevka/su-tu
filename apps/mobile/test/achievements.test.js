@@ -43,6 +43,18 @@ describe("mobile achievement badges", () => {
     );
   });
 
+  it("renders remote badge artwork as SVG, not raster Image", () => {
+    const src = read("src/App.tsx");
+    assert.ok(src.includes('import { SvgUri } from "react-native-svg"'), "missing SvgUri import");
+    assert.ok(src.includes("<SvgUri"), "badge artwork must use SvgUri");
+    assert.ok(src.includes("uri={assetUrl(badge.image_url)}"), "honor badge must load SVG URL");
+    assert.ok(src.includes("uri={assetUrl(river.image_url)}"), "river badge must load SVG URL");
+    assert.ok(
+      !/source=\{\{\s*uri:\s*assetUrl\((?:badge|river)\.image_url\)/.test(src),
+      "badge artwork must not use Image with an SVG URL",
+    );
+  });
+
   it("loads achievements with points and board while gated to profile", () => {
     const src = read("src/App.tsx");
     assert.ok(src.includes("async function loadAchievements"));

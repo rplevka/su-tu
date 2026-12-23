@@ -939,16 +939,48 @@ export type StagingListResponse = {
 
 export type StagingReviewAction = "approve" | "reject";
 
-/** GET /admin/staging?status=&limit=&offset= - admin staging review list (§6.4, §13.1). */
+export type StagingReviewCoords = {
+  lat: number;
+  lon: number;
+};
+
+export type StagingCandidatePoint = {
+  id: number;
+  name: string;
+  category_slug: string;
+  confidence: string;
+  lon: number;
+  lat: number;
+  source: string;
+  source_id?: string | null;
+  reason?: string | null;
+};
+
+export type StagingCandidatesResponse = {
+  items: StagingCandidatePoint[];
+  total: number;
+};
+
+/** GET /admin/staging/candidates - compact pending staging points for admin map. */
+export async function fetchStagingCandidates(): Promise<StagingCandidatesResponse> {
+  const res = await apiFetch("/admin/staging/candidates");
+  if (!res.ok) return apiFailure(res, "GET /admin/staging/candidates failed");
+  return (await res.json()) as StagingCandidatesResponse;
+}
+
+/** GET /admin/staging?status=&limit=&offset=&name= - admin staging review list (§6.4, §13.1). */
 export async function listStaging(
   status = "pending",
   limit = 20,
   offset = 0,
+  name?: string,
 ): Promise<StagingListResponse> {
   const q = new URLSearchParams();
   if (status) q.set("status", status);
   if (limit != null) q.set("limit", String(limit));
   if (offset != null) q.set("offset", String(offset));
+  const trimmedName = name?.trim();
+  if (trimmedName) q.set("name", trimmedName);
   const suffix = q.toString() ? `?${q.toString()}` : "";
   const res = await apiFetch(`/admin/staging${suffix}`);
   if (!res.ok) return apiFailure(res, "GET /admin/staging failed");
@@ -960,10 +992,16 @@ export async function listStaging(
 export async function reviewStaging(
   id: number,
   action: StagingReviewAction,
+  coords?: StagingReviewCoords,
 ): Promise<unknown> {
+  const payload: Record<string, unknown> = { action };
+  if (coords) {
+    payload.lat = coords.lat;
+    payload.lon = coords.lon;
+  }
   const res = await apiFetch(`/admin/staging/${id}`, {
     method: "PATCH",
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) return apiFailure(res, "PATCH /admin/staging/${id} failed");
   try {

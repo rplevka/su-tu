@@ -266,8 +266,9 @@ change points and there is no achievement ledger. Undoing a visit removes badges
 that depended on it.
 
 `GET /achievements/me` returns the caller's earned badges, every river badge
-with `collected` and `total` progress, and summary counts. `<img>` artwork uses
-`/badges/<key>.svg`.
+with `collected` and `total` progress, and summary counts. River badges are
+ordered by completion ratio from highest to lowest, with ties broken by the
+collected confluence count. `<img>` artwork uses `/badges/<key>.svg`.
 
 ### River completion badges
 

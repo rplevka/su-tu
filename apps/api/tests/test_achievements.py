@@ -11,6 +11,7 @@ from sqlalchemy import text
 from app.modules.gamification.achievements import (
     RIVER_BADGES,
     _river_badge_for_metadata,
+    _sort_river_rows,
     normalize_river_name,
 )
 
@@ -187,6 +188,25 @@ def test_becva_aliases_share_one_badge():
     assert normalize_river_name("Vsetínská Bečva") == "vsetinska becva"
 
 
+def test_river_rows_sort_by_completion_ratio():
+    rows = [
+        {"key": "zero", "collected": 0, "total": 10},
+        {"key": "half", "collected": 1, "total": 2},
+        {"key": "full", "collected": 3, "total": 3},
+        {"key": "half-more", "collected": 2, "total": 4},
+        {"key": "low", "collected": 2, "total": 10},
+        {"key": "empty", "collected": 0, "total": 0},
+    ]
+    assert [row["key"] for row in _sort_river_rows(rows)] == [
+        "full",
+        "half-more",
+        "half",
+        "low",
+        "zero",
+        "empty",
+    ]
+
+
 @pytest.mark.asyncio
 async def test_achievements_me_requires_auth(client):
     r = await client.get("/api/v1/achievements/me")
@@ -231,6 +251,11 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
         data = r.json()
         rivers = {badge["key"]: badge for badge in data["rivers"]}
         assert len(rivers) == 32
+        ratios = [
+            row["collected"] / row["total"] if row["total"] else 0.0
+            for row in data["rivers"]
+        ]
+        assert ratios == sorted(ratios, reverse=True)
         vltava = rivers["vltava"]
         assert vltava["total"] == len(poi_ids)
         assert vltava["collected"] == 1
