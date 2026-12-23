@@ -939,6 +939,11 @@ export type StagingListResponse = {
 
 export type StagingReviewAction = "approve" | "reject";
 
+export type StagingReviewCoords = {
+  lat: number;
+  lon: number;
+};
+
 /** GET /admin/staging?status=&limit=&offset=&name= - admin staging review list (§6.4, §13.1). */
 export async function listStaging(
   status = "pending",
@@ -963,10 +968,16 @@ export async function listStaging(
 export async function reviewStaging(
   id: number,
   action: StagingReviewAction,
+  coords?: StagingReviewCoords,
 ): Promise<unknown> {
+  const payload: Record<string, unknown> = { action };
+  if (coords) {
+    payload.lat = coords.lat;
+    payload.lon = coords.lon;
+  }
   const res = await apiFetch(`/admin/staging/${id}`, {
     method: "PATCH",
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) return apiFailure(res, "PATCH /admin/staging/${id} failed");
   try {
