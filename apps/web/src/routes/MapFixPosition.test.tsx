@@ -22,6 +22,12 @@ describe("game map fix-position overlay", () => {
     expect(mapView).toContain("fixTargetMarkerRef");
     expect(mapView).toContain("map-container--fixing");
     expect(mapCss).toContain(".map-container--fixing");
+    expect(mapCss).toMatch(
+      /\.map-container--fixing \.maplibregl-canvas\s*\{[^}]*cursor:\s*crosshair;/,
+    );
+    expect(mapCss).toMatch(
+      /\.map-container--fixing \.maplibregl-marker\s*\{[^}]*pointer-events:\s*none;/,
+    );
   });
 
   it("lets fix mode take precedence over candidate point clicks", () => {
@@ -57,9 +63,26 @@ describe("MapPage game map fix-position flow", () => {
     expect(mapPage).toContain('data-testid="fix-position-error"');
     expect(mapPage).toContain('data-testid="fix-position-success"');
     expect(mapPage).toContain("disabled={!fixMoved || fixSaving}");
+    const saveStart = mapPage.indexOf("const handleSaveFixPosition");
+    expect(saveStart).toBeGreaterThan(-1);
+    const saveBlock = mapPage.slice(saveStart, saveStart + 1600);
+    expect(saveBlock).toContain("if (!fixTarget || !fixMoved) return;");
+    expect(saveBlock).toContain("await patchPoi(id, { lat, lon })");
     expect(mapPage).toContain("setFixError(userMessage(e, t))");
     expect(mapPage).toContain("setFixSuccess(t(\"detail.movedTo\"");
     expect(mapPage).toContain("poi={fixTarget ? null : selected}");
+  });
+
+  it("keeps fix mode and selected POI unchanged when save fails", () => {
+    const saveStart = mapPage.indexOf("const handleSaveFixPosition");
+    const catchStart = mapPage.indexOf("} catch (e) {", saveStart);
+    const catchEnd = mapPage.indexOf("} finally {", catchStart);
+    expect(catchStart).toBeGreaterThan(saveStart);
+    expect(catchEnd).toBeGreaterThan(catchStart);
+    const catchBlock = mapPage.slice(catchStart, catchEnd);
+    expect(catchBlock).toContain("setFixError(userMessage(e, t))");
+    expect(catchBlock).not.toContain("setFixTarget(null)");
+    expect(catchBlock).not.toContain("setSelected");
   });
 
   it("keeps fix-position labels in both languages", () => {
