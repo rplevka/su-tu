@@ -233,6 +233,7 @@ export type ActivityAchievement = {
   value: number;
   target: number;
   earned: boolean;
+  earned_pct: number;
   earned_at?: string | null;
 };
 
@@ -246,6 +247,7 @@ export type RiverAchievement = {
   collected: number;
   total: number;
   earned: boolean;
+  earned_pct: number;
   earned_at?: string | null;
 };
 

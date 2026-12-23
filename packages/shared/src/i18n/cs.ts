@@ -264,6 +264,8 @@ export const cs: Record<keyof typeof en, string> = {
   "achievements.rule.weekendVisit": "Navstivte v sobotu nebo v nedeli",
   "achievements.rule.earlyVisit": "Navstivte pred 9:00 praveho casu",
   "achievements.rule.fourSeasons": "Navstivte ve vsech ctyrech rocnich obdobi",
+  "achievements.percentAchieved": "{pct} % uzivatelu to dokazalo",
+  "achievements.percentYouEarned": "Jste mezi {pct} % uzivatelu, kteri to dokazali",
   "achievements.emptyHonors": "Zatim zadne sberatelske pocty. Vedte celkovy zebricek, svuj region, nebo skoncte do prvnich tri na soutoku.",
   "achievements.topCollector": "Nejlepsi sberatel",
   "achievements.topCollectorDetail": "Celkovy vudce - {points} bodu",

@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.auth.models import User
 from app.modules.gamification import service as gamification_service
 from app.modules.gamification.models import AchievementDefinition
 from app.modules.pois.models import Category, Poi
@@ -429,6 +430,19 @@ def _rule_threshold(rule: dict[str, Any]) -> int | None:
     return threshold if threshold > 0 else None
 
 
+async def _active_user_count(session: AsyncSession) -> int:
+    result = await session.execute(
+        select(func.count()).select_from(User).where(User.is_active.is_(True))
+    )
+    return int(result.scalar_one())
+
+
+def _earned_pct(earned_users: int, total_users: int) -> int:
+    if total_users <= 0:
+        return 0
+    return round(100 * earned_users / total_users)
+
+
 def _evaluate_activity_rule(
     rule: dict[str, Any], stats: _ActivityStats
 ) -> tuple[str, int, int] | None:
@@ -482,6 +496,8 @@ def _evaluate_activity_rule(
 async def _activity_progress(
     session: AsyncSession,
     user_id: int,
+    *,
+    total_users: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     definition_rows = await session.execute(
         select(AchievementDefinition)
@@ -494,6 +510,7 @@ async def _activity_progress(
 
     visit_rows = await session.execute(
         select(
+            Visit.user_id,
             Visit.poi_id,
             Visit.poi_visit_rank,
             Visit.visited_at,
@@ -501,15 +518,24 @@ async def _activity_progress(
             Poi.metadata_["country"].astext,
         )
         .select_from(Visit)
+        .join(User, User.id == Visit.user_id)
         .join(Poi, Poi.id == Visit.poi_id)
         .join(Category, Category.id == Poi.category_id)
         .where(
-            Visit.user_id == user_id,
             Visit.deleted_at.is_(None),
             Poi.status == "published",
+            User.is_active.is_(True),
         )
     )
-    stats = _compute_activity_stats(list(visit_rows.all()))
+    rows_by_user: dict[int, list[Any]] = defaultdict(list)
+    for row in visit_rows.all():
+        rows_by_user[int(row[0])].append(
+            (row[1], row[2], row[3], row[4], row[5])
+        )
+    stats_by_user = {
+        uid: _compute_activity_stats(rows) for uid, rows in rows_by_user.items()
+    }
+    stats = stats_by_user.get(user_id) or _compute_activity_stats([])
 
     activity_rows: list[dict[str, Any]] = []
     earned_rows: list[dict[str, Any]] = []
@@ -520,6 +546,11 @@ async def _activity_progress(
             continue
         metric, value, target = evaluated
         earned = value >= target
+        earned_users = 0
+        for other_stats in stats_by_user.values():
+            other = _evaluate_activity_rule(rule, other_stats)
+            if other is not None and other[1] >= other[2]:
+                earned_users += 1
         activity_rows.append(
             {
                 "key": definition.key,
@@ -533,6 +564,7 @@ async def _activity_progress(
                 "value": value,
                 "target": target,
                 "earned": earned,
+                "earned_pct": _earned_pct(earned_users, total_users),
                 "earned_at": None,
             }
         )
@@ -599,10 +631,13 @@ def _sort_river_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 async def _river_progress(
     session: AsyncSession,
     user_id: int,
+    *,
+    total_users: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     totals = {badge.key: 0 for badge in RIVER_BADGES}
     collected = {badge.key: 0 for badge in RIVER_BADGES}
     latest: dict[str, datetime] = {}
+    poi_badges: dict[int, tuple[RiverBadge, ...]] = {}
 
     visit_rows = await session.execute(
         select(Visit.poi_id, func.max(Visit.visited_at))
@@ -621,7 +656,9 @@ async def _river_progress(
         )
     )
     for poi_id, metadata in poi_rows.all():
-        for badge in _river_badge_for_metadata(metadata):
+        badges = _river_badge_for_metadata(metadata)
+        poi_badges[int(poi_id)] = badges
+        for badge in badges:
             totals[badge.key] += 1
             visited_at = visited_by_poi.get(int(poi_id))
             if visited_at is not None:
@@ -630,6 +667,25 @@ async def _river_progress(
                 if current is None or visited_at > current:
                     latest[badge.key] = visited_at
 
+    cohort_rows = await session.execute(
+        select(Visit.user_id, Visit.poi_id)
+        .distinct()
+        .join(User, User.id == Visit.user_id)
+        .join(Poi, Poi.id == Visit.poi_id)
+        .join(Category, Category.id == Poi.category_id)
+        .where(
+            Visit.deleted_at.is_(None),
+            Category.slug == "soutok",
+            Poi.status == "published",
+            Poi.metadata_["country"].astext.in_(("CZ", "SK")),
+            User.is_active.is_(True),
+        )
+    )
+    cohort_counts: dict[int, Counter[str]] = defaultdict(Counter)
+    for cohort_user_id, cohort_poi_id in cohort_rows.all():
+        for badge in poi_badges.get(int(cohort_poi_id), ()):
+            cohort_counts[int(cohort_user_id)][badge.key] += 1
+
     river_rows: list[dict[str, Any]] = []
     earned_rows: list[dict[str, Any]] = []
     for badge in RIVER_BADGES:
@@ -637,6 +693,13 @@ async def _river_progress(
         got = collected[badge.key]
         earned = total > 0 and got == total
         earned_at = latest.get(badge.key) if earned else None
+        earned_users = 0
+        if total > 0:
+            earned_users = sum(
+                1
+                for counts in cohort_counts.values()
+                if counts.get(badge.key, 0) == total
+            )
         river_rows.append(
             {
                 "key": badge.key,
@@ -648,6 +711,7 @@ async def _river_progress(
                 "collected": got,
                 "total": total,
                 "earned": earned,
+                "earned_pct": _earned_pct(earned_users, total_users),
                 "earned_at": earned_at,
             }
         )
@@ -700,8 +764,13 @@ async def get_user_achievements(
     user_id: int,
 ) -> dict[str, Any]:
     """Compute the profile badge payload for one user."""
-    river_rows, river_earned = await _river_progress(session, user_id)
-    activity_rows, activity_earned = await _activity_progress(session, user_id)
+    total_users = await _active_user_count(session)
+    river_rows, river_earned = await _river_progress(
+        session, user_id, total_users=total_users
+    )
+    activity_rows, activity_earned = await _activity_progress(
+        session, user_id, total_users=total_users
+    )
 
     honor_rows: list[dict[str, Any]] = []
     leaderboard, _total = await gamification_service.get_leaderboard(
