@@ -380,7 +380,7 @@ export const en = {
   "rules.rankingFilters": "The category filter keeps only points from that category. Already awarded points stay counted when a place is later hidden.",
 
   "rules.achievementsTitle": "Achievements and badges",
-  "rules.achievementsDesc": "River badges mark all published Czech and Slovak confluences of 12 curated major rivers, selected by confluence count after removing creeks and canals. Each badge artwork shows a landmark from the river's region.",
+  "rules.achievementsDesc": "River badges mark all published Czech and Slovak confluences of 32 curated rivers, selected by confluence count after removing creeks and canals. Each badge artwork shows a landmark from the river's region.",
   "rules.achievementsHonors": "Collector honors cover the all-time top collector, the top collector in Czechia and Slovakia, and gold, silver, or bronze podium medals for the first three collectors at a confluence.",
   "rules.achievementsDynamic": "Badges are calculated when the profile opens from current non-deleted visits and points. Undoing a visit removes its badge; badges add no points.",
   "rules.examplesTitle": "Worked examples",

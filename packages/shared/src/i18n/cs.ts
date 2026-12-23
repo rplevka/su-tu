@@ -382,7 +382,7 @@ export const cs: Record<keyof typeof en, string> = {
   "rules.rankingFilters": "Filtr kategorie pocita jen body z dane kategorie. Jiz udelene body zustavaji i kdyz je misto pozdeji skryto.",
 
   "rules.achievementsTitle": "Odznaky a oceneni",
-  "rules.achievementsDesc": "Recke odznaky oznacuji vsechny publikovane ceske a slovenske soutoky 12 vybranych velkych rek. Vyber pouziva pocet soutoku po odstraneni potoku, nahonu a kanalu. Kazdy odznak ukazuje charakteristicke misto z regionu reky.",
+  "rules.achievementsDesc": "Recke odznaky oznacuji vsechny publikovane ceske a slovenske soutoky 32 vybranych rek. Vyber pouziva pocet soutoku po odstraneni potoku, nahonu a kanalu. Kazdy odznak ukazuje charakteristicke misto z regionu reky.",
   "rules.achievementsHonors": "Sberatelske pocty pokryvaji celkoveho nejlepsiho sberatele, nejlepsiho sberatele v Cechach a na Slovensku a zlate, strieborne nebo bronzove medaile pro prvni tri sberatele na soutoku.",
   "rules.achievementsDynamic": "Odznaky se spocitavaji pri otevreni profilu ze soucasnych nesmazanych navstev a bodu. Vraceni navstevy odznak odebere; odznaky nepridavaji zadne body.",
   "rules.examplesTitle": "Priklady",
