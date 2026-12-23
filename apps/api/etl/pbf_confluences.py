@@ -450,8 +450,17 @@ def _iter_primitive_groups(
         yield group, strings, granularity, lat_offset, lon_offset
 
 
-def read_waterway_ways(path: Path) -> tuple[list[WayRecord], set[int]]:
-    """Read open named waterway ways and node IDs touched by infrastructure."""
+def read_waterway_ways(
+    path: Path,
+    *,
+    include_unnamed: bool = False,
+) -> tuple[list[WayRecord], set[int]]:
+    """Read open waterway ways and node IDs touched by infrastructure.
+
+    Named ways only by default. ``include_unnamed`` keeps unnamed ways and
+    tunnel/culvert ways so a downstream builder can trace an unnamed upstream
+    continuation.
+    """
     ways: list[WayRecord] = []
     infra_nodes: set[int] = set()
     for blob_type, payload in iter_pbf_blobs(path):
@@ -478,13 +487,13 @@ def read_waterway_ways(path: Path) -> tuple[list[WayRecord], set[int]]:
                 is_infra = (
                     tags.get("tunnel") in _INFRA_TUNNEL_VALUES or tags.get("covered") == "yes"
                 )
-                if is_infra:
+                if is_infra and not include_unnamed:
                     infra_nodes.update(_decode_refs(refs_data))
                     continue
                 if tags.get("waterway") not in _WATERWAY_VALUES:
                     continue
                 name = tags.get("name", "")
-                if is_real_name(name):
+                if include_unnamed or is_real_name(name):
                     refs = _decode_refs(refs_data)
                     if refs:
                         waterway = tags["waterway"]

@@ -14,6 +14,10 @@ import os
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from etl.ingest import haversine_m
 from etl.launch_volume import LaunchCandidate, apply_launch_to_pois
 from etl.pbf_confluences import rows_from_payload
 
@@ -27,8 +31,48 @@ def rows_to_candidates(rows: list[dict[str, Any]]) -> list[LaunchCandidate]:
     return [LaunchCandidate(**row) for row in rows]
 
 
+async def _existing_soutoky(
+    session: AsyncSession,
+) -> list[tuple[str | None, float, float]]:
+    result = await session.execute(
+        text(
+            "SELECT source_id, ST_X(geom::geometry), ST_Y(geom::geometry) "
+            "FROM pois "
+            "WHERE category_id = (SELECT id FROM categories WHERE slug='soutok') "
+            "AND status='published'"
+        )
+    )
+    return [(row[0], float(row[1]), float(row[2])) for row in result.all()]
+
+
+async def load_confluence_rows(
+    session: AsyncSession,
+    rows: list[LaunchCandidate],
+) -> dict[str, int]:
+    """Load confluences without overwriting any existing row within 100 m."""
+    existing = await _existing_soutoky(session)
+    existing_ids = {source_id for source_id, _lon, _lat in existing}
+    kept: list[LaunchCandidate] = []
+    skipped_existing_nearby = 0
+    for row in rows:
+        if row.source_id in existing_ids:
+            kept.append(row)
+            continue
+        if any(
+            haversine_m(row.lon, row.lat, existing_lon, existing_lat) <= 100.0
+            for _source_id, existing_lon, existing_lat in existing
+        ):
+            skipped_existing_nearby += 1
+            continue
+        kept.append(row)
+    stats = await apply_launch_to_pois(kept, session)
+    stats["skipped_nearby"] += skipped_existing_nearby
+    stats["total"] = len(rows)
+    return stats
+
+
 async def load_rows(session: Any, rows: list[dict[str, Any]]) -> dict[str, int]:
-    return await apply_launch_to_pois(rows_to_candidates(rows), session)
+    return await load_confluence_rows(session, rows_to_candidates(rows))
 
 
 async def load_file(
