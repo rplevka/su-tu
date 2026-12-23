@@ -53,6 +53,8 @@ Telegram bot for alerts (no Sentry). Don't add Sentry without updating `§16`.
 
 ## Git Workflow
 
+Always fetch and sync with `origin/main` before starting work. After completing work, merge it into `main` and push `main` to the remote promptly. Do not leave finished work only on a feature branch or only in a local worktree.
+
 Always commit your changes packaged into logical chunks with a meaningful commit message - don't leave work uncommitted or create vague "wip" commits. Each commit should be reviewable and reference the relevant `docs/design.md` section (e.g. `§14 DDL`, `§11 validation`). Use conventional-style messages (`feat:`, `fix:`, `chore:`, `docs:`) and keep lockfiles (`pnpm-lock.yaml`, `apps/api/uv.lock`) in the same commit as the dependency change.
 
 ## Feedback
