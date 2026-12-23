@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { I18nKey } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
 import { UserError, userMessage } from "../lib/errors";
 import { AdminMovePinMap } from "../components/AdminMovePinMap";
+import { AdminReviewMap } from "../components/AdminReviewMap";
 import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
 import {
   createInvitation,
@@ -50,6 +51,11 @@ export function AdminPage() {
   const [unauthenticated, setUnauthenticated] = useState(false);
   const [items, setItems] = useState<StagingItem[]>([]);
   const [listLoading, setListLoading] = useState(false);
+  const [stagingNameInput, setStagingNameInput] = useState("");
+  const [stagingNameFilter, setStagingNameFilter] = useState("");
+  const stagingNameRef = useRef("");
+  const stagingRequestRef = useRef(0);
+  const [selectedStagingId, setSelectedStagingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [movePoiId, setMovePoiId] = useState("1");
@@ -101,17 +107,62 @@ export function AdminPage() {
   const [invSuccess, setInvSuccess] = useState<string | null>(null);
   const [invError, setInvError] = useState<string | null>(null);
 
-  const loadStaging = useCallback(async () => {
-    setListLoading(true);
-    try {
-      const data = await listStaging("pending", 50, 0);
-      setItems(data.items);
-    } catch (e) {
-      setError(userMessage(e, t));
-    } finally {
-      setListLoading(false);
-    }
-  }, [t]);
+  const loadStaging = useCallback(
+    async (nameOverride?: string) => {
+      const name = (nameOverride ?? stagingNameRef.current).trim();
+      const requestId = ++stagingRequestRef.current;
+      setListLoading(true);
+      try {
+        const data = await listStaging("pending", 50, 0, name);
+        if (requestId !== stagingRequestRef.current) return;
+        setItems(data.items);
+      } catch (e) {
+        if (requestId !== stagingRequestRef.current) return;
+        setError(userMessage(e, t));
+      } finally {
+        if (requestId === stagingRequestRef.current) setListLoading(false);
+      }
+    },
+    [t],
+  );
+
+  const applyStagingNameFilter = useCallback(
+    (value: string) => {
+      const next = value.trim();
+      if (next === stagingNameRef.current) return;
+      stagingNameRef.current = next;
+      setStagingNameFilter(next);
+      void loadStaging(next);
+    },
+    [loadStaging],
+  );
+
+  const handleStagingFilterSubmit = useCallback(
+    (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      applyStagingNameFilter(stagingNameInput);
+    },
+    [applyStagingNameFilter, stagingNameInput],
+  );
+
+  const clearStagingNameFilter = useCallback(() => {
+    setStagingNameInput("");
+    applyStagingNameFilter("");
+  }, [applyStagingNameFilter]);
+
+  useEffect(() => {
+    if (me?.role !== "admin") return;
+    const timer = window.setTimeout(() => applyStagingNameFilter(stagingNameInput), 300);
+    return () => window.clearTimeout(timer);
+  }, [stagingNameInput, me, applyStagingNameFilter]);
+
+  useEffect(() => {
+    setSelectedStagingId((current) => {
+      if (items.length === 0) return null;
+      if (current != null && items.some((item) => item.id === current)) return current;
+      return items[0].id;
+    });
+  }, [items]);
 
   const loadIngestStatus = useCallback(async () => {
     setIngestStatusLoading(true);
@@ -503,6 +554,7 @@ export function AdminPage() {
     moveLat.trim() !== "" && Number.isFinite(moveLatValue) ? moveLatValue : null;
   const moveLonNum =
     moveLon.trim() !== "" && Number.isFinite(moveLonValue) ? moveLonValue : null;
+  const selectedStaging = items.find((item) => item.id === selectedStagingId) ?? null;
 
   if (meLoading) {
     return <div style={{ padding: 24 }}>{t("common.loading")}</div>;
@@ -572,52 +624,181 @@ export function AdminPage() {
           <h2 className="admin-group__title">{t("admin.groupContent")}</h2>
           <p className="admin-group__hint">{t("admin.groupContentHint")}</p>
           <div className="admin-card">
+            <form className="admin-form admin-staging-filter" onSubmit={handleStagingFilterSubmit}>
+              <label className="admin-field">
+                <span className="admin-field__label">{t("admin.stagingNameFilter")}</span>
+                <input
+                  className="input"
+                  data-testid="staging-name-filter"
+                  value={stagingNameInput}
+                  onChange={(event) => setStagingNameInput(event.target.value)}
+                  placeholder={t("admin.stagingNamePlaceholder")}
+                  type="search"
+                />
+              </label>
+              <button
+                type="submit"
+                className="btn btn--primary btn--small admin-form__action"
+                data-testid="staging-filter-apply"
+                disabled={listLoading}
+              >
+                {t("admin.stagingFilterApply")}
+              </button>
+              {(stagingNameInput !== "" || stagingNameFilter !== "") && (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small admin-form__action"
+                  data-testid="staging-filter-clear"
+                  onClick={clearStagingNameFilter}
+                >
+                  {t("admin.stagingFilterClear")}
+                </button>
+              )}
+            </form>
             {listLoading && items.length === 0 ? (
-        <div>{t("admin.loadingStaging")}</div>
-      ) : items.length === 0 ? (
-        <div>
-          <ul data-testid="staging-list" />
-          <p>{t("admin.noPending")}</p>
-        </div>
-      ) : (
-        <ul data-testid="staging-list" style={{ listStyle: "none", padding: 0 }}>
-          {items.map((item) => (
-            <li
-              key={item.id}
-              data-testid={`staging-row-${item.id}`}
-              style={{ border: "1px solid #ddd", padding: 12, marginBottom: 8 }}
-            >
+              <div>{t("admin.loadingStaging")}</div>
+            ) : items.length === 0 ? (
               <div>
-                <strong>{item.name}</strong>
+                <ul data-testid="staging-list" className="admin-staging-list" />
+                <p className="admin-empty">
+                  {stagingNameFilter !== ""
+                    ? t("admin.stagingNoMatch")
+                    : t("admin.noPending")}
+                </p>
               </div>
-              <div>
-                <span>{item.category_slug}</span> <span>{item.confidence}</span>{" "}
-                <span>
-                  {item.lat}, {item.lon}
-                </span>
+            ) : (
+              <div className="admin-review-layout">
+                <ul data-testid="staging-list" className="admin-staging-list admin-review-list">
+                  {items.map((item) => {
+                    const selected = selectedStagingId === item.id;
+                    return (
+                      <li
+                        key={item.id}
+                        data-testid={`staging-row-${item.id}`}
+                        className={`admin-staging-row ${selected ? "admin-staging-row--selected" : ""}`}
+                      >
+                        <button
+                          type="button"
+                          className="admin-staging-row__select"
+                          data-testid={`staging-select-${item.id}`}
+                          aria-pressed={selected}
+                          onClick={() => setSelectedStagingId(item.id)}
+                        >
+                          <span className="admin-staging-row__name">{item.name}</span>
+                          <span className="admin-staging-row__meta">
+                            <span>{item.category_slug}</span>
+                            <span className={`admin-badge admin-badge--${item.confidence}`}>
+                              {item.confidence}
+                            </span>
+                            <span>
+                              {item.lat.toFixed(5)}, {item.lon.toFixed(5)}
+                            </span>
+                          </span>
+                        </button>
+                        <div className="admin-staging-row__actions">
+                          <button
+                            type="button"
+                            className="btn btn--primary btn--small"
+                            data-testid={`approve-${item.id}`}
+                            disabled={busyId === item.id}
+                            onClick={() => void handleReview(item.id, "approve")}
+                          >
+                            {t("admin.approve")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--small"
+                            data-testid={`reject-${item.id}`}
+                            disabled={busyId === item.id}
+                            onClick={() => void handleReview(item.id, "reject")}
+                          >
+                            {t("admin.reject")}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {selectedStaging ? (
+                  <aside
+                    className="admin-review-panel"
+                    data-testid="staging-review-panel"
+                    data-staging-id={selectedStaging.id}
+                  >
+                    <div className="admin-review-panel__head">
+                      <h3>{t("admin.reviewTitle")}</h3>
+                      <span className="admin-badge">#{selectedStaging.id}</span>
+                    </div>
+                    <strong className="admin-review-panel__name">{selectedStaging.name}</strong>
+                    <AdminReviewMap
+                      lat={selectedStaging.lat}
+                      lon={selectedStaging.lon}
+                      label={selectedStaging.name}
+                    />
+                    <dl className="admin-review-meta">
+                      <dt>{t("admin.reviewCategory")}</dt>
+                      <dd>{selectedStaging.category_slug}</dd>
+                      <dt>{t("admin.reviewConfidence")}</dt>
+                      <dd>
+                        <span
+                          className={`admin-badge admin-badge--${selectedStaging.confidence}`}
+                        >
+                          {selectedStaging.confidence}
+                        </span>
+                      </dd>
+                      <dt>{t("admin.reviewCoords")}</dt>
+                      <dd>
+                        {selectedStaging.lat.toFixed(6)}, {selectedStaging.lon.toFixed(6)}
+                      </dd>
+                      <dt>{t("admin.reviewSource")}</dt>
+                      <dd>
+                        {selectedStaging.source}
+                        {selectedStaging.source_id ? ` - ${selectedStaging.source_id}` : ""}
+                        {selectedStaging.source_version
+                          ? ` (${selectedStaging.source_version})`
+                          : ""}
+                      </dd>
+                      {selectedStaging.reason ? (
+                        <>
+                          <dt>{t("admin.reviewReason")}</dt>
+                          <dd>{selectedStaging.reason}</dd>
+                        </>
+                      ) : null}
+                      <dt>{t("admin.reviewMetadata")}</dt>
+                      <dd>
+                        <pre className="admin-code">
+                          {JSON.stringify(selectedStaging.metadata ?? {}, null, 2)}
+                        </pre>
+                      </dd>
+                    </dl>
+                    <div className="admin-review-actions">
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--small"
+                        data-testid="staging-review-approve"
+                        disabled={busyId === selectedStaging.id}
+                        onClick={() => void handleReview(selectedStaging.id, "approve")}
+                      >
+                        {t("admin.approve")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--small"
+                        data-testid="staging-review-reject"
+                        disabled={busyId === selectedStaging.id}
+                        onClick={() => void handleReview(selectedStaging.id, "reject")}
+                      >
+                        {t("admin.reject")}
+                      </button>
+                    </div>
+                  </aside>
+                ) : (
+                  <p className="admin-empty" data-testid="staging-review-empty">
+                    {t("admin.reviewSelectHint")}
+                  </p>
+                )}
               </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button
-                  type="button"
-                  data-testid={`approve-${item.id}`}
-                  disabled={busyId === item.id}
-                  onClick={() => void handleReview(item.id, "approve")}
-                >
-                  {t("admin.approve")}
-                </button>
-                <button
-                  type="button"
-                  data-testid={`reject-${item.id}`}
-                  disabled={busyId === item.id}
-                  onClick={() => void handleReview(item.id, "reject")}
-                >
-                  {t("admin.reject")}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
           </div>
         </section>
 
