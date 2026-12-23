@@ -9,18 +9,23 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.gamification import service as gamification_service
+from app.modules.gamification.models import AchievementDefinition
 from app.modules.pois.models import Category, Poi
 from app.modules.visits.models import Visit
 
 _NON_WORD_RE = re.compile(r"[^a-z0-9]+")
+_PRAGUE = ZoneInfo("Europe/Prague")
+_EARLY_VISIT_HOUR = 9
 _PODIUM_IMAGES = {
     1: "/badges/podium-gold.svg",
     2: "/badges/podium-silver.svg",
@@ -321,6 +326,230 @@ REGION_BADGES: dict[str, RegionBadge] = {
 }
 
 
+@dataclass(frozen=True)
+class _ActivityStats:
+    """Precomputed visit aggregates shared by the DB-defined activity rules."""
+
+    unique_places: int
+    total_visits: int
+    first_finds: int
+    categories: dict[str, int]
+    countries: dict[str, int]
+    best_daily_streak: int
+    best_weekly_streak: int
+    weekend_visit: bool
+    early_visit: bool
+    seasons: int
+    monthly_visits: int
+
+
+def _longest_consecutive_run(values: list[date], step: timedelta) -> int:
+    longest = 0
+    current = 0
+    previous: date | None = None
+    for value in values:
+        if previous is not None and value - previous == step:
+            current += 1
+        else:
+            current = 1
+        longest = max(longest, current)
+        previous = value
+    return longest
+
+
+def _season_for_month(month: int) -> int:
+    if month in (12, 1, 2):
+        return 1
+    if month in (3, 4, 5):
+        return 2
+    if month in (6, 7, 8):
+        return 3
+    return 4
+
+
+def _compute_activity_stats(rows: list[Any]) -> _ActivityStats:
+    poi_ids: set[int] = set()
+    category_pois: dict[str, set[int]] = defaultdict(set)
+    country_pois: dict[str, set[int]] = defaultdict(set)
+    local_dates: set[date] = set()
+    local_weeks: set[date] = set()
+    month_counts: Counter[tuple[int, int]] = Counter()
+    seasons: set[int] = set()
+    weekend_visit = False
+    early_visit = False
+    first_finds = 0
+
+    for poi_id, visit_rank, visited_at, category_slug, country in rows:
+        pid = int(poi_id)
+        poi_ids.add(pid)
+        if category_slug:
+            category_pois[str(category_slug)].add(pid)
+        if country:
+            country_pois[str(country).upper()].add(pid)
+        if visit_rank == 1:
+            first_finds += 1
+
+        if visited_at.tzinfo is None:
+            visited_at = visited_at.replace(tzinfo=UTC)
+        local = visited_at.astimezone(_PRAGUE)
+        local_date = local.date()
+        local_dates.add(local_date)
+        local_weeks.add(local_date - timedelta(days=local_date.weekday()))
+        month_counts[(local.year, local.month)] += 1
+        seasons.add(_season_for_month(local.month))
+        if local.weekday() >= 5:
+            weekend_visit = True
+        if local.hour < _EARLY_VISIT_HOUR:
+            early_visit = True
+
+    return _ActivityStats(
+        unique_places=len(poi_ids),
+        total_visits=len(rows),
+        first_finds=first_finds,
+        categories={slug: len(ids) for slug, ids in category_pois.items()},
+        countries={code: len(ids) for code, ids in country_pois.items()},
+        best_daily_streak=_longest_consecutive_run(
+            sorted(local_dates), timedelta(days=1)
+        ),
+        best_weekly_streak=_longest_consecutive_run(
+            sorted(local_weeks), timedelta(days=7)
+        ),
+        weekend_visit=weekend_visit,
+        early_visit=early_visit,
+        seasons=len(seasons),
+        monthly_visits=max(month_counts.values(), default=0),
+    )
+
+
+def _rule_threshold(rule: dict[str, Any]) -> int | None:
+    value = rule.get("threshold")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    threshold = int(value)
+    return threshold if threshold > 0 else None
+
+
+def _evaluate_activity_rule(
+    rule: dict[str, Any], stats: _ActivityStats
+) -> tuple[str, int, int] | None:
+    """Return (metric, value, target) for a DB definition rule, or None if invalid."""
+    metric = rule.get("metric")
+    if not isinstance(metric, str):
+        return None
+
+    if metric == "unique_places":
+        target = _rule_threshold(rule)
+        return None if target is None else (metric, stats.unique_places, target)
+    if metric == "total_visits":
+        target = _rule_threshold(rule)
+        return None if target is None else (metric, stats.total_visits, target)
+    if metric == "first_finds":
+        target = _rule_threshold(rule)
+        return None if target is None else (metric, stats.first_finds, target)
+    if metric == "category_unique":
+        slug = rule.get("category_slug")
+        target = _rule_threshold(rule)
+        if not isinstance(slug, str) or target is None:
+            return None
+        return metric, stats.categories.get(slug, 0), target
+    if metric == "country_both":
+        visited = sum(1 for code in ("CZ", "SK") if stats.countries.get(code, 0) > 0)
+        return metric, visited, 2
+    if metric == "country_each":
+        target = _rule_threshold(rule)
+        if target is None:
+            return None
+        value = min(stats.countries.get("CZ", 0), stats.countries.get("SK", 0))
+        return metric, value, target
+    if metric == "weekly_streak":
+        target = _rule_threshold(rule)
+        return None if target is None else (metric, stats.best_weekly_streak, target)
+    if metric == "daily_streak":
+        target = _rule_threshold(rule)
+        return None if target is None else (metric, stats.best_daily_streak, target)
+    if metric == "weekend_visit":
+        return metric, int(stats.weekend_visit), 1
+    if metric == "early_visit":
+        return metric, int(stats.early_visit), 1
+    if metric == "four_seasons":
+        return metric, stats.seasons, 4
+    if metric == "monthly_visits":
+        target = _rule_threshold(rule)
+        return None if target is None else (metric, stats.monthly_visits, target)
+    return None
+
+
+async def _activity_progress(
+    session: AsyncSession,
+    user_id: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    definition_rows = await session.execute(
+        select(AchievementDefinition)
+        .where(AchievementDefinition.is_active.is_(True))
+        .order_by(AchievementDefinition.sort_order, AchievementDefinition.key)
+    )
+    definitions = list(definition_rows.scalars().all())
+    if not definitions:
+        return [], []
+
+    visit_rows = await session.execute(
+        select(
+            Visit.poi_id,
+            Visit.poi_visit_rank,
+            Visit.visited_at,
+            Category.slug,
+            Poi.metadata_["country"].astext,
+        )
+        .select_from(Visit)
+        .join(Poi, Poi.id == Visit.poi_id)
+        .join(Category, Category.id == Poi.category_id)
+        .where(
+            Visit.user_id == user_id,
+            Visit.deleted_at.is_(None),
+            Poi.status == "published",
+        )
+    )
+    stats = _compute_activity_stats(list(visit_rows.all()))
+
+    activity_rows: list[dict[str, Any]] = []
+    earned_rows: list[dict[str, Any]] = []
+    for definition in definitions:
+        rule = definition.rule_ if isinstance(definition.rule_, dict) else {}
+        evaluated = _evaluate_activity_rule(rule, stats)
+        if evaluated is None:
+            continue
+        metric, value, target = evaluated
+        earned = value >= target
+        activity_rows.append(
+            {
+                "key": definition.key,
+                "group_key": definition.group_key,
+                "name": definition.name,
+                "name_en": definition.name_en,
+                "description": definition.description,
+                "description_en": definition.description_en,
+                "image_url": definition.image_url,
+                "metric": metric,
+                "value": value,
+                "target": target,
+                "earned": earned,
+                "earned_at": None,
+            }
+        )
+        if earned:
+            earned_rows.append(
+                {
+                    "key": f"activity:{definition.key}",
+                    "kind": "activity",
+                    "name": definition.name,
+                    "name_en": definition.name_en,
+                    "image_url": definition.image_url,
+                    "earned_at": None,
+                }
+            )
+    return activity_rows, earned_rows
+
+
 def normalize_river_name(name: str) -> str:
     """Lowercase, strip diacritics, and collapse punctuation to spaces."""
     value = (
@@ -472,6 +701,7 @@ async def get_user_achievements(
 ) -> dict[str, Any]:
     """Compute the profile badge payload for one user."""
     river_rows, river_earned = await _river_progress(session, user_id)
+    activity_rows, activity_earned = await _activity_progress(session, user_id)
 
     honor_rows: list[dict[str, Any]] = []
     leaderboard, _total = await gamification_service.get_leaderboard(
@@ -542,10 +772,11 @@ async def get_user_achievements(
             }
         )
 
-    earned = [*honor_rows, *river_earned, *podium_earned]
+    earned = [*honor_rows, *river_earned, *podium_earned, *activity_earned]
     return {
         "earned": earned,
         "rivers": river_rows,
+        "activities": activity_rows,
         "summary": {
             "total_earned": len(earned),
             "river_badges": len(river_earned),

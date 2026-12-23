@@ -11,6 +11,38 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 
 
+class AchievementDefinition(Base):
+    """DB-editable presentation and rule metadata for activity/streak badges."""
+
+    __tablename__ = "achievement_definitions"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    group_key: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    name_en: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+    image_url: Mapped[str] = mapped_column(Text, nullable=False)
+    rule_: Mapped[dict[str, Any]] = mapped_column(
+        "rule", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb"), default=dict
+    )
+    sort_order: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default="0", default=0
+    )
+    is_active: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.text("true"), default=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
+
+
 class PointEvent(Base):
     """Append-only points event. Reversals are negative rows pointing at the original."""
 

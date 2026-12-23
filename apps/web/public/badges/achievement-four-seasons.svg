@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-achievement-four-seasons desc-achievement-four-seasons">
+  <title id="achievement-four-seasons">Four seasons</title>
+  <desc id="desc-achievement-four-seasons">Four seasons badge with a tree across winter, spring, summer, and autumn. su-tu.</desc>
+  <defs>
+    <radialGradient id="rim-achievement-four-seasons" cx="35%" cy="28%" r="82%">
+      <stop offset="0" stop-color="#ffc8dd"/>
+      <stop offset=".6" stop-color="#b5179e"/>
+      <stop offset="1" stop-color="#3c096c"/>
+    </radialGradient>
+    <radialGradient id="field-achievement-four-seasons" cx="50%" cy="40%" r="72%">
+      <stop offset="0" stop-color="#fff0f8"/>
+      <stop offset="1" stop-color="#10233b"/>
+    </radialGradient>
+    <clipPath id="clip-achievement-four-seasons"><circle cx="256" cy="256" r="218"/></clipPath>
+  </defs>
+  <circle cx="256" cy="256" r="246" fill="url(#rim-achievement-four-seasons)" stroke="#3c096c" stroke-width="7"/>
+  <circle cx="256" cy="256" r="231" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="256" cy="256" r="218" fill="url(#field-achievement-four-seasons)" stroke="#3c096c" stroke-width="4"/>
+  <g clip-path="url(#clip-achievement-four-seasons)">
+    <circle cx="390" cy="124" r="34" fill="#fff7e6" opacity=".22"/>
+    <circle cx="118" cy="388" r="46" fill="#fff7e6" opacity=".12"/>
+    <circle cx="256" cy="256" r="142" fill="#ffffff" stroke="#3c096c" stroke-width="8"/>
+    <path d="M256 114 A142 142 0 0 1 398 256 L256 256 Z" fill="#90e0ef"/>
+    <path d="M398 256 A142 142 0 0 1 256 398 L256 256 Z" fill="#f4a261"/>
+    <path d="M256 398 A142 142 0 0 1 114 256 L256 256 Z" fill="#b08968"/>
+    <path d="M114 256 A142 142 0 0 1 256 114 L256 256 Z" fill="#95d5b2"/>
+    <path d="M256 114 V398 M114 256 H398" stroke="#3c096c" stroke-width="7"/>
+    <circle cx="256" cy="256" r="36" fill="#3c096c" opacity=".15"/>
+    <path d="M256 332 V224 M256 260 L300 216 M256 282 L214 240" stroke="#3c096c" stroke-width="10" stroke-linecap="round"/>
+    <path d="M188 178 L194 192 L208 188 L198 200 L208 212 L194 210 L188 224 L182 210 L168 212 L178 200 L168 188 L182 192 Z" fill="#ffffff" stroke="#1d3557" stroke-width="3"/>
+    <path d="M334 176 L344 190 L332 200 L344 210 L330 216 L330 230 L316 218 L304 226 L306 210 L294 200 L308 194 L308 180 L322 186 Z" fill="#40916c"/>
+    <path d="M330 306 L354 294 L352 322 L328 334 Z" fill="#7f4f24"/>
+    <path d="M180 300 L206 316 L188 342 L164 324 Z" fill="#7f4f24"/>
+  </g>
+  <path d="M86 404 L426 404 L448 430 L426 456 L86 456 L64 430 Z" fill="#3c096c" stroke="#fff7e6" stroke-width="3" stroke-opacity=".65"/>
+  <text x="256" y="444" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="22" font-weight="700" fill="#fff7e6" letter-spacing="1.2">FOUR SEASONS</text>
+</svg>
