@@ -93,6 +93,19 @@ async def list_staging(
 
 
 # ---------------------------------------------------------------------------
+# GET /admin/staging/candidates - compact pending candidates for admin map layer
+# ---------------------------------------------------------------------------
+@router.get("/staging/candidates")
+async def list_staging_candidates(
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+    admin: User = Depends(require_admin),  # noqa: B008, ARG001
+) -> Any:
+    rows = await admin_service.list_staging_candidates(session, status="pending")
+    items = [admin_service.staging_candidate_to_dict(r) for r in rows]
+    return JSONResponse(content={"items": items, "total": len(items)})
+
+
+# ---------------------------------------------------------------------------
 # GET /admin/ingest/status - staging counts plus last run (§6.4, §13.1, §14, §16)
 # ---------------------------------------------------------------------------
 @router.get("/ingest/status")

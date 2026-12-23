@@ -121,6 +121,9 @@ async def test_admin_requires_auth(client: AsyncClient):
     assert r.status_code == 401, r.text
     assert r.json()["code"] == "UNAUTHORIZED"
 
+    r = await client.get("/api/v1/admin/staging/candidates")
+    assert r.status_code == 401, r.text
+
     r = await client.patch("/api/v1/admin/staging/1", json={"action": "reject"})
     assert r.status_code == 401, r.text
     assert r.json()["code"] == "UNAUTHORIZED"
@@ -142,6 +145,9 @@ async def test_admin_forbidden_for_user(client: AsyncClient):
     assert "type" in j
     assert "title" in j
     assert "detail" in j
+
+    r = await client.get("/api/v1/admin/staging/candidates", headers=headers)
+    assert r.status_code == 403, r.text
 
     r = await client.patch(
         "/api/v1/admin/staging/1", headers=headers, json={"action": "reject"}
@@ -201,6 +207,21 @@ async def test_admin_staging_list(client: AsyncClient, db_session):
         assert s1 in filtered_ids
         assert s2 not in filtered_ids
         assert filtered["total"] == 1
+
+        # admin map candidate endpoint returns compact pending points only
+        r = await client.get("/api/v1/admin/staging/candidates", headers=headers)
+        assert r.status_code == 200, r.text
+        candidates = r.json()
+        candidate_by_id = {item["id"]: item for item in candidates["items"]}
+        assert s1 in candidate_by_id
+        assert s2 in candidate_by_id
+        assert s3 not in candidate_by_id
+        assert candidates["total"] == len(candidates["items"])
+        candidate = candidate_by_id[s1]
+        assert candidate["name"] == f"Staging List Á {suffix}"
+        assert candidate["lon"] == pytest.approx(14.51)
+        assert candidate["lat"] == pytest.approx(50.01)
+        assert "metadata" not in candidate
 
         r = await client.get("/api/v1/admin/staging?status=rejected", headers=headers)
         assert r.status_code == 200
