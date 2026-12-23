@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title-nitra desc-nitra">
-  <title id="nitra">Nitra - Nitra Castle</title>
+  <title id="nitra">Nitra - Bojnice Castle</title>
   <desc id="desc-nitra">Hand-drawn achievement badge for the Nitra river with its landmark. su-tu.</desc>
   <defs>
     <radialGradient id="rim-nitra" cx="35%" cy="28%" r="80%">
-      <stop offset="0" stop-color="#ba9463"/>
-      <stop offset="0.62" stop-color="#775533"/>
+      <stop offset="0" stop-color="#9cc8b0"/>
+      <stop offset="0.62" stop-color="#3f6f5c"/>
       <stop offset="1" stop-color="#0b3352"/>
     </radialGradient>
     <linearGradient id="sky-nitra" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#d7e3ec"/>
-      <stop offset="1" stop-color="#f3e2bd"/>
+      <stop offset="0" stop-color="#c4e6f1"/>
+      <stop offset="1" stop-color="#faf0d6"/>
     </linearGradient>
     <linearGradient id="water-nitra" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#4d7891"/>
-      <stop offset="1" stop-color="#2d4d63"/>
+      <stop offset="0" stop-color="#4f8e8f"/>
+      <stop offset="1" stop-color="#2a5057"/>
     </linearGradient>
     <clipPath id="clip-nitra"><circle cx="256" cy="256" r="220"/></clipPath>
   </defs>
@@ -21,47 +21,81 @@
   <circle cx="256" cy="256" r="233" fill="none" stroke="#fff7e6" stroke-opacity=".55" stroke-width="2"/>
   <circle cx="256" cy="256" r="220" fill="url(#sky-nitra)" stroke="#0b3352" stroke-width="4"/>
   <g clip-path="url(#clip-nitra)">
-    <circle cx="386" cy="126" r="38" fill="#fff1cf" opacity=".9"/>
-    <circle cx="386" cy="126" r="50" fill="#fff1cf" opacity=".18"/>
-    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#32261b" opacity=".62">SU-TU</text>
-    
-    <path d="M24 240 Q132 198 238 220 Q348 184 488 230 L488 334 L24 334 Z" fill="#b4bea4" opacity=".4"/>
-    <path d="M34 332 L100 270 L188 236 L292 232 L386 260 L480 332 Z" fill="#7c856c"/>
-    <path d="M64 332 L128 288 L214 276 L300 282 L382 298 L446 332 Z" fill="#58624f"/>
-    <g fill="#e6d9bf">
-      <rect x="150" y="242" width="212" height="66"/>
-      <rect x="188" y="184" width="126" height="66"/>
-      <rect x="282" y="112" width="46" height="128"/>
-      <rect x="222" y="148" width="42" height="44"/>
-      <rect x="138" y="206" width="28" height="38"/>
-      <rect x="366" y="220" width="32" height="32"/>
-    </g>
-    <g fill="#8f4435">
-      <polygon points="278,112 305,58 332,112"/>
-      <polygon points="218,148 243,112 268,148"/>
-      <polygon points="134,206 152,178 170,206"/>
-      <polygon points="362,220 382,192 402,220"/>
-    </g>
-    <g fill="#5b4c3c">
-      <rect x="298" y="142" width="12" height="26" rx="6"/>
-      <rect x="298" y="202" width="10" height="20"/>
-      <rect x="234" y="170" width="10" height="20"/>
-      <path d="M240 308 V272 Q256 250 272 272 V308 Z"/>
-      <rect x="196" y="266" width="12" height="20"/>
-      <rect x="320" y="266" width="12" height="20"/>
-      <path d="M150 242 H166 V230 H182 V242 H198 V230 H214 V242 H230 V230 H246 V242 H262 V230 H278 V242 H294 V230 H310 V242 H326 V230 H342 V242 H358 V242 L358 250 H150 Z"/>
-      <path d="M290 58 V32 M282 42 H298" stroke="#5b4c3c" stroke-width="4" stroke-linecap="round"/>
-    </g>
-    <g fill="#3d5645">
-      <circle cx="72" cy="302" r="23"/>
-      <circle cx="446" cy="300" r="24"/>
-    </g>
-    <path d="M42 338 C104 326 150 350 214 338 C270 326 324 350 386 336 C430 328 460 338 482 344" fill="none" stroke="#eef2e6" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
-    
+    <circle cx="386" cy="126" r="36" fill="#fff5d8" opacity=".95"/>
+    <circle cx="386" cy="126" r="50" fill="#fff5d8" opacity=".18"/>
+    <text x="256" y="69" text-anchor="middle" font-family="Verdana, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="4" fill="#223a31" opacity=".62">SU-TU</text>
+
+    <path d="M24 242 Q132 200 238 222 Q348 188 488 232 L488 334 L24 334 Z" fill="#a9c2b0" opacity=".45"/>
+    <path d="M26 334 L86 292 L150 272 L226 262 L318 258 L392 270 L452 296 L488 334 Z" fill="#6f8c62"/>
+
+    <rect x="136" y="240" width="30" height="64" fill="#e9d9ba"/>
+    <rect x="154" y="240" width="12" height="64" fill="#d2bd98" opacity=".8"/>
+    <polygon points="128,242 151,196 174,242" fill="#2e7f6d"/>
+    <polygon points="151,196 174,242 151,242" fill="#225f53" opacity=".65"/>
+    <path d="M151 196 V178" stroke="#3f3a2f" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="151" cy="176" r="4" fill="#ddb95f"/>
+
+    <rect x="164" y="250" width="68" height="56" fill="#ead9ba"/>
+    <rect x="214" y="250" width="18" height="56" fill="#d4bf9b" opacity=".85"/>
+    <polygon points="156,252 178,224 220,224 240,252" fill="#357f6f"/>
+    <polygon points="178,224 220,224 214,232 184,232" fill="#4b9a86" opacity=".7"/>
+
+    <rect x="196" y="198" width="40" height="102" rx="3" fill="#ead9ba"/>
+    <rect x="220" y="198" width="16" height="102" fill="#d3bf9a" opacity=".85"/>
+    <path d="M196 224 H236 M196 268 H236" stroke="#c7ad82" stroke-width="3" opacity=".7"/>
+    <polygon points="184,200 216,122 248,200" fill="#2e8673"/>
+    <polygon points="216,122 248,200 216,200" fill="#216457" opacity=".65"/>
+    <path d="M216 122 V102" stroke="#3f3a2f" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="216" cy="100" r="4" fill="#ddb95f"/>
+
+    <rect x="300" y="182" width="48" height="112" fill="#ead9ba"/>
+    <rect x="332" y="182" width="16" height="112" fill="#d3bf9a" opacity=".85"/>
+    <polygon points="288,184 324,86 360,184" fill="#2e8a76"/>
+    <polygon points="324,86 360,184 324,184" fill="#1f6355" opacity=".65"/>
+    <path d="M324 86 V64" stroke="#3f3a2f" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="324" cy="62" r="5" fill="#ddb95f"/>
+
+    <polygon points="226,186 268,128 300,128 334,186" fill="#38565c"/>
+    <polygon points="268,128 300,128 288,142 276,142" fill="#4a6b70" opacity=".55"/>
+    <rect x="228" y="188" width="104" height="118" rx="2" fill="#edddbe"/>
+    <rect x="314" y="188" width="18" height="118" fill="#d5c09b" opacity=".85"/>
+    <rect x="224" y="184" width="112" height="8" rx="2" fill="#cdb690"/>
+    <path d="M258 276 V230 Q258 198 282 184 Q306 198 306 230 V276 Z" fill="#c8ae82"/>
+    <path d="M266 272 V232 Q266 206 282 196 Q298 206 298 232 V272 Z" fill="#31454f"/>
+    <path d="M282 198 V270 M269 236 Q282 222 295 236" stroke="#c8ae82" stroke-width="2.2" fill="none" opacity=".7"/>
+    <circle cx="282" cy="213" r="5" fill="none" stroke="#c8ae82" stroke-width="2" opacity=".7"/>
+    <rect x="239" y="222" width="9" height="22" rx="4" fill="#5a4b3a"/>
+
+    <rect x="330" y="248" width="26" height="58" fill="#d8c5a2"/>
+    <rect x="330" y="248" width="26" height="6" fill="#bfa985" opacity=".8"/>
+
+    <rect x="352" y="204" width="58" height="104" fill="#e9d9ba"/>
+    <rect x="394" y="204" width="16" height="104" fill="#d3be99" opacity=".85"/>
+    <path d="M350 204 V188 H362 V198 H374 V188 H386 V198 H398 V188 H410 V204 Z" fill="#e9d9ba"/>
+    <path d="M350 204 V199 H410 V204 Z" fill="#cdb48e" opacity=".85"/>
+    <rect x="366" y="224" width="9" height="21" rx="4" fill="#5a4b3a"/>
+    <rect x="389" y="224" width="9" height="21" rx="4" fill="#5a4b3a"/>
+    <rect x="378" y="262" width="9" height="19" rx="4" fill="#5a4b3a"/>
+    <path d="M352 252 H408" stroke="#cdb48e" stroke-width="3" opacity=".7"/>
+
+    <circle cx="238" cy="296" r="14" fill="#3f6a4a"/>
+    <circle cx="324" cy="296" r="14" fill="#3f6a4a"/>
+
+    <circle cx="68" cy="296" r="24" fill="#446a4c"/>
+    <circle cx="92" cy="312" r="18" fill="#3a5d45"/>
+    <circle cx="446" cy="296" r="24" fill="#446a4c"/>
+    <circle cx="426" cy="312" r="16" fill="#3a5d45"/>
+    <circle cx="468" cy="312" r="16" fill="#3a5d45"/>
+
+    <path d="M28 340 Q140 308 256 310 Q372 308 484 340 L484 360 L28 360 Z" fill="#5a7a52"/>
+    <path d="M60 330 Q160 310 256 312 Q352 310 452 330" fill="none" stroke="#74956a" stroke-opacity=".7" stroke-width="4" stroke-linecap="round"/>
+
     <path d="M18 334 C66 318 96 350 144 338 C192 326 222 352 270 338 C318 324 352 350 402 337 C438 328 466 338 494 342 L494 484 L18 484 Z" fill="url(#water-nitra)"/>
+    <path d="M316 342 L352 342 L344 368 L320 368 Z" fill="#3d8b7a" opacity=".22"/>
     <path d="M32 352 C82 336 116 366 166 354 C220 341 250 365 300 353 C350 341 388 365 436 353 C460 347 478 352 492 358" fill="none" stroke="#ffffff" stroke-opacity=".52" stroke-width="5" stroke-linecap="round"/>
     <path d="M62 371 C104 359 136 382 180 373 C224 364 262 383 310 373 C354 363 398 382 446 369" fill="none" stroke="#ffffff" stroke-opacity=".30" stroke-width="3" stroke-linecap="round"/>
-    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#ba9463" stroke-width="3.5"/>
+
+    <path d="M86 386 L426 386 L448 416 L426 446 L86 446 L64 416 Z" fill="#0b3352" stroke="#8fbfa3" stroke-width="3.5"/>
     <path d="M96 394 L416 394" stroke="#ffffff" stroke-opacity=".28" stroke-width="2"/>
     <text x="256" y="431" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="42" font-weight="700" fill="#fff7e6" letter-spacing="1.2">Nitra</text>
   </g>
