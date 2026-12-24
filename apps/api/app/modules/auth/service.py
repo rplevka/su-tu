@@ -2,11 +2,11 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any
 
+import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from jose import jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,11 +81,8 @@ async def store_refresh_token(
 
 
 def decode_token(token: str) -> dict[str, Any]:
-    """Decode and verify signature/exp. Raises JWTError on failure."""
-    return cast(
-        dict[str, Any],
-        jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm]),
-    )
+    """Decode and verify signature/exp. Raises InvalidTokenError on failure."""
+    return jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm])
 
 
 async def get_user_by_email(session: AsyncSession, email: str) -> User | None:

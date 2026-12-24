@@ -322,8 +322,10 @@ strategies: dict[str, ValidationStrategy] = {
 
 ### 8.6 Supply Chain Security
 
-- **NPM (all workspaces):** enforce `minimumReleaseAge` ≥ 7 days to mitigate Shai Hulud-style worm attacks. Configure via `pnpm` setting (`minimumReleaseAge: 10080` in `pnpm-workspace.yaml` / `.npmrc`) and verify with `pnpm audit`. No package younger than 7d may be installed, even transitively. Lockfile (`pnpm-lock.yaml`) is committed and updates only via reviewed PRs.
-- **Python (pip/uv):** apply same 7-day age gate. Pin all deps with `uv.lock` / `requirements.txt --hash` (or `pip-tools` + `pip-audit`), and enforce in CI that no version was released within last 7 days (check `PyPI` `upload_time` via `pip-audit` or custom script). Defer automatic `dependabot`/`renovate` major bumps until age check passes.
+- **NPM (all workspaces):** enforce `minimumReleaseAge` ≥ 7 days to mitigate Shai Hulud-style worm attacks. Configure via `pnpm` setting (`minimumReleaseAge: 10080` in `pnpm-workspace.yaml` / `.npmrc`) and verify with `scripts/check-age.mjs`. No package younger than 7d may be installed, even transitively. Lockfile (`pnpm-lock.yaml`) is committed and updates only via reviewed PRs.
+- **Python (pip/uv):** apply same 7-day age gate. Pin all deps with `uv.lock`, and enforce in CI that no version was released within last 7 days (`scripts/check-python-age.py`). Defer automatic `dependabot`/`renovate` major bumps until age check passes.
+- **Vulnerability scanning:** Trivy filesystem scan blocks CRITICAL/HIGH vulnerabilities and secrets, and OSV-Scanner blocks vulnerable lockfile entries. Both run on PRs, pushes to `main`, daily schedule, and manual dispatch.
+- **Change control:** `main` is protected. Every change goes through a PR from a branch and is merged only after required checks are green. Direct pushes to `main` are forbidden.
 - Lockfiles are source of truth for both ecosystems; CI fails if `pnpm install --frozen-lockfile` or `uv sync --frozen` would change them.
 
 ---
@@ -684,7 +686,7 @@ CREATE UNIQUE INDEX ON point_events (reverses_event_id)
 
 - **Hosting (hobby scale):** Oracle Always Free VM (Ampere A1 or similar) for v1 - ~10 users. Single VM runs API (systemd/Docker), Postgres + PostGIS, Redis, Martin tile server. Keep Docker Compose so migrating to a larger VM or Hetzner/Fly later is a config change, not a redesign. Scale vertically first; horizontal only if it blows up.
 - **DB:** Postgres 16 + PostGIS 3.4, daily `pg_basebackup` + WAL + offsite to R2/object storage. Test restore monthly.
-- **Deploy:** Docker Compose (`api`, `db`, `redis`, `tiles`). CI via GitHub Actions: lint+test+build, push image to GHCR, deploy via SSH. EAS Build for mobile.
+- **Deploy:** Docker Compose (`api`, `db`, `redis`, `tiles`). CI via GitHub Actions: lint+test+build, push image to GHCR, deploy via SSH. EAS Build for mobile. Main is branch-protected; every change lands through a PR after green required checks, never by direct push to `main`.
 - **Domains:** `api.su-tu.cz`, `tiles.su-tu.cz`, `su-tu.cz` (web). TLS via Caddy/Traefik + Let's Encrypt.
 - **Costs target:** Near-zero infra on Oracle Free Tier + ~€10/yr domain for MVP (excluding MapTiler if used).
 
@@ -835,6 +837,8 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-21 | Admin user and submission moderation: searchable user list with stats, activate/deactivate accounts, per-user visit list including rejected rows, reject visit as soft delete plus ledger reversal; visit log opens from the POI detail sheet visit count on web and mobile | Gives admins moderation control without erasing audit rows; deactivation blocks logins and access tokens, self-deactivation is rejected; rejected visits leave stats, leaderboard and visit book while the row remains for audit; the visit log modal keeps the POI detail sheet compact | Yes - add hard delete, role management, or restore if needed |
 | 2026-12-24 | Time-bound activity badges convert each visit to the POI country's local timezone (`CZ` `Europe/Prague`, `SK` `Europe/Bratislava`, fallback `Europe/Prague`) instead of a fixed Prague zone | Keeps early visits, weekends, seasons, monthly counts, and streaks aligned with where the place actually is; the mapping stays a small registry as the dataset expands | Yes - add more country mappings or per-POI timezone metadata |
 | 2026-12-24 | Portainer dev stack serves the production nginx static build instead of exposing Vite dev server publicly | Public Vite dev server was exploited through malformed requests and its node_modules were tampered with; the static nginx build removes the dev server attack surface and matches the production compose web image | Yes - keep Vite only for local development |
+| 2026-12-24 | Dependencies upgraded to latest 7-day-age-compliant releases; Trivy and OSV-Scanner block CRITICAL/HIGH and vulnerable lockfiles on PR, main push, daily schedule, and manual dispatch; `main` requires PRs with green checks and no direct pushes | Security incident came from outdated Vite RCE exposed by public dev server and advisory scans that did not gate main; updated locks, blocking scans, scheduled runs, and branch protection enforce the §8.6 supply-chain policy | Yes - add image scanning and automated OpenCode finding agents once GitHub secrets are configured |
+| 2026-12-24 | Replace `python-jose` with `PyJWT[crypto]`; override vulnerable transitive npm packages (`css-what`, `domutils`, `minimatch`, `node-forge`) to 7-day-aged fixes | Trivy and OSV flagged `python-jose`/`ecdsa` with no fixed releases and transitive Expo/React Native packages with available fixes; PyJWT removes the vulnerable ECDSA chain and overrides clear the remaining advisories | Yes - revisit overrides when upstream Expo/React Native packages update their dependencies |
 
 Append new rows when future sessions change direction - do not edit history.
 

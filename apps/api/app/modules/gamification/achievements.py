@@ -839,6 +839,8 @@ async def get_user_achievements(
     )
     podium_earned: list[dict[str, Any]] = []
     for poi_id, poi_name, tier, visited_at in podium_rows.all():
+        if tier is None:
+            continue
         rank = int(tier)
         podium_earned.append(
             {

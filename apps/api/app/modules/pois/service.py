@@ -352,14 +352,14 @@ async def list_pois_map(
         gx = func.least(MAP_CLUSTER_CELLS - 1, func.greatest(0, gx_expr)).label("gx")
         gy = func.least(MAP_CLUSTER_CELLS - 1, func.greatest(0, gy_expr)).label("gy")
 
-        stmt = (
+        cluster_stmt = (
             select(gx, gy, Category.slug, func.count().label("count"))
             .select_from(Poi)
             .join(Category, Poi.category_id == Category.id)
             .where(and_(*filters))
             .group_by(gx, gy, Category.slug)
         )
-        rows = (await session.execute(stmt)).all()
+        rows = (await session.execute(cluster_stmt)).all()
 
         cells: dict[tuple[int, int], dict[str, Any]] = {}
         for gx_val, gy_val, slug, count in rows:

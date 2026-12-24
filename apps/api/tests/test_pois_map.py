@@ -287,12 +287,12 @@ async def test_collected_invalid_token_returns_401(client: AsyncClient):
 
 
 async def test_collected_expired_token_returns_401(client: AsyncClient, monkeypatch):
-    from jose import JWTError
+    from jwt import InvalidTokenError
 
     import app.modules.auth.dependencies as deps
 
     def raise_expired(_token: str):
-        raise JWTError("expired")
+        raise InvalidTokenError("expired")
 
     monkeypatch.setattr(deps, "decode_token", raise_expired)
     r = await client.get(

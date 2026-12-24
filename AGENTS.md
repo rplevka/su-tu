@@ -53,7 +53,15 @@ Telegram bot for alerts (no Sentry). Don't add Sentry without updating `§16`.
 
 ## Git Workflow
 
-Always fetch and sync with `origin/main` before starting work. After completing work, merge it into `main` and push `main` to the remote promptly. Do not leave finished work only on a feature branch or only in a local worktree.
+Always fetch and sync with `origin/main` before starting work. Never push commits directly to `main`.
+
+1. Create a feature or fix branch from the latest `origin/main`.
+2. Commit changes on that branch and push the branch.
+3. Open a pull request to `main` with `gh pr create` or the GitHub API.
+4. Wait for all required PR checks to be green. Fix failures and do not merge while checks are red or pending.
+5. Merge the pull request into `main` only after checks are green. Delete the branch after merge.
+
+Do not bypass branch protection, force-push `main`, or leave finished work only on a branch or local worktree.
 
 Always commit your changes packaged into logical chunks with a meaningful commit message - don't leave work uncommitted or create vague "wip" commits. Each commit should be reviewable and reference the relevant `docs/design.md` section (e.g. `§14 DDL`, `§11 validation`). Use conventional-style messages (`feat:`, `fix:`, `chore:`, `docs:`) and keep lockfiles (`pnpm-lock.yaml`, `apps/api/uv.lock`) in the same commit as the dependency change.
 
