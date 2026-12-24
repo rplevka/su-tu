@@ -276,6 +276,11 @@ async def test_achievements_me_requires_auth(client):
 @pytest.mark.asyncio
 async def test_achievements_me_returns_river_progress_and_completion(client, db_session):
     user_id, token = await _register_and_login(client, "river")
+    poi_id = await _make_poi(
+        db_session,
+        name="Test Vltava confluence",
+        metadata={"country": "CZ", "river_a": "Vltava", "river_b": "Test Berounka"},
+    )
     if_vltava = "metadata->>'river_a' = 'Vltava' OR metadata->>'river_b' = 'Vltava'"
     try:
         rows = (
@@ -287,8 +292,8 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
             )
         ).all()
         poi_ids = [int(row[0]) for row in rows]
-        assert poi_ids, "test DB needs the seeded Vltava confluence"
-        for index, poi_id in enumerate(poi_ids[:1], start=1):
+        assert poi_id in poi_ids
+        for index, visited_poi_id in enumerate(poi_ids[:1], start=1):
             await db_session.execute(
                 text(
                     "INSERT INTO visits (user_id, poi_id, client_uuid, visited_at, "
@@ -297,7 +302,7 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
                 ),
                 {
                     "uid": user_id,
-                    "pid": poi_id,
+                    "pid": visited_poi_id,
                     "uuid": str(uuid.uuid4()),
                     "rank": index,
                 },
@@ -326,7 +331,7 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
         assert data["summary"]["rivers_total"] == 32
 
         # Visit the remaining confluences and complete the river badge.
-        for index, poi_id in enumerate(poi_ids[1:], start=2):
+        for index, visited_poi_id in enumerate(poi_ids[1:], start=2):
             await db_session.execute(
                 text(
                     "INSERT INTO visits (user_id, poi_id, client_uuid, visited_at, "
@@ -335,7 +340,7 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
                 ),
                 {
                     "uid": user_id,
-                    "pid": poi_id,
+                    "pid": visited_poi_id,
                     "uuid": str(uuid.uuid4()),
                     "rank": index,
                 },
@@ -375,6 +380,7 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
         )
         await db_session.commit()
         await _cleanup_users(db_session, [user_id])
+        await _delete_pois(db_session, [poi_id])
 
 
 @pytest.mark.asyncio
