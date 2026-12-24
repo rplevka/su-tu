@@ -276,11 +276,18 @@ async def test_achievements_me_requires_auth(client):
 @pytest.mark.asyncio
 async def test_achievements_me_returns_river_progress_and_completion(client, db_session):
     user_id, token = await _register_and_login(client, "river")
-    poi_id = await _make_poi(
-        db_session,
-        name="Test Vltava confluence",
-        metadata={"country": "CZ", "river_a": "Vltava", "river_b": "Test Berounka"},
-    )
+    created_poi_ids = [
+        await _make_poi(
+            db_session,
+            name="Test Vltava confluence",
+            metadata={"country": "CZ", "river_a": "Vltava", "river_b": "Test Berounka"},
+        ),
+        await _make_poi(
+            db_session,
+            name="Test Vltava confluence two",
+            metadata={"country": "CZ", "river_a": "Vltava", "river_b": "Test Sazava"},
+        ),
+    ]
     if_vltava = "metadata->>'river_a' = 'Vltava' OR metadata->>'river_b' = 'Vltava'"
     try:
         rows = (
@@ -292,7 +299,8 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
             )
         ).all()
         poi_ids = [int(row[0]) for row in rows]
-        assert poi_id in poi_ids
+        assert all(poi_id in poi_ids for poi_id in created_poi_ids)
+        assert len(poi_ids) >= 2
         for index, visited_poi_id in enumerate(poi_ids[:1], start=1):
             await db_session.execute(
                 text(
@@ -380,7 +388,7 @@ async def test_achievements_me_returns_river_progress_and_completion(client, db_
         )
         await db_session.commit()
         await _cleanup_users(db_session, [user_id])
-        await _delete_pois(db_session, [poi_id])
+        await _delete_pois(db_session, created_poi_ids)
 
 
 @pytest.mark.asyncio
