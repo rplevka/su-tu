@@ -34,7 +34,12 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
-import { haversineMeters, t as tr, type Locale } from "@su-tu/shared";
+import {
+  haversineMeters,
+  sortAchievementsByCompletion,
+  t as tr,
+  type Locale,
+} from "@su-tu/shared";
 import { SvgUri } from "react-native-svg";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
 import { FunnelIcon, GearIcon } from "./components/MapIcons";
@@ -919,11 +924,17 @@ export default function App() {
         badge.kind === "region_top" ||
         badge.kind === "poi_podium",
     ) ?? [];
-  const allRivers = achievements?.rivers ?? [];
+  const allRivers = sortAchievementsByCompletion(achievements?.rivers ?? [], (river) => ({
+    value: river.collected,
+    target: river.total,
+  }));
   const activeRivers = allRivers.filter((river) => river.earned || river.collected > 0);
   const visibleRivers = showAllRivers ? allRivers : activeRivers;
   const hiddenRiverCount = allRivers.length - activeRivers.length;
-  const allActivities = achievements?.activities ?? [];
+  const allActivities = sortAchievementsByCompletion(
+    achievements?.activities ?? [],
+    (activity) => ({ value: activity.value, target: activity.target }),
+  );
   const activeActivities = allActivities.filter(
     (activity) => activity.earned || activity.value > 0,
   );

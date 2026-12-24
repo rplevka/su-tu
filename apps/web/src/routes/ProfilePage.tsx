@@ -28,6 +28,7 @@ import {
   achievementTitle,
   activityProgressLabel,
 } from "../lib/achievements";
+import { sortAchievementsByCompletion } from "@su-tu/shared";
 import type { ActivityAchievement } from "../lib/api";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import { LoginForm } from "../components/LoginForm";
@@ -342,11 +343,17 @@ export function ProfilePage() {
         badge.kind === "region_top" ||
         badge.kind === "poi_podium",
     ) ?? [];
-  const rivers = achievements?.rivers ?? [];
+  const rivers = sortAchievementsByCompletion(achievements?.rivers ?? [], (river) => ({
+    value: river.collected,
+    target: river.total,
+  }));
   const activeRivers = rivers.filter((river) => river.earned || river.collected > 0);
   const visibleRivers = showAllRivers ? rivers : activeRivers;
   const hiddenRiverCount = rivers.length - activeRivers.length;
-  const activities = achievements?.activities ?? [];
+  const activities = sortAchievementsByCompletion(
+    achievements?.activities ?? [],
+    (activity) => ({ value: activity.value, target: activity.target }),
+  );
   const activeActivities = activities.filter(
     (activity) => activity.earned || activity.value > 0,
   );

@@ -225,6 +225,7 @@ describe("achievements profile surface", () => {
     expect(profile).toContain("activity.description");
     expect(profile).toContain("activity.description_en");
     expect(profile).toContain("earned_pct");
+    expect(profile).toContain("sortAchievementsByCompletion");
     expect(profile).toContain("achievementPercentLabel");
     expect(profile).toContain("river.earned_pct");
     expect(profile).toContain("image_url");

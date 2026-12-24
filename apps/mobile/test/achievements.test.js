@@ -42,6 +42,7 @@ describe("mobile achievement badges", () => {
       "assetUrl",
       "achievements.progress",
       "achievements.completed",
+      "sortAchievementsByCompletion",
     ]) {
       assert.ok(src.includes(token), `missing ${token}`);
     }
