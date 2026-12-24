@@ -108,23 +108,17 @@ services:
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
-      target: development
+      target: production
     restart: unless-stopped
-    working_dir: /app
     ports:
-      - "${WEB_PORT:-15173}:5173"
-    volumes:
-      - ../..:/app:cached
-      - /app/node_modules
-      - /app/apps/web/node_modules
-      - /app/packages/shared/node_modules
+      - "${WEB_PORT:-15173}:80"
     networks:
       - default
       - traefik
     labels:
       - traefik.enable=true
       - traefik.docker.network=traefik
-      - traefik.http.services.su-tu.loadbalancer.server.port=5173
+      - traefik.http.services.su-tu.loadbalancer.server.port=80
       - "traefik.http.routers.su-tu.rule=Host(`su-tu.lan.plevka.cz`) || Host(`su-tu.lan`)"
       - traefik.http.routers.su-tu.entrypoints=websecure
       - traefik.http.routers.su-tu.tls.certresolver=le
@@ -138,11 +132,6 @@ services:
       - traefik.http.routers.su-tu-http.entrypoints=web
       - traefik.http.routers.su-tu-http.middlewares=su-tu-https
       - traefik.http.middlewares.su-tu-https.redirectscheme.scheme=https
-    environment:
-      VITE_API_URL: ${VITE_API_URL:-https://su-tu.plevka.cz/api/v1}
-    command: >
-      sh -c "pnpm install --frozen-lockfile 2>/dev/null || pnpm install;
-             pnpm --filter @su-tu/web dev --host 0.0.0.0 --port 5173"
     depends_on:
       api:
         condition: service_started
