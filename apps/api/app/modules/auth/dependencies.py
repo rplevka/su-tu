@@ -2,7 +2,7 @@
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from jose import JWTError
+from jwt import InvalidTokenError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
@@ -25,7 +25,7 @@ async def get_current_user(
 
     try:
         payload = decode_token(token)
-    except JWTError as e:
+    except InvalidTokenError as e:
         raise _Unauthorized(f"Invalid token: {e}") from e
 
     if payload.get("type") != "access":

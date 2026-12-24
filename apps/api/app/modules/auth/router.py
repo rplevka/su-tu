@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
-from jose import JWTError
+from jwt import InvalidTokenError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -201,7 +201,7 @@ async def refresh(
 
     try:
         claims = decode_token(token)
-    except JWTError as e:
+    except InvalidTokenError as e:
         return problem_response(
             401, "Unauthorized", f"Invalid refresh token: {e}", "INVALID_TOKEN"
         )
@@ -298,7 +298,7 @@ async def logout(
 
     try:
         claims = decode_token(token)
-    except JWTError as e:
+    except InvalidTokenError as e:
         return problem_response(
             401, "Unauthorized", f"Invalid token: {e}", "INVALID_TOKEN"
         )

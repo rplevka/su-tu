@@ -14,7 +14,7 @@ dependencies = [
   "alembic>=1.14",
   "geoalchemy2>=0.15",
   "shapely>=2.0",
-  "python-jose[cryptography]>=3.3",
+  "pyjwt[crypto]>=2.10",
   "passlib[argon2]>=1.7.4",
   "argon2-cffi>=23.1",
   "redis>=5.2",
@@ -60,9 +60,6 @@ packages = ["app"]
 
 [tool.uv]
 package = true
-# python-jose still caps cryptography below 50; the PKCS#7 oracle fix needs 50.
-# The APIs python-jose uses are stable across this boundary and the suite covers JWT.
-override-dependencies = ["cryptography==50.0.0"]
 
 [tool.ruff]
 line-length = 100
