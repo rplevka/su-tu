@@ -21,8 +21,8 @@
     "format": "prettier --write ."
   },
   "devDependencies": {
-    "prettier": "^3.3.3",
-    "typescript": "^5.7.3"
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2"
   },
   "workspaces": [
     "apps/*",

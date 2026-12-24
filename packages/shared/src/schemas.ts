@@ -20,7 +20,7 @@ export const CategorySchema = z.object({
   icon: z.string(),
   color: z.string(),
   sort_order: z.number(),
-  config: z.record(z.unknown()),
+  config: z.record(z.string(), z.unknown()),
   is_enabled: z.boolean(),
 });
 export type Category = z.infer<typeof CategorySchema>;
@@ -40,7 +40,7 @@ export const PoiSchema = z.object({
   source_id: z.string().nullable().optional(),
   confidence: z.enum(["high", "medium", "low"]),
   status: z.enum(["published", "hidden", "pending"]),
-  metadata: z.record(z.unknown()),
+  metadata: z.record(z.string(), z.unknown()),
   distance_m: z.number().optional(),
   points_value: z.number().optional(),
 });

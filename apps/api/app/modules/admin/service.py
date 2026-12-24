@@ -208,7 +208,11 @@ async def list_user_visits(
             .where(PointEvent.visit_id.in_(visit_ids))
             .group_by(PointEvent.visit_id)
         )
-        points = {int(visit_id): int(total_points) for visit_id, total_points in point_rows.all()}
+        points = {
+            int(visit_id): int(total_points)
+            for visit_id, total_points in point_rows.all()
+            if visit_id is not None
+        }
 
     items = [
         _visit_to_dict(
