@@ -29,41 +29,30 @@ services:
       retries: 10
 
   migrate:
-    build:
-      context: ../../apps/api
-      dockerfile: Dockerfile
-      target: development
+    image: ghcr.io/rplevka/su-tu-api:latest
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
     command: >
-      sh -c "uv sync --frozen 2>/dev/null || uv sync;
-             uv run alembic upgrade head"
+      sh -c "uv run --frozen alembic upgrade head"
     depends_on:
       db:
         condition: service_healthy
     restart: "no"
 
   seed:
-    build:
-      context: ../../apps/api
-      dockerfile: Dockerfile
-      target: development
+    image: ghcr.io/rplevka/su-tu-api:latest
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
     command: >
-      sh -c "uv sync --frozen 2>/dev/null || uv sync;
-             uv run python -m app.core.seed;
-             uv run python -m etl.load_pbf_confluences --json etl/fixtures/osm_confluences_cz.json --source-version osm-pbf-2026-12-10"
+      sh -c "uv run --frozen python -m app.core.seed;
+             uv run --frozen python -m etl.load_pbf_confluences --json etl/fixtures/osm_confluences_cz.json --source-version osm-pbf-2026-12-10"
     depends_on:
       migrate:
         condition: service_completed_successfully
     restart: "no"
 
   api:
-    build:
-      context: ../../apps/api
-      dockerfile: Dockerfile
-      target: development
+    image: ghcr.io/rplevka/su-tu-api:latest
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
@@ -90,13 +79,6 @@ services:
       - traefik.http.routers.su-tu-api-public.service=su-tu-api
       - traefik.http.routers.su-tu-api-public.priority=100
       - traefik.http.routers.su-tu-api-public.middlewares=lan-only@file
-    volumes:
-      - ../../apps/api:/app:cached
-      - /app/.venv
-      - /app/__pycache__
-    command: >
-      sh -c "uv sync --frozen 2>/dev/null || uv sync;
-             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -106,10 +88,7 @@ services:
         condition: service_healthy
 
   web:
-    build:
-      context: ../..
-      dockerfile: apps/web/Dockerfile
-      target: production
+    image: ghcr.io/rplevka/su-tu-web:latest
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-15173}:80"
