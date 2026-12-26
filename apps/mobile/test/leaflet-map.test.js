@@ -40,6 +40,14 @@ describe("leaflet map html", () => {
       html.includes('hasOwnProperty.call(payload, "user")'),
       "marker updates without user must keep the live user pin",
     );
+    const updateMap = html.slice(
+      html.indexOf("window.updateMap = function"),
+      html.indexOf("window.flyTo = function"),
+    );
+    assert.ok(
+      !updateMap.includes("userLayer.clearLayers"),
+      "marker refreshes must not clear the live user pin",
+    );
   });
 
   it("uses the pushed brand badge source", () => {
