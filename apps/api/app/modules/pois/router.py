@@ -389,6 +389,16 @@ async def get_poi_visit_book(
     return JSONResponse(content=book)
 
 
+@router.get("/pois/{poi_id}/river-springs")
+async def get_poi_river_springs(
+    poi_id: int, session: AsyncSession = Depends(get_session)  # noqa: B008
+) -> Any:
+    items = await service.get_river_springs(session, poi_id)
+    if items is None:
+        return problem_response(404, "Not Found", f"POI {poi_id} not found", "NOT_FOUND")
+    return JSONResponse(content={"items": items})
+
+
 @router.get("/pois/{poi_id}")
 async def get_poi(
     poi_id: int, session: AsyncSession = Depends(get_session)  # noqa: B008
