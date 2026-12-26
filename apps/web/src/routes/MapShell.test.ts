@@ -170,6 +170,12 @@ describe("poi deep link guard", () => {
     expect(mapSheetsOpen(onlyMapSheet("list"))).toBe(true);
   });
 
+  it("fetches the deep-linked POI immediately without waiting for the full map load", () => {
+    expect(page).toContain("fetchPoiById(id)");
+    expect(page).toContain("focusOnPoi(poi)");
+    expect(page).not.toContain("isLoading || selected?.properties.id === id");
+  });
+
   it("closes the open sheet before selecting the deep-linked POI", () => {
     const effect = page.slice(page.indexOf("const found = allFeatures.find"));
     expect(page).toContain(

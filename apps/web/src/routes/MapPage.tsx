@@ -188,7 +188,7 @@ export function MapPage() {
       }
       return;
     }
-    if (isLoading || selected?.properties.id === id) return;
+    if (selected?.properties.id === id) return;
     let cancelled = false;
     fetchPoiById(id)
       .then((poi) => {
@@ -205,7 +205,7 @@ export function MapPage() {
     return () => {
       cancelled = true;
     };
-  }, [poiParam, allFeatures, isLoading, selected?.properties.id, focusOnPoi]);
+  }, [poiParam, allFeatures, selected?.properties.id, focusOnPoi]);
 
   const handleBoundsChange = useCallback(
     (newBbox: string, _center: [number, number], newZoom: number) => {
