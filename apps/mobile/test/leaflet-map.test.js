@@ -2,7 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  leafletCompassHeadingScript,
+  leafletCompassModeScript,
   leafletFlyToScript,
+  leafletFollowScript,
   leafletHtml,
   leafletUpdateScript,
   leafletUnitsScript,
@@ -209,6 +212,78 @@ describe("leaflet marker updates", () => {
     const payload = JSON.parse(script.slice("window.updateUser(".length, -"); true;".length));
     assert.deepEqual(payload, { lat: 50, lon: 14, accuracy: 12, heading: 45 });
     assert.equal(leafletUserScript(null), "window.updateUser(null); true;");
+  });
+
+  it("builds follow and compass bridge scripts", () => {
+    assert.equal(
+      leafletFollowScript(50.1, 14.2),
+      "window.followUser(50.1,14.2); true;",
+    );
+    assert.equal(
+      leafletCompassModeScript(true),
+      "window.setCompassMode(true); true;",
+    );
+    assert.equal(
+      leafletCompassModeScript(false),
+      "window.setCompassMode(false); true;",
+    );
+    assert.equal(
+      leafletCompassHeadingScript(123.4),
+      "window.setCompassHeading(123.4); true;",
+    );
+    assert.equal(
+      leafletCompassHeadingScript(null),
+      "window.setCompassHeading(null); true;",
+    );
+  });
+});
+
+describe("leaflet rotation and follow mode", () => {
+  it("inlines the rotation plugin and exposes compass plus follow hooks", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(
+      html.includes("@tomickigrzegorz/leaflet-rotate"),
+      "missing inlined rotation plugin",
+    );
+    assert.ok(html.includes("rotate: true"), "map rotation must be enabled");
+    assert.ok(html.includes("window.followUser"), "missing follow hook");
+    assert.ok(html.includes("window.setCompassMode"), "missing compass mode hook");
+    assert.ok(
+      html.includes("window.setCompassHeading"),
+      "missing compass heading hook",
+    );
+    assert.ok(html.includes("map.panTo("), "follow must pan without changing zoom");
+    assert.ok(html.includes("map.setHeading("), "compass mode must rotate map heading-up");
+    assert.ok(html.includes("map.setBearing(0)"), "azimuth mode must restore north");
+    assert.ok(
+      html.includes("compassMode ? 0 : user.heading"),
+      "user heading arrow must align with the rotated map",
+    );
+  });
+
+  it("reports user drags so the native follow mode can release", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(html.includes('map.on("dragstart"'), "missing dragstart listener");
+    assert.ok(
+      html.includes('post({ type: "usermove" })'),
+      "drag must report usermove",
+    );
+    assert.deepEqual(
+      parseLeafletMessage(JSON.stringify({ type: "usermove" })),
+      { type: "usermove" },
+    );
   });
 });
 

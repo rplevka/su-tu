@@ -51,6 +51,8 @@ export const cs: Record<keyof typeof en, string> = {
   "map.locate": "Lokalizovat",
   "map.locating": "Lokalizuji...",
   "map.locateMe": "Najdi me",
+  "map.rotateMap": "Otáčet mapu",
+  "map.azimuth": "Azimut {deg}°",
   "map.loadingPois": "Nacitam POI...",
   "map.loadFailed": "Nepodarilo se nacist mista. Zkuste to za chvili znovu.",
   "map.places": "{count} mist",

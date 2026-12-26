@@ -51,7 +51,10 @@ import {
   type ClusterRegion,
 } from "../lib/clustering";
 import {
+  leafletCompassHeadingScript,
+  leafletCompassModeScript,
   leafletFlyToScript,
+  leafletFollowScript,
   leafletHtml,
   leafletUnitsScript,
   leafletUpdateScript,
@@ -206,10 +209,13 @@ export default function MapScreen({
     tr(locale, key, params);
   const webRef = useRef<WebView | null>(null);
   const centerOnFix = useRef(false);
+  const lastFollowed = useRef<{ lat: number; lon: number } | null>(null);
   const headingRef = useRef(0);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  const [following, setFollowing] = useState(false);
+  const [rotateMap, setRotateMap] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
@@ -250,7 +256,7 @@ export default function MapScreen({
       if (now - lastUpdate < 100) return;
       lastUpdate = now;
       const raw = value.trueHeading >= 0 ? value.trueHeading : value.magHeading;
-      if (!Number.isFinite(raw)) return;
+      if (!Number.isFinite(raw) || raw < 0) return;
       const base = ((headingRef.current % 360) + 360) % 360;
       let delta = raw - base;
       if (delta > 180) delta -= 360;
@@ -277,22 +283,54 @@ export default function MapScreen({
   }, [mapReady, units]);
 
   useEffect(() => {
-    if (!centerOnFix.current || !userLocation) return;
+    if (!mapReady) return;
+    sendMap(leafletCompassModeScript(rotateMap));
+  }, [mapReady, rotateMap]);
+
+  useEffect(() => {
+    if (!mapReady) return;
+    sendMap(leafletCompassHeadingScript(heading));
+  }, [mapReady, heading]);
+
+  useEffect(() => {
+    if (!mapReady || !following || !userLocation) return;
+    if (centerOnFix.current) {
+      centerOnFix.current = false;
+      lastFollowed.current = { lat: userLocation.lat, lon: userLocation.lon };
+      animateToRegion(
+        {
+          latitude: userLocation.lat,
+          longitude: userLocation.lon,
+          latitudeDelta: 0.02,
+          longitudeDelta: 0.02,
+        },
+        500,
+      );
+      return;
+    }
+    const previous = lastFollowed.current;
+    if (
+      previous &&
+      Math.abs(previous.lat - userLocation.lat) < 1e-7 &&
+      Math.abs(previous.lon - userLocation.lon) < 1e-7
+    ) {
+      return;
+    }
+    lastFollowed.current = { lat: userLocation.lat, lon: userLocation.lon };
+    sendMap(leafletFollowScript(userLocation.lat, userLocation.lon));
+  }, [mapReady, following, userLocation]);
+
+  useEffect(() => {
+    if (!locationError) return;
+    setFollowing(false);
     centerOnFix.current = false;
-    animateToRegion(
-      {
-        latitude: userLocation.lat,
-        longitude: userLocation.lon,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      },
-      500,
-    );
-  }, [userLocation]);
+  }, [locationError]);
 
   const selectedId = selected?.properties.id ?? null;
   useEffect(() => {
     if (selectedId == null) return;
+    setFollowing(false);
+    centerOnFix.current = false;
     sheetAnim.setValue(380);
     Animated.timing(sheetAnim, {
       toValue: 0,
@@ -379,6 +417,8 @@ export default function MapScreen({
   );
 
   const handleOpenSpring = (spring: PoiFeature) => {
+    setFollowing(false);
+    centerOnFix.current = false;
     const [lon, lat] = spring.geometry.coordinates;
     onSelect(spring);
     const next = {
@@ -393,6 +433,8 @@ export default function MapScreen({
   };
 
   const handleClusterPress = (cluster: ClusterItem) => {
+    setFollowing(false);
+    centerOnFix.current = false;
     const next = nextRegionForCluster(cluster, region);
     setRegion(next);
     onRegionChange(bboxFromRegion(next));
@@ -400,8 +442,16 @@ export default function MapScreen({
   };
 
   const handleLocatePress = () => {
-    if (userLocation) {
+    if (following) {
+      setFollowing(false);
       centerOnFix.current = false;
+      return;
+    }
+    setFollowing(true);
+    lastFollowed.current = null;
+    if (userLocation && mapReady) {
+      centerOnFix.current = false;
+      lastFollowed.current = { lat: userLocation.lat, lon: userLocation.lon };
       animateToRegion(
         {
           latitude: userLocation.lat,
@@ -415,6 +465,10 @@ export default function MapScreen({
       centerOnFix.current = true;
     }
     onLocate();
+  };
+
+  const handleRotatePress = () => {
+    setRotateMap((enabled) => !enabled);
   };
 
   const selectedDistance =
@@ -511,12 +565,19 @@ export default function MapScreen({
       closeDetail();
       return;
     }
+    if (message.type === "usermove") {
+      setFollowing(false);
+      centerOnFix.current = false;
+      return;
+    }
     if (message.type === "region") {
       setRegion(message.region);
       onRegionChange(bboxFromRegion(message.region));
       return;
     }
     if (message.type === "select") {
+      setFollowing(false);
+      centerOnFix.current = false;
       const poi = pois.find((item) => item.properties.id === message.id);
       if (poi) onSelect(poi);
       return;
@@ -531,6 +592,8 @@ export default function MapScreen({
   };
 
   const collectDisabled = selectedCollected || collecting || userLocation == null;
+  const azimuth =
+    heading == null ? null : ((Math.round(heading) % 360) + 360) % 360;
 
   // Discovery note for the last successful collect: first finder, top 10, a
   // paid revisit, or plain base points. The yearly cap wins over all of them.
@@ -692,29 +755,101 @@ export default function MapScreen({
         </View>
       )}
 
-      {userLocation?.accuracy != null && (
-        <View style={styles.accuracyBadge} testID="accuracy-badge">
-          <Text style={styles.accuracyText}>
-            {t("map.gpsAccuracy", { count: Math.round(userLocation.accuracy) })}
-          </Text>
-        </View>
-      )}
+      <View style={styles.mapStatusBadges} pointerEvents="none">
+        {userLocation?.accuracy != null && (
+          <View style={styles.accuracyBadge} testID="accuracy-badge">
+            <Text style={styles.accuracyText}>
+              {t("map.gpsAccuracy", { count: Math.round(userLocation.accuracy) })}
+            </Text>
+          </View>
+        )}
+        {!rotateMap && (
+          <View style={styles.azimuthBadge} testID="azimuth-badge">
+            <Text style={styles.azimuthText}>
+              {t("map.azimuth", { deg: azimuth == null ? "--" : azimuth })}
+            </Text>
+          </View>
+        )}
+      </View>
 
       <TouchableOpacity
-        style={[styles.locateButton, selected && styles.locateButtonRaised]}
+        style={[
+          styles.locateButton,
+          selected && styles.locateButtonRaised,
+          following && styles.locateButtonActive,
+        ]}
         onPress={handleLocatePress}
         accessibilityRole="button"
         accessibilityLabel={t("map.locateMe")}
-        accessibilityState={{ busy: locating }}
+        accessibilityState={{ busy: locating, selected: following }}
         testID="locate-button"
       >
         <View style={[styles.locateGlyph, locating && styles.locateGlyphBusy]}>
-          <View style={styles.locateRing} />
-          <View style={styles.locateDot} />
-          <View style={[styles.locateTick, styles.locateTickTop]} />
-          <View style={[styles.locateTick, styles.locateTickBottom]} />
-          <View style={[styles.locateTick, styles.locateTickLeft]} />
-          <View style={[styles.locateTick, styles.locateTickRight]} />
+          <View style={[styles.locateRing, following && styles.locateRingActive]} />
+          <View style={[styles.locateDot, following && styles.locateDotActive]} />
+          <View
+            style={[
+              styles.locateTick,
+              styles.locateTickTop,
+              following && styles.locateTickActive,
+            ]}
+          />
+          <View
+            style={[
+              styles.locateTick,
+              styles.locateTickBottom,
+              following && styles.locateTickActive,
+            ]}
+          />
+          <View
+            style={[
+              styles.locateTick,
+              styles.locateTickLeft,
+              following && styles.locateTickActive,
+            ]}
+          />
+          <View
+            style={[
+              styles.locateTick,
+              styles.locateTickRight,
+              following && styles.locateTickActive,
+            ]}
+          />
+        </View>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.rotateMapButton,
+          selected && styles.locateButtonRaised,
+          rotateMap && styles.rotateMapButtonActive,
+        ]}
+        onPress={handleRotatePress}
+        accessibilityRole="button"
+        accessibilityLabel={t("map.rotateMap")}
+        accessibilityState={{ selected: rotateMap }}
+        testID="rotate-map-button"
+      >
+        <View
+          style={[
+            styles.rotateGlyph,
+            azimuth != null
+              ? { transform: [{ rotate: `${azimuth}deg` }] }
+              : null,
+          ]}
+        >
+          <View
+            style={[
+              styles.compassArrowUp,
+              rotateMap && styles.compassArrowUpActive,
+            ]}
+          />
+          <View
+            style={[
+              styles.compassArrowDown,
+              rotateMap && styles.compassArrowDownActive,
+            ]}
+          />
         </View>
       </TouchableOpacity>
 
@@ -1040,16 +1175,27 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 8,
   },
-  accuracyBadge: {
+  mapStatusBadges: {
     position: "absolute",
     top: 56,
     left: 12,
+    alignItems: "flex-start",
+    gap: 6,
+  },
+  accuracyBadge: {
     backgroundColor: "rgba(255,255,255,0.95)",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
   },
   accuracyText: { fontSize: 12, color: "#334155" },
+  azimuthBadge: {
+    backgroundColor: "rgba(255,255,255,0.95)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  azimuthText: { fontSize: 12, color: "#334155", fontWeight: "600" },
   locateButton: {
     position: "absolute",
     right: 12,
@@ -1067,6 +1213,52 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   locateButtonRaised: { bottom: 220 },
+  locateButtonActive: { backgroundColor: "#1e40af" },
+  rotateMapButton: {
+    position: "absolute",
+    right: 70,
+    bottom: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  rotateMapButtonActive: { backgroundColor: "#1e40af" },
+  rotateGlyph: {
+    width: 24,
+    height: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  compassArrowUp: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderBottomWidth: 11,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderBottomColor: "#1e40af",
+  },
+  compassArrowUpActive: { borderBottomColor: "#fff" },
+  compassArrowDown: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderTopWidth: 11,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: "#94a3b8",
+  },
+  compassArrowDownActive: { borderTopColor: "rgba(255,255,255,0.55)" },
   locateGlyph: {
     width: 26,
     height: 26,
@@ -1098,6 +1290,9 @@ const styles = StyleSheet.create({
   locateTickBottom: { width: 2, height: 5, bottom: 0, left: 12 },
   locateTickLeft: { width: 5, height: 2, left: 0, top: 12 },
   locateTickRight: { width: 5, height: 2, right: 0, top: 12 },
+  locateRingActive: { borderColor: "#fff" },
+  locateDotActive: { backgroundColor: "#fff" },
+  locateTickActive: { backgroundColor: "#fff" },
   errorBox: {
     position: "absolute",
     left: 12,
