@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t as translate, detectLocale } from "@su-tu/shared";
 import { geoErrorKey } from "../lib/errors";
 
@@ -11,10 +11,42 @@ export type GeoPosition = {
   speed_mps: number | null;
 };
 
+function positionFromGeolocation(pos: GeolocationPosition): GeoPosition {
+  const rawSpeed = pos.coords.speed;
+  return {
+    lat: pos.coords.latitude,
+    lon: pos.coords.longitude,
+    accuracy: pos.coords.accuracy,
+    timestamp: pos.timestamp,
+    is_mock: false,
+    speed_mps: typeof rawSpeed === "number" && Number.isFinite(rawSpeed) ? rawSpeed : null,
+  };
+}
+
 export function useGeolocation() {
   const [position, setPosition] = useState<GeoPosition | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const watchIdRef = useRef<number | null>(null);
+  const requestIdRef = useRef(0);
+
+  const stopWatch = useCallback(() => {
+    if (
+      watchIdRef.current != null &&
+      typeof navigator !== "undefined" &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+    }
+    watchIdRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      requestIdRef.current += 1;
+      stopWatch();
+    };
+  }, [stopWatch]);
 
   const locate = useCallback(() => {
     let locale: "cs" | "en" =
@@ -32,34 +64,56 @@ export function useGeolocation() {
       setError(translate(locale, "geo.notSupported"));
       return;
     }
+    const seq = requestIdRef.current + 1;
+    requestIdRef.current = seq;
+    stopWatch();
     setLoading(true);
     setError(null);
+    const onError = (err: GeolocationPositionError) => {
+      if (seq !== requestIdRef.current) return;
+      setError(translate(locale, geoErrorKey(err.code)));
+      setLoading(false);
+    };
+    const options: PositionOptions = {
+      enableHighAccuracy: true,
+      timeout: 10000,
+      maximumAge: 0,
+    };
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const rawSpeed = pos.coords.speed;
-        setPosition({
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          timestamp: pos.timestamp,
-          is_mock: false,
-          speed_mps:
-            typeof rawSpeed === "number" && Number.isFinite(rawSpeed) ? rawSpeed : null,
-        });
+        if (seq !== requestIdRef.current) return;
+        setPosition(positionFromGeolocation(pos));
         setLoading(false);
+        if (typeof navigator.geolocation.watchPosition !== "function") return;
+        const watchId = navigator.geolocation.watchPosition(
+          (next) => {
+            if (seq !== requestIdRef.current) return;
+            setPosition(positionFromGeolocation(next));
+            setError(null);
+          },
+          (err) => {
+            if (seq !== requestIdRef.current) return;
+            setError(translate(locale, geoErrorKey(err.code)));
+          },
+          options,
+        );
+        if (seq !== requestIdRef.current) {
+          navigator.geolocation.clearWatch(watchId);
+          return;
+        }
+        watchIdRef.current = watchId;
       },
-      (err) => {
-        setError(translate(locale, geoErrorKey(err.code)));
-        setLoading(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+      onError,
+      options,
     );
-  }, []);
+  }, [stopWatch]);
 
   const clear = useCallback(() => {
+    requestIdRef.current += 1;
+    stopWatch();
     setPosition(null);
     setError(null);
-  }, []);
+  }, [stopWatch]);
 
   return { position, error, loading, locate, clear };
 }

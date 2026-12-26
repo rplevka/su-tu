@@ -581,7 +581,11 @@ export function MapView({
     if (!mapRef.current || !userPosition) return;
     // Only fly if user explicitly located: check if map center far
     // Do immediate fly once per locate update
-    mapRef.current.flyTo({ center: [userPosition.lon, userPosition.lat], zoom: 14, essential: true });
+    mapRef.current.flyTo({
+      center: [userPosition.lon, userPosition.lat],
+      zoom: Math.max(mapRef.current.getZoom(), 14),
+      essential: true,
+    });
   }, [userPosition]);
 
   function updateClusters(zoom: number) {
