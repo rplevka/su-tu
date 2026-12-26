@@ -77,8 +77,8 @@ async def test_river_springs_returns_best_db_spring_per_river(
     client: AsyncClient, db_session
 ):
     token = uuid.uuid4().hex[:6]
-    river_a = f"Test{token}a"
-    river_b = f"Test{token}e"
+    river_a = f"Test{token}xa"
+    river_b = f"Test{token}xe"
     genitive_a = river_a[:-1] + "y"
     confluence_id = await _insert_poi(
         db_session,

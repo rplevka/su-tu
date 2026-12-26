@@ -160,6 +160,16 @@ export function MapPage() {
     (Math.abs(fixTarget.lat - fixTarget.poi.geometry.coordinates[1]) > 1e-9 ||
       Math.abs(fixTarget.lon - fixTarget.poi.geometry.coordinates[0]) > 1e-9);
 
+  const focusOnPoi = useCallback((poi: PoiFeature) => {
+    const [lon, lat] = poi.geometry.coordinates;
+    setFocusPoi((current) => ({
+      id: poi.properties.id,
+      lon,
+      lat,
+      nonce: (current?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
   // Handle poi param deep link: fetch and select if needed. The POI sheet is
   // never stacked on a filter, settings, or list sheet, so close that sheet
   // first and let the deep link win.
@@ -169,10 +179,13 @@ export function MapPage() {
     if (Number.isNaN(id)) return;
     const found = allFeatures.find((f) => f.properties.id === id);
     if (found) {
-      setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
-      setSelectedCandidate(null);
-      setCandidateError(null);
-      setSelected(found);
+      if (selected?.properties.id !== id) {
+        setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
+        setSelectedCandidate(null);
+        setCandidateError(null);
+        setSelected(found);
+        focusOnPoi(found);
+      }
       return;
     }
     if (isLoading || selected?.properties.id === id) return;
@@ -184,6 +197,7 @@ export function MapPage() {
         setSelectedCandidate(null);
         setCandidateError(null);
         setSelected(poi);
+        focusOnPoi(poi);
       })
       .catch(() => {
         // Leave current selection unchanged when deep link cannot be resolved.
@@ -191,7 +205,7 @@ export function MapPage() {
     return () => {
       cancelled = true;
     };
-  }, [poiParam, allFeatures, isLoading, selected?.properties.id]);
+  }, [poiParam, allFeatures, isLoading, selected?.properties.id, focusOnPoi]);
 
   const handleBoundsChange = useCallback(
     (newBbox: string, _center: [number, number], newZoom: number) => {
@@ -281,21 +295,15 @@ export function MapPage() {
 
   const handleOpenSpring = useCallback(
     (spring: PoiFeature) => {
-      const [lon, lat] = spring.geometry.coordinates;
       closeSheets();
       closeCandidate();
       setSelected(spring);
-      setFocusPoi((current) => ({
-        id: spring.properties.id,
-        lon,
-        lat,
-        nonce: (current?.nonce ?? 0) + 1,
-      }));
+      focusOnPoi(spring);
       const next = new URLSearchParams(searchParams);
       next.set("poi", String(spring.properties.id));
       setSearchParams(next, { replace: true });
     },
-    [closeCandidate, closeSheets, searchParams, setSearchParams],
+    [closeCandidate, closeSheets, focusOnPoi, searchParams, setSearchParams],
   );
 
   const handleSelectCandidate = useCallback(
