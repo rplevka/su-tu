@@ -478,7 +478,9 @@ export function leafletHtml(
         post({ type: m.kind === "cluster" ? "cluster" : "select", id: m.id });
       });
     });
-    window.updateUser(payload && payload.user);
+    if (payload && Object.prototype.hasOwnProperty.call(payload, "user")) {
+      window.updateUser(payload.user);
+    }
     var target = payload && payload.target;
     if (target) {
       L.circle([target.lat, target.lon], {
@@ -508,7 +510,7 @@ export function leafletUpdateScript(payload: LeafletUpdate): string {
 }
 
 /** Update only the user dot, accuracy ring, and heading arrow. */
-export function leafletUserScript(user: LeafletUser): string {
+export function leafletUserScript(user: LeafletUser | null): string {
   return `window.updateUser(${JSON.stringify(user)}); true;`;
 }
 

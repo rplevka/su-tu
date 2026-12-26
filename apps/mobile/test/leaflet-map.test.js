@@ -36,6 +36,10 @@ describe("leaflet map html", () => {
     assert.ok(html.includes('0 0 1024 1024'), "missing brand logo viewBox");
     assert.ok(html.includes("#bfe3f2"), "missing brand disc color");
     assert.ok(html.includes("grayscale"), "collected markers must turn grey");
+    assert.ok(
+      html.includes('hasOwnProperty.call(payload, "user")'),
+      "marker updates without user must keep the live user pin",
+    );
   });
 
   it("uses the pushed brand badge source", () => {
@@ -186,6 +190,7 @@ describe("leaflet marker updates", () => {
     assert.ok(script.startsWith("window.updateUser("));
     const payload = JSON.parse(script.slice("window.updateUser(".length, -"); true;".length));
     assert.deepEqual(payload, { lat: 50, lon: 14, accuracy: 12, heading: 45 });
+    assert.equal(leafletUserScript(null), "window.updateUser(null); true;");
   });
 });
 

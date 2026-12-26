@@ -467,14 +467,6 @@ export default function MapScreen({
     sendMap(
       leafletUpdateScript({
         markers,
-        user: userLocation
-          ? {
-              lat: userLocation.lat,
-              lon: userLocation.lon,
-              accuracy: userLocation.accuracy,
-              heading,
-            }
-          : null,
         target: selected
           ? {
               lat: selected.geometry.coordinates[1],
@@ -485,17 +477,21 @@ export default function MapScreen({
         selectedId: selected?.properties.id ?? null,
       }),
     );
-  }, [mapReady, clustered, userLocation, selected, visitedIds, targetCircleRadius]);
+  }, [mapReady, clustered, selected, visitedIds, targetCircleRadius]);
 
   useEffect(() => {
-    if (!mapReady || !userLocation) return;
+    if (!mapReady) return;
     sendMap(
-      leafletUserScript({
-        lat: userLocation.lat,
-        lon: userLocation.lon,
-        accuracy: userLocation.accuracy,
-        heading,
-      }),
+      leafletUserScript(
+        userLocation
+          ? {
+              lat: userLocation.lat,
+              lon: userLocation.lon,
+              accuracy: userLocation.accuracy,
+              heading,
+            }
+          : null,
+      ),
     );
   }, [mapReady, userLocation, heading]);
 
