@@ -1,4 +1,4 @@
-"""River spring lookup for the confluence dialog."""
+"""River spring links from the confluence dialog."""
 
 import json
 import uuid
@@ -7,7 +7,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 
-from app.modules.pois.service import _river_genitive_forms
+from etl.backfill_poi_relations import _river_genitive_forms, _river_spring_names
 
 
 def test_river_genitive_forms_cover_common_cases():
@@ -16,7 +16,12 @@ def test_river_genitive_forms_cover_common_cases():
     assert "rokytne" in _river_genitive_forms("Rokytná")
     assert "laborca" in _river_genitive_forms("Laborec")
     assert "kysuce" in _river_genitive_forms("Kysuca")
+    assert "bystrice" in _river_genitive_forms("Bystrica")
     assert "hrona" in _river_genitive_forms("Hron")
+    assert "teste1a0fce" not in _river_genitive_forms("Teste1a0fca")
+    names = _river_spring_names("Drnůvka")
+    assert "drnuvka" in names
+    assert "pramen drnuvky" in names
 
 
 async def _category_id(db_session, slug: str) -> int:
@@ -33,6 +38,7 @@ async def _insert_poi(
     name: str,
     metadata: dict,
     confidence: str = "high",
+    status: str = "published",
     lon: float = 14.4,
     lat: float = 50.0,
 ) -> int:
@@ -44,7 +50,7 @@ async def _insert_poi(
               (category_id, slug, name, geom, source, source_id, confidence, status, metadata)
             VALUES (
               :category_id, :slug, :name, ST_GeogFromText(:wkt), 'test', :source_id,
-              :confidence, 'published', CAST(:metadata AS jsonb)
+              :confidence, :status, CAST(:metadata AS jsonb)
             )
             RETURNING id
             """
@@ -56,7 +62,29 @@ async def _insert_poi(
             "wkt": f"SRID=4326;POINT({lon} {lat})",
             "source_id": f"test:river-springs:{suffix}",
             "confidence": confidence,
+            "status": status,
             "metadata": json.dumps(metadata),
+        },
+    )
+    await db_session.commit()
+    return int(row.scalar_one())
+
+
+async def _insert_relation(
+    db_session, *, from_poi_id: int, to_poi_id: int, river: str
+) -> int:
+    row = await db_session.execute(
+        text(
+            """
+            INSERT INTO poi_relations (from_poi_id, to_poi_id, relation_type, metadata)
+            VALUES (:from_id, :to_id, 'river_spring', CAST(:metadata AS jsonb))
+            RETURNING id
+            """
+        ),
+        {
+            "from_id": from_poi_id,
+            "to_id": to_poi_id,
+            "metadata": json.dumps({"river": river}),
         },
     )
     await db_session.commit()
@@ -67,86 +95,96 @@ async def _delete_pois(db_session, poi_ids: list[int]) -> None:
     if not poi_ids:
         return
     await db_session.execute(
-        text("DELETE FROM pois WHERE id = ANY(:ids)"), {"ids": poi_ids}
+        text(
+            "DELETE FROM poi_relations "
+            "WHERE from_poi_id = ANY(:ids) OR to_poi_id = ANY(:ids)"
+        ),
+        {"ids": poi_ids},
     )
+    await db_session.execute(text("DELETE FROM pois WHERE id = ANY(:ids)"), {"ids": poi_ids})
     await db_session.commit()
 
 
 @pytest.mark.asyncio
-async def test_river_springs_returns_best_db_spring_per_river(
+async def test_river_springs_reads_only_persisted_relations(
     client: AsyncClient, db_session
 ):
     token = uuid.uuid4().hex[:6]
     river_a = f"Test{token}xa"
     river_b = f"Test{token}xe"
-    genitive_a = river_a[:-1] + "y"
     confluence_id = await _insert_poi(
         db_session,
         category_id=await _category_id(db_session, "soutok"),
         name=f"Soutok {river_a} a {river_b}",
         metadata={"country": "CZ", "river_a": river_a, "river_b": river_b},
     )
-    spring_ids = [
-        await _insert_poi(
-            db_session,
-            category_id=await _category_id(db_session, "pramen"),
-            name=f"Pramen {genitive_a}",
-            metadata={"country": "SK"},
-            confidence="high",
-            lon=18.0,
-        ),
-        await _insert_poi(
-            db_session,
-            category_id=await _category_id(db_session, "pramen"),
-            name=f"Pramen {genitive_a}",
-            metadata={"country": "CZ"},
-            confidence="medium",
-            lon=14.5,
-        ),
-        await _insert_poi(
-            db_session,
-            category_id=await _category_id(db_session, "pramen"),
-            name=f"Pramen {river_b}",
-            metadata={"country": "CZ"},
-            confidence="high",
-            lon=15.0,
-        ),
-    ]
-    try:
-        r = await client.get(f"/api/v1/pois/{confluence_id}/river-springs")
-        assert r.status_code == 200, r.text
-        items = r.json()["items"]
-        assert [item["river"] for item in items] == [river_a, river_b]
-        assert items[0]["spring"]["properties"]["id"] == spring_ids[1]
-        assert items[0]["spring"]["properties"]["category_slug"] == "pramen"
-        assert items[1]["spring"]["properties"]["id"] == spring_ids[2]
-    finally:
-        await _delete_pois(db_session, [confluence_id, *spring_ids])
-
-
-@pytest.mark.asyncio
-async def test_river_springs_empty_non_confluence_and_missing(
-    client: AsyncClient, db_session
-):
-    token = uuid.uuid4().hex[:6]
-    confluence_id = await _insert_poi(
-        db_session,
-        category_id=await _category_id(db_session, "soutok"),
-        name=f"Soutok Test{token} a None{token}",
-        metadata={"river_a": f"Test{token}a", "river_b": f"None{token}e"},
-    )
-    spring_id = await _insert_poi(
+    spring_a = await _insert_poi(
         db_session,
         category_id=await _category_id(db_session, "pramen"),
-        name=f"Pramen Solo{token}",
-        metadata={},
+        name=f"Pramen {river_a[:-1]}y",
+        metadata={"country": "CZ"},
+    )
+    spring_b = await _insert_poi(
+        db_session,
+        category_id=await _category_id(db_session, "pramen"),
+        name=f"Pramen {river_b}",
+        metadata={"country": "CZ"},
     )
     try:
         r = await client.get(f"/api/v1/pois/{confluence_id}/river-springs")
         assert r.status_code == 200, r.text
         assert r.json()["items"] == []
 
-        r = await client.get(f"/api/v1/pois/{spring_id}/river-springs")
+        await _insert_relation(
+            db_session, from_poi_id=confluence_id, to_poi_id=spring_a, river=river_a
+        )
+        await _insert_relation(
+            db_session, from_poi_id=confluence_id, to_poi_id=spring_b, river=river_b
+        )
+
+        r = await client.get(f"/api/v1/pois/{confluence_id}/river-springs")
+        assert r.status_code == 200, r.text
+        items = r.json()["items"]
+        assert [item["river"] for item in items] == [river_a, river_b]
+        assert [item["spring"]["properties"]["id"] for item in items] == [
+            spring_a,
+            spring_b,
+        ]
+        assert items[0]["spring"]["properties"]["category_slug"] == "pramen"
+    finally:
+        await _delete_pois(db_session, [confluence_id, spring_a, spring_b])
+
+
+@pytest.mark.asyncio
+async def test_river_springs_hides_hidden_target_and_handles_missing(
+    client: AsyncClient, db_session
+):
+    token = uuid.uuid4().hex[:6]
+    confluence_id = await _insert_poi(
+        db_session,
+        category_id=await _category_id(db_session, "soutok"),
+        name=f"Soutok Hidden{token}",
+        metadata={"country": "CZ", "river_a": f"Hidden{token}"},
+    )
+    hidden_spring = await _insert_poi(
+        db_session,
+        category_id=await _category_id(db_session, "pramen"),
+        name=f"Pramen Hidden{token}",
+        metadata={"country": "CZ"},
+        status="hidden",
+    )
+    await _insert_relation(
+        db_session,
+        from_poi_id=confluence_id,
+        to_poi_id=hidden_spring,
+        river=f"Hidden{token}",
+    )
+    try:
+        r = await client.get(f"/api/v1/pois/{confluence_id}/river-springs")
+        assert r.status_code == 200, r.text
+        assert r.json()["items"] == []
+
+        r = await client.get(f"/api/v1/pois/{hidden_spring}/river-springs")
         assert r.status_code == 200, r.text
         assert r.json()["items"] == []
 
@@ -154,31 +192,4 @@ async def test_river_springs_empty_non_confluence_and_missing(
         assert r.status_code == 404
         assert r.json()["code"] == "NOT_FOUND"
     finally:
-        await _delete_pois(db_session, [confluence_id, spring_id])
-
-@pytest.mark.asyncio
-async def test_river_springs_matches_plain_named_stream_source(client: AsyncClient, db_session):
-    token = uuid.uuid4().hex[:6]
-    river = f"Source{token}"
-    confluence_id = await _insert_poi(
-        db_session,
-        category_id=await _category_id(db_session, "soutok"),
-        name=f"Soutok {river} a None{token}",
-        metadata={"country": "CZ", "river_a": river, "river_b": f"None{token}"},
-    )
-    spring_id = await _insert_poi(
-        db_session,
-        category_id=await _category_id(db_session, "pramen"),
-        name=river,
-        metadata={"country": "CZ", "point_type": "stream_source"},
-        confidence="medium",
-    )
-    try:
-        r = await client.get(f"/api/v1/pois/{confluence_id}/river-springs")
-        assert r.status_code == 200, r.text
-        items = r.json()["items"]
-        assert len(items) == 1
-        assert items[0]["river"] == river
-        assert items[0]["spring"]["properties"]["id"] == spring_id
-    finally:
-        await _delete_pois(db_session, [confluence_id, spring_id])
+        await _delete_pois(db_session, [confluence_id, hidden_spring])

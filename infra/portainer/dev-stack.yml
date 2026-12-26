@@ -44,8 +44,9 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://su_tu:su_tu_dev_password@db:5432/su_tu}
     command: >
-      sh -c "uv run --frozen python -m app.core.seed;
-             uv run --frozen python -m etl.load_pbf_confluences --json etl/fixtures/osm_confluences_cz.json --source-version osm-pbf-2026-12-10"
+      sh -c "uv run --frozen python -m app.core.seed &&
+             uv run --frozen python -m etl.load_pbf_confluences --json etl/fixtures/osm_confluences_cz.json --source-version osm-pbf-2026-12-10 &&
+             uv run --frozen python -m etl.backfill_poi_relations"
     depends_on:
       migrate:
         condition: service_completed_successfully
