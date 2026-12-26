@@ -24,6 +24,7 @@ type MapViewProps = {
   pois: PoiFeature[];
   candidates?: StagingCandidatePoint[];
   selectedId: number | null;
+  focusPoi?: { id: number; lon: number; lat: number; nonce: number } | null;
   onSelect: (poi: PoiFeature) => void;
   onSelectCandidate?: (candidate: StagingCandidatePoint) => void;
   fixPosition?: FixPositionOverlay | null;
@@ -98,6 +99,7 @@ export function MapView({
   pois,
   candidates,
   selectedId,
+  focusPoi,
   onSelect,
   onSelectCandidate,
   fixPosition,
@@ -535,6 +537,17 @@ export function MapView({
     if (!map || fixOriginalLat == null || fixOriginalLon == null) return;
     map.flyTo({ center: [fixOriginalLon, fixOriginalLat], zoom: 15, essential: true });
   }, [fixOriginalLat, fixOriginalLon]);
+
+  // Center on a spring selected from a confluence dialog.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusPoi) return;
+    map.flyTo({
+      center: [focusPoi.lon, focusPoi.lat],
+      zoom: Math.max(map.getZoom(), 13),
+      essential: true,
+    });
+  }, [focusPoi]);
 
   // When selected or collected state changes, re-render clusters (update styles)
   useEffect(() => {

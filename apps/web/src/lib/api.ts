@@ -292,10 +292,22 @@ export async function fetchPois(params: FetchPoisParams): Promise<PoiFeatureColl
   return data;
 }
 
+export type RiverSpring = {
+  river: string;
+  spring: PoiFeature;
+};
+
 export async function fetchPoiById(id: number): Promise<PoiFeature> {
   const res = await apiFetch(`/pois/${id}`);
   if (!res.ok) return apiFailure(res, "GET /pois/${id} failed");
   return (await res.json()) as PoiFeature;
+}
+
+export async function fetchRiverSprings(poiId: number): Promise<RiverSpring[]> {
+  const res = await apiFetch(`/pois/${poiId}/river-springs`);
+  if (!res.ok) return apiFailure(res, "GET /pois/${poiId}/river-springs failed");
+  const data = (await res.json()) as { items?: RiverSpring[] };
+  return data.items ?? [];
 }
 
 /**

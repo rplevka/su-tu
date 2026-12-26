@@ -381,7 +381,8 @@ describe("mocked typing keeps loader call count stable while visible set narrows
     const searchIdx = page.indexOf("filterPoisBySearch");
     expect(catIdx >= 0 && collIdx >= 0 && searchIdx >= 0).toBe(true);
     expect(catIdx < collIdx && collIdx < searchIdx).toBe(true);
-    expect(page.includes("pois={filteredPois}")).toBe(true);
+    expect(page.includes("pois={mapPois}")).toBe(true);
+    expect(page.includes("setFocusPoi")).toBe(true);
   });
 });
 

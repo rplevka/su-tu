@@ -507,6 +507,8 @@ export const cs: Record<keyof typeof en, string> = {
   "error.undoFailed": "Navstevu se nepodarilo vratit. Zkuste to znovu.",
 
   "detail.bookOpen": "Kniha navstev ({count})",
+  "detail.riverSprings": "Prameny řek",
+  "detail.openRiverSpring": "Přejít na {name}",
   "admin.usersTitle": "Uzivatele",
   "admin.usersDesc": "Hledejte ucty, kontrolujte jejich prispevky a spravujte pristup.",
   "admin.userSearch": "Hledat",

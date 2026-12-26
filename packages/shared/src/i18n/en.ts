@@ -505,6 +505,8 @@ export const en = {
   "error.undoFailed": "Could not undo this visit. Please try again.",
 
   "detail.bookOpen": "Visit log ({count})",
+  "detail.riverSprings": "River springs",
+  "detail.openRiverSpring": "Go to {name}",
   "admin.usersTitle": "Users",
   "admin.usersDesc": "Search accounts, inspect their submissions and deactivate access.",
   "admin.userSearch": "Search",

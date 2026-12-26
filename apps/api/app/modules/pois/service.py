@@ -1,5 +1,7 @@
 """POI service - queries via geography(Point,4326) + GIST (§8, §10, §14)."""
 
+import re
+import unicodedata
 from typing import Any
 
 from geoalchemy2 import Geometry
@@ -404,6 +406,48 @@ async def list_pois_map(
     }
 
 
+_CONFIDENCE_RANK = {"high": 0, "medium": 1, "low": 2}
+_SPRING_PREFIXES = ("pramen rieky ", "pramen reky ", "pramen ")
+
+
+def _normalize_name(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value)
+    ascii_text = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    ascii_text = ascii_text.encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", " ", ascii_text).strip()
+
+
+def _river_genitive_forms(river: str) -> set[str]:
+    raw = re.sub(r"\s+", " ", river.strip().lower())
+    if not raw:
+        return set()
+    forms = {raw}
+    last = raw[-1]
+    if last == "á":
+        forms.add(raw[:-1] + "é")
+        forms.add(raw[:-1] + "ej")
+    elif last == "a":
+        forms.add(raw[:-1] + "y")
+        if raw.endswith("ca"):
+            forms.add(raw[:-1] + "e")
+    elif raw.endswith("ec"):
+        forms.add(raw[:-1] + "e")
+        forms.add(raw[:-2] + "ca")
+    elif raw.endswith("eľ"):
+        forms.add(raw[:-2] + "ľa")
+    elif last not in "aeiouyáéíóúůäô":
+        forms.update({raw + "a", raw + "u", raw + "e"})
+    return {normalized for normalized in (_normalize_name(form) for form in forms) if normalized}
+
+
+def _river_spring_names(river: str) -> set[str]:
+    return {
+        f"{prefix}{form}"
+        for form in _river_genitive_forms(river)
+        for prefix in _SPRING_PREFIXES
+    }
+
+
 async def get_poi_by_id(session: AsyncSession, poi_id: int) -> tuple[Poi, str] | None:
     """Fetch single POI + its category_slug."""
     stmt = select(Poi, Category.slug).join(Category, Poi.category_id == Category.id).where(  # noqa: E501
@@ -415,6 +459,98 @@ async def get_poi_by_id(session: AsyncSession, poi_id: int) -> tuple[Poi, str] |
         return None
     poi, cat_slug = row
     return poi, cat_slug
+
+
+async def get_river_springs(
+    session: AsyncSession, poi_id: int
+) -> list[dict[str, Any]] | None:
+    """Find published DB spring POIs for the rivers named by a confluence."""
+    target = await get_poi_by_id(session, poi_id)
+    if target is None:
+        return None
+    confluence, category_slug = target
+    if category_slug != "soutok":
+        return []
+    metadata = confluence.metadata_ or {}
+    rivers: list[str] = []
+    seen: set[str] = set()
+    for key in ("river_a", "river_b"):
+        value = metadata.get(key)
+        if not isinstance(value, str):
+            continue
+        river = value.strip()
+        normalized = _normalize_name(river)
+        if river and normalized and normalized not in seen:
+            seen.add(normalized)
+            rivers.append(river)
+    if not rivers:
+        return []
+    pramen_category = await get_category_by_slug(session, "pramen")
+    if pramen_category is None:
+        return []
+
+    allowed: dict[str, int] = {}
+    for index, river in enumerate(rivers):
+        for spring_name in _river_spring_names(river):
+            allowed.setdefault(spring_name, index)
+    if not allowed:
+        return []
+
+    normalized_name = func.btrim(
+        func.regexp_replace(func.lower(func.unaccent(Poi.name)), r"\s+", " ", "g")
+    )
+    rows = (
+        await session.execute(
+            select(Poi, normalized_name.label("norm_name")).where(
+                Poi.category_id == pramen_category.id,
+                Poi.status == "published",
+                normalized_name.in_(allowed),
+            )
+        )
+    ).all()
+
+    target_shape = to_shape(confluence.geom)
+    target_country = str(metadata.get("country") or "").upper()
+    best_by_river: dict[int, tuple[tuple[int, int, float, int], Poi, Any]] = {}
+    for spring, norm_name in rows:
+        river_index = allowed.get(str(norm_name))
+        if river_index is None:
+            continue
+        shape = to_shape(spring.geom)
+        spring_meta = spring.metadata_ or {}
+        spring_country = str(spring_meta.get("country") or "").upper()
+        country_rank = 0 if target_country and spring_country == target_country else 1
+        distance_score = (shape.x - target_shape.x) ** 2 + (shape.y - target_shape.y) ** 2
+        score = (
+            country_rank,
+            _CONFIDENCE_RANK.get(spring.confidence, 9),
+            distance_score,
+            spring.id,
+        )
+        current = best_by_river.get(river_index)
+        if current is None or score < current[0]:
+            best_by_river[river_index] = (score, spring, shape)
+
+    base_points = _category_base_points(pramen_category)
+    items: list[dict[str, Any]] = []
+    for index, river in enumerate(rivers):
+        selected = best_by_river.get(index)
+        if selected is None:
+            continue
+        _, spring, shape = selected
+        items.append(
+            {
+                "river": river,
+                "spring": _poi_to_feature(
+                    spring,
+                    "pramen",
+                    lon=shape.x,
+                    lat=shape.y,
+                    base_points=base_points,
+                ),
+            }
+        )
+    return items
 
 
 async def list_pois_near(

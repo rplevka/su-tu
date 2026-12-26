@@ -791,6 +791,21 @@ export function mergePoiFeaturesDeduped(...pages: PoiFeature[][]): PoiFeature[] 
   return Array.from(byId.values()).sort((a, b) => a.properties.id - b.properties.id);
 }
 
+export type RiverSpring = {
+  river: string;
+  spring: PoiFeature;
+};
+
+export async function fetchRiverSprings(poiId: number): Promise<RiverSpring[]> {
+  const res = await apiFetch(`/pois/${poiId}/river-springs`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`GET /pois/${poiId}/river-springs failed ${res.status}: ${text.slice(0, 200)}`);
+  }
+  const data = (await res.json()) as { items?: RiverSpring[] };
+  return data.items ?? [];
+}
+
 export async function fetchPoiById(id: number): Promise<PoiFeature> {
   const res = await apiFetch(`/pois/${id}`);
   if (!res.ok) {
