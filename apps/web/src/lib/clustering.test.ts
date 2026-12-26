@@ -257,8 +257,11 @@ describe("client-side clustering over full dataset", () => {
     const view = read(mapViewPath);
     expect(view.includes("user-accuracy") || view.includes("user-dot")).toBe(true);
     expect(view.includes("flyTo")).toBe(true);
+    expect(view).toContain("Math.max(mapRef.current.getZoom(), 14)");
     const geo = read(geolocationPath);
     expect(geo.includes("getCurrentPosition")).toBe(true);
+    expect(geo.includes("watchPosition")).toBe(true);
+    expect(geo.includes("clearWatch")).toBe(true);
     expect(geo.includes("locate")).toBe(true);
   });
 

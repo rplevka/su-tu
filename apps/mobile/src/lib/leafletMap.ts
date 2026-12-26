@@ -495,6 +495,7 @@ export function leafletHtml(
 
   window.flyTo = function (lat, lon, latDelta, duration) {
     var zoom = Math.max(1, Math.min(19, Math.round(Math.log2(360 / Math.max(latDelta, 0.00001)))));
+    zoom = Math.max(map.getZoom(), zoom);
     map.flyTo([lat, lon], zoom, { duration: Math.max(0, duration || 300) / 1000 });
   };
 

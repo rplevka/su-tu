@@ -177,6 +177,16 @@ describe("leaflet marker updates", () => {
 
     assert.ok(script.includes("window.flyTo(49.2,16.6,0.05,450)"));
     assert.ok(script.endsWith("true;"));
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+    assert.ok(
+      html.includes("Math.max(map.getZoom(), zoom)"),
+      "flyTo must not zoom out when already zoomed in",
+    );
   });
 
   it("updates only the user marker with heading", () => {
