@@ -522,6 +522,44 @@
   overflow: visible;
 }
 
+.poi-sheet__river-springs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.poi-sheet__river-springs-label {
+  color: var(--color-muted);
+  font-size: var(--text-12);
+  font-weight: var(--weight-bold);
+}
+
+.poi-sheet__river-springs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.poi-sheet__river-spring {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.poi-sheet__river-spring:hover {
+  background: var(--color-surface-raised);
+}
+
 .poi-sheet__actions {
   display: flex;
   flex-direction: column;

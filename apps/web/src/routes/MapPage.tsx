@@ -18,6 +18,7 @@ import { useGeolocation } from "../hooks/useGeolocation";
 import type { PoiFeature, StagingCandidatePoint, VisitSuccess } from "../lib/api";
 import {
   fetchMe,
+  fetchPoiById,
   fetchStagingCandidates,
   isAuthenticated,
   patchPoi,
@@ -42,6 +43,12 @@ export function MapPage() {
   const [bbox, setBbox] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(7);
   const [selected, setSelected] = useState<PoiFeature | null>(null);
+  const [focusPoi, setFocusPoi] = useState<{
+    id: number;
+    lon: number;
+    lat: number;
+    nonce: number;
+  } | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<StagingCandidatePoint | null>(null);
   const [candidateBusy, setCandidateBusy] = useState(false);
   const [candidateError, setCandidateError] = useState<string | null>(null);
@@ -138,6 +145,14 @@ export function MapPage() {
     return sortPoisForList(filteredPois, userPos);
   }, [filteredPois, userPos]);
 
+  const mapPois = useMemo(() => {
+    if (!selected) return filteredPois;
+    if (filteredPois.some((poi) => poi.properties.id === selected.properties.id)) {
+      return filteredPois;
+    }
+    return [...filteredPois, selected];
+  }, [filteredPois, selected]);
+
   const total = poisData?.total ?? allFeatures.length;
   const hasActiveFilter = Boolean(category || collected !== "all" || search.trim());
   const fixMoved =
@@ -149,16 +164,34 @@ export function MapPage() {
   // never stacked on a filter, settings, or list sheet, so close that sheet
   // first and let the deep link win.
   useEffect(() => {
-    if (!poiParam || allFeatures.length === 0) return;
+    if (!poiParam) return;
     const id = Number(poiParam);
     if (Number.isNaN(id)) return;
     const found = allFeatures.find((f) => f.properties.id === id);
-    if (!found) return;
-    setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
-    setSelectedCandidate(null);
-    setCandidateError(null);
-    setSelected(found);
-  }, [poiParam, allFeatures]);
+    if (found) {
+      setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
+      setSelectedCandidate(null);
+      setCandidateError(null);
+      setSelected(found);
+      return;
+    }
+    if (isLoading || selected?.properties.id === id) return;
+    let cancelled = false;
+    fetchPoiById(id)
+      .then((poi) => {
+        if (cancelled) return;
+        setSheets((current) => (mapSheetsOpen(current) ? closeMapSheets() : current));
+        setSelectedCandidate(null);
+        setCandidateError(null);
+        setSelected(poi);
+      })
+      .catch(() => {
+        // Leave current selection unchanged when deep link cannot be resolved.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [poiParam, allFeatures, isLoading, selected?.properties.id]);
 
   const handleBoundsChange = useCallback(
     (newBbox: string, _center: [number, number], newZoom: number) => {
@@ -241,6 +274,25 @@ export function MapPage() {
       setSelected(poi);
       const next = new URLSearchParams(searchParams);
       next.set("poi", String(poi.properties.id));
+      setSearchParams(next, { replace: true });
+    },
+    [closeCandidate, closeSheets, searchParams, setSearchParams],
+  );
+
+  const handleOpenSpring = useCallback(
+    (spring: PoiFeature) => {
+      const [lon, lat] = spring.geometry.coordinates;
+      closeSheets();
+      closeCandidate();
+      setSelected(spring);
+      setFocusPoi((current) => ({
+        id: spring.properties.id,
+        lon,
+        lat,
+        nonce: (current?.nonce ?? 0) + 1,
+      }));
+      const next = new URLSearchParams(searchParams);
+      next.set("poi", String(spring.properties.id));
       setSearchParams(next, { replace: true });
     },
     [closeCandidate, closeSheets, searchParams, setSearchParams],
@@ -341,9 +393,10 @@ export function MapPage() {
   return (
     <div className="map-page map-shell" data-testid="map-page">
       <MapView
-        pois={filteredPois}
+        pois={mapPois}
         candidates={candidatePoints}
         selectedId={selected?.properties.id ?? null}
+        focusPoi={focusPoi}
         onSelect={handleSelect}
         onSelectCandidate={handleSelectCandidate}
         fixPosition={
@@ -554,6 +607,7 @@ export function MapPage() {
         pointsValue={selected?.properties.points_value}
         onCollected={handleCollected}
         onFixPosition={handleStartFixPosition}
+        onOpenSpring={handleOpenSpring}
       />
 
       <CandidateSheet

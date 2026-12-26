@@ -29,12 +29,14 @@ import type { Locale } from "@su-tu/shared";
 import {
   VisitApiError,
   fetchPoiVisitBook,
+  fetchRiverSprings,
   newClientUuid,
   postVisit,
   saveVisitReview,
   type PoiFeature,
   type PoiVisitBook,
   type PostVisitInput,
+  type RiverSpring,
   type VisitSuccess,
 } from "../lib/api";
 import {
@@ -220,6 +222,7 @@ export default function MapScreen({
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [visitLogOpen, setVisitLogOpen] = useState(false);
+  const [riverSprings, setRiverSprings] = useState<RiverSpring[]>([]);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
   const sheetAnim = useRef(new Animated.Value(400)).current;
   const mapSource = useMemo(
@@ -341,6 +344,29 @@ export default function MapScreen({
     };
   }, [selectedId]);
 
+  const selectedCategorySlug = selected?.properties.category_slug;
+  useEffect(() => {
+    setRiverSprings([]);
+    if (selectedId == null || selectedCategorySlug !== "soutok") return;
+    let cancelled = false;
+    fetchRiverSprings(selectedId)
+      .then((items) => {
+        if (!cancelled) setRiverSprings(items);
+      })
+      .catch(() => {
+        if (!cancelled) setRiverSprings([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, selectedCategorySlug]);
+
+  const mapPois = useMemo(() => {
+    if (!selected) return pois;
+    if (pois.some((poi) => poi.properties.id === selected.properties.id)) return pois;
+    return [...pois, selected];
+  }, [pois, selected]);
+
   // Replay the pending offline queue on mount with selected set.
   useEffect(() => {
     if (selectedId == null) return;
@@ -348,9 +374,23 @@ export default function MapScreen({
   }, [selectedId]);
 
   const clustered = useMemo(
-    () => clusterPois(pois, region, { visitedIds }),
-    [pois, region, visitedIds],
+    () => clusterPois(mapPois, region, { visitedIds }),
+    [mapPois, region, visitedIds],
   );
+
+  const handleOpenSpring = (spring: PoiFeature) => {
+    const [lon, lat] = spring.geometry.coordinates;
+    onSelect(spring);
+    const next = {
+      latitude: lat,
+      longitude: lon,
+      latitudeDelta: 0.02,
+      longitudeDelta: 0.02,
+    };
+    setRegion(next);
+    onRegionChange(bboxFromRegion(next));
+    animateToRegion(next, 500);
+  };
 
   const handleClusterPress = (cluster: ClusterItem) => {
     const next = nextRegionForCluster(cluster, region);
@@ -724,6 +764,25 @@ export default function MapScreen({
             <Text style={styles.detailPoints} testID="points-value">
               {t("detail.pointsValue")}: {selected.properties.points_value}
             </Text>
+          )}
+          {riverSprings.length > 0 && (
+            <View style={styles.riverSprings} testID="river-spring-links">
+              <Text style={styles.riverSpringsLabel}>{t("detail.riverSprings")}</Text>
+              {riverSprings.map(({ spring }) => (
+                <TouchableOpacity
+                  key={spring.properties.id}
+                  style={styles.riverSpringLink}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("detail.openRiverSpring", {
+                    name: spring.properties.name,
+                  })}
+                  testID={`river-spring-${spring.properties.id}`}
+                  onPress={() => handleOpenSpring(spring)}
+                >
+                  <Text style={styles.riverSpringLinkText}>{spring.properties.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           )}
           <TouchableOpacity
             style={[styles.collectButton, collectDisabled && styles.collectButtonDisabled]}
@@ -1159,6 +1218,17 @@ const styles = StyleSheet.create({
   detailName: { fontSize: 16, fontWeight: "600" },
   detailMeta: { fontSize: 13, color: "#475569", marginTop: 2 },
   detailPoints: { fontSize: 13, color: "#1e40af", marginTop: 2, fontWeight: "600" },
+  riverSprings: { gap: 6, marginTop: 8 },
+  riverSpringsLabel: { fontSize: 12, fontWeight: "700", color: "#64748b" },
+  riverSpringLink: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#f8fafc",
+  },
+  riverSpringLinkText: { fontSize: 13, fontWeight: "600", color: "#1e40af" },
   detailClose: { color: "#1e40af", marginTop: 8, fontWeight: "600" },
   collectButton: {
     marginTop: 10,

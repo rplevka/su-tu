@@ -4,11 +4,13 @@ import type {
   PoiFeature,
   PoiVisitBook,
   PostVisitInput,
+  RiverSpring,
   VisitSuccess,
 } from "../lib/api";
 import {
   VisitApiError,
   fetchPoiVisitBook,
+  fetchRiverSprings,
   haversineMeters,
   mapyCzUrl,
   postVisit,
@@ -24,6 +26,7 @@ import {
   removePendingVisit,
 } from "../lib/pendingVisits";
 import { Icon } from "./Icon";
+import { RiverSpringLinks } from "./RiverSpringLinks";
 import { Sheet } from "./Sheet";
 import {
   SHEET_DETENT_THRESHOLD,
@@ -40,6 +43,7 @@ type BottomSheetProps = {
   pointsValue?: number | null;
   onCollected?: (visit: VisitSuccess) => void;
   onFixPosition?: (poi: PoiFeature) => void;
+  onOpenSpring?: (spring: PoiFeature) => void;
 };
 
 export function BottomSheet({
@@ -51,6 +55,7 @@ export function BottomSheet({
   pointsValue,
   onCollected,
   onFixPosition,
+  onOpenSpring,
 }: BottomSheetProps) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -67,6 +72,7 @@ export function BottomSheet({
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
   const [visitLogOpen, setVisitLogOpen] = useState(false);
+  const [riverSprings, setRiverSprings] = useState<RiverSpring[]>([]);
   const [detent, setDetent] = useState<SheetDetent>("peek");
   const dragStartY = useRef<number | null>(null);
   const dragged = useRef(false);
@@ -106,6 +112,23 @@ export function BottomSheet({
     if (poiId == null) return;
     void refreshBook(poiId);
   }, [poiId, refreshBook]);
+
+  const poiCategorySlug = poi?.properties.category_slug;
+  useEffect(() => {
+    setRiverSprings([]);
+    if (poiId == null || poiCategorySlug !== "soutok") return;
+    let cancelled = false;
+    fetchRiverSprings(poiId)
+      .then((items) => {
+        if (!cancelled) setRiverSprings(items);
+      })
+      .catch(() => {
+        if (!cancelled) setRiverSprings([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [poiId, poiCategorySlug]);
 
   // Replay the pending offline queue on mount with poi set.
   useEffect(() => {
@@ -405,6 +428,8 @@ export function BottomSheet({
           )}
 
           {props.description && <p className="poi-sheet__desc">{props.description}</p>}
+
+          <RiverSpringLinks springs={riverSprings} onOpenSpring={onOpenSpring} />
 
           <button
             type="button"
