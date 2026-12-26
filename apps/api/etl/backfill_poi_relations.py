@@ -18,7 +18,7 @@ from app.core.db import AsyncSessionLocal
 from app.modules.pois.models import Category, Poi
 
 _CONFIDENCE_RANK = {"high": 0, "medium": 1, "low": 2}
-_SPRING_PREFIXES = ("pramen rieky ", "pramen reky ", "pramen ")
+_SPRING_PREFIXES = ("pramen rieky ", "pramen reky ", "pramen ", "studanka ")
 
 
 def _normalize_name(value: str) -> str:

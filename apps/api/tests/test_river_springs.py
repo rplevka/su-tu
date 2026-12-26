@@ -22,6 +22,9 @@ def test_river_genitive_forms_cover_common_cases():
     names = _river_spring_names("Drnůvka")
     assert "drnuvka" in names
     assert "pramen drnuvky" in names
+    trkmanka_names = _river_spring_names("Trkmanka")
+    assert "trkmanka" in trkmanka_names
+    assert "studanka trkmanka" in trkmanka_names
 
 
 async def _category_id(db_session, slug: str) -> int:
