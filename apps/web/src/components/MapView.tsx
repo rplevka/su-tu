@@ -12,6 +12,7 @@ import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 import { markerBadge } from "../lib/markerBadge";
+import { unobstructedBottomPadding } from "../lib/mapFocus";
 
 export type FixPositionOverlay = {
   originalLat: number;
@@ -538,16 +539,34 @@ export function MapView({
     map.flyTo({ center: [fixOriginalLon, fixOriginalLat], zoom: 15, essential: true });
   }, [fixOriginalLat, fixOriginalLon]);
 
-  // Center on a spring selected from a confluence dialog.
+  // Center on a spring selected from a confluence dialog or a ?poi= deep link.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !focusPoi) return;
-    map.flyTo({
-      center: [focusPoi.lon, focusPoi.lat],
-      zoom: Math.max(map.getZoom(), 13),
-      essential: true,
+    if (!map || !styleReady || !focusPoi) return;
+    const frame = requestAnimationFrame(() => {
+      const currentMap = mapRef.current;
+      if (!currentMap) return;
+      const container = containerRef.current;
+      const sheet =
+        typeof document !== "undefined"
+          ? document.querySelector<HTMLElement>(".sheet--bottom.poi-sheet")
+          : null;
+      const paddingBottom =
+        container && sheet
+          ? unobstructedBottomPadding(
+              container.getBoundingClientRect(),
+              sheet.getBoundingClientRect(),
+            )
+          : 0;
+      currentMap.flyTo({
+        center: [focusPoi.lon, focusPoi.lat],
+        zoom: Math.max(currentMap.getZoom(), 13),
+        padding: { top: 0, right: 0, bottom: paddingBottom, left: 0 },
+        essential: true,
+      });
     });
-  }, [focusPoi]);
+    return () => cancelAnimationFrame(frame);
+  }, [focusPoi, styleReady]);
 
   // When selected or collected state changes, re-render clusters (update styles)
   useEffect(() => {
