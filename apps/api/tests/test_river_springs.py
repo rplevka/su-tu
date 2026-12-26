@@ -155,3 +155,30 @@ async def test_river_springs_empty_non_confluence_and_missing(
         assert r.json()["code"] == "NOT_FOUND"
     finally:
         await _delete_pois(db_session, [confluence_id, spring_id])
+
+@pytest.mark.asyncio
+async def test_river_springs_matches_plain_named_stream_source(client: AsyncClient, db_session):
+    token = uuid.uuid4().hex[:6]
+    river = f"Source{token}"
+    confluence_id = await _insert_poi(
+        db_session,
+        category_id=await _category_id(db_session, "soutok"),
+        name=f"Soutok {river} a None{token}",
+        metadata={"country": "CZ", "river_a": river, "river_b": f"None{token}"},
+    )
+    spring_id = await _insert_poi(
+        db_session,
+        category_id=await _category_id(db_session, "pramen"),
+        name=river,
+        metadata={"country": "CZ", "point_type": "stream_source"},
+        confidence="medium",
+    )
+    try:
+        r = await client.get(f"/api/v1/pois/{confluence_id}/river-springs")
+        assert r.status_code == 200, r.text
+        items = r.json()["items"]
+        assert len(items) == 1
+        assert items[0]["river"] == river
+        assert items[0]["spring"]["properties"]["id"] == spring_id
+    finally:
+        await _delete_pois(db_session, [confluence_id, spring_id])

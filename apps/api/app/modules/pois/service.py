@@ -441,9 +441,10 @@ def _river_genitive_forms(river: str) -> set[str]:
 
 
 def _river_spring_names(river: str) -> set[str]:
-    return {
+    forms = _river_genitive_forms(river)
+    return set(forms) | {
         f"{prefix}{form}"
-        for form in _river_genitive_forms(river)
+        for form in forms
         for prefix in _SPRING_PREFIXES
     }
 
