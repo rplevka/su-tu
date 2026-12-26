@@ -4,6 +4,7 @@
  */
 
 import { LEAFLET_CSS, LEAFLET_JS } from "./leafletAssets.ts";
+import { LEAFLET_ROTATE_JS } from "./leafletRotateAsset.ts";
 import { SOUTOK_LOGO_SVG } from "./soutokLogo.ts";
 import { SOUTOK_SPRING_SVG } from "./soutokSpring.ts";
 
@@ -46,7 +47,8 @@ export type LeafletMessage =
   | { type: "dismiss" }
   | { type: "region"; region: LeafletRegion }
   | { type: "select"; id: number }
-  | { type: "cluster"; id: string };
+  | { type: "cluster"; id: string }
+  | { type: "usermove" };
 
 /** Match a Google-style latitudeDelta to a Leaflet integer zoom. */
 export function zoomForLatitudeDelta(latitudeDelta: number): number {
@@ -106,6 +108,7 @@ export function leafletHtml(
   <div id="measure-label" class="measure-label"></div>
 </div>
 <script>${LEAFLET_JS}</script>
+<script>${LEAFLET_ROTATE_JS}</script>
 <script>
   function post(message) {
     if (window.ReactNativeWebView) {
@@ -116,8 +119,18 @@ export function leafletHtml(
     post({ type: "error", message: String((event && event.message) || "map failed") });
   }, true);
 
-  var map = L.map("map", { zoomControl: false, preferCanvas: true, minZoom: 1, maxZoom: 19 })
-    .setView([${center.latitude},${center.longitude}], ${zoom});
+  var map = L.map("map", {
+    zoomControl: false,
+    preferCanvas: false,
+    minZoom: 1,
+    maxZoom: 19,
+    rotate: true,
+    rotateControl: false,
+    dragRotate: false,
+    touchRotate: false,
+    shiftKeyRotate: false,
+    preventPageGestures: false
+  }).setView([${center.latitude},${center.longitude}], ${zoom});
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: "&copy; OpenStreetMap contributors"
@@ -134,6 +147,9 @@ export function leafletHtml(
   var zoomOutBtn = document.getElementById("zoom-out");
   var zoomSlider = document.getElementById("zoom-slider");
   var suppressClickUntil = 0;
+  var compassMode = false;
+  var compassHeading = null;
+  var lastUser = null;
 
   function syncZoomControls() {
     var z = map.getZoom();
@@ -392,7 +408,7 @@ export function leafletHtml(
     if (event.touches.length === 0) scheduleMeasureFade();
   }, { passive: true, capture: true });
 
-  map.on("moveend", function () {
+  function postRegion() {
     var c = map.getCenter();
     var b = map.getBounds();
     post({
@@ -402,6 +418,21 @@ export function leafletHtml(
       latitudeDelta: b.getNorth() - b.getSouth(),
       longitudeDelta: b.getEast() - b.getWest()
     });
+  }
+  var rotateRegionTimer = null;
+  map.on("moveend", postRegion);
+  map.on("rotate", function () {
+    if (rotateRegionTimer) clearTimeout(rotateRegionTimer);
+    rotateRegionTimer = setTimeout(function () {
+      rotateRegionTimer = null;
+      postRegion();
+    }, 350);
+  });
+
+  map.on("dragstart", function (event) {
+    var touches = event && event.originalEvent && event.originalEvent.touches;
+    if (touches && touches.length > 1) return;
+    post({ type: "usermove" });
   });
 
   map.on("click", function () {
@@ -410,6 +441,7 @@ export function leafletHtml(
   });
 
   window.updateUser = function (user) {
+    lastUser = user || null;
     userLayer.clearLayers();
     if (!user) return;
     if (typeof user.accuracy === "number" && user.accuracy > 0) {
@@ -422,8 +454,9 @@ export function leafletHtml(
       }).addTo(userLayer);
     }
     if (typeof user.heading === "number" && isFinite(user.heading)) {
+      var screenHeading = compassMode ? 0 : user.heading;
       var arrow =
-        '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" style="transform:rotate(' + user.heading + 'deg);transform-origin:18px 18px">' +
+        '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" style="transform:rotate(' + screenHeading + 'deg);transform-origin:18px 18px">' +
         '<path d="M18 1 L23 17 L18 14 L13 17 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' +
         '<circle cx="18" cy="18" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>' +
         '</svg>';
@@ -500,6 +533,38 @@ export function leafletHtml(
     map.flyTo([lat, lon], zoom, { duration: Math.max(0, duration || 300) / 1000 });
   };
 
+  window.followUser = function (lat, lon) {
+    map.panTo([lat, lon], { animate: true, duration: 0.25, easeLinearity: 0.25 });
+  };
+
+  window.setCompassMode = function (enabled) {
+    compassMode = !!enabled;
+    if (compassMode) {
+      if (
+        typeof compassHeading === "number" &&
+        isFinite(compassHeading) &&
+        typeof map.setHeading === "function"
+      ) {
+        map.setHeading(compassHeading);
+      }
+    } else {
+      if (typeof map.stopHeadingUp === "function") map.stopHeadingUp();
+      if (typeof map.setBearing === "function") map.setBearing(0);
+    }
+    if (lastUser) window.updateUser(lastUser);
+  };
+
+  window.setCompassHeading = function (heading) {
+    compassHeading = (typeof heading === "number" && isFinite(heading)) ? heading : null;
+    if (
+      compassMode &&
+      compassHeading != null &&
+      typeof map.setHeading === "function"
+    ) {
+      map.setHeading(compassHeading);
+    }
+  };
+
   post({ type: "ready" });
 </script>
 </body>
@@ -519,6 +584,21 @@ export function leafletUserScript(user: LeafletUser | null): string {
 /** Command that animates the Leaflet camera to a Google-style region. */
 export function leafletFlyToScript(region: LeafletRegion, duration = 300): string {
   return `window.flyTo(${region.latitude},${region.longitude},${region.latitudeDelta},${duration}); true;`;
+}
+
+/** Command that pans the Leaflet camera to the live user position without changing zoom. */
+export function leafletFollowScript(lat: number, lon: number): string {
+  return `window.followUser(${lat},${lon}); true;`;
+}
+
+/** Toggle between north-up azimuth display and compass-driven map rotation. */
+export function leafletCompassModeScript(enabled: boolean): string {
+  return `window.setCompassMode(${JSON.stringify(enabled)}); true;`;
+}
+
+/** Feed the current compass heading to the rotated Leaflet map. */
+export function leafletCompassHeadingScript(heading: number | null): string {
+  return `window.setCompassHeading(${JSON.stringify(heading)}); true;`;
 }
 
 /** Update the distance units used by the two-finger measurement overlay. */
@@ -541,6 +621,7 @@ export function parseLeafletMessage(raw: string): LeafletMessage | null {
   const message = value as Record<string, unknown>;
   if (message.type === "ready") return { type: "ready" };
   if (message.type === "dismiss") return { type: "dismiss" };
+  if (message.type === "usermove") return { type: "usermove" };
   if (message.type === "error" && typeof message.message === "string") {
     return { type: "error", message: message.message };
   }

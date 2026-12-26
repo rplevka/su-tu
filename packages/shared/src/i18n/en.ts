@@ -49,6 +49,8 @@ export const en = {
   "map.locate": "Locate",
   "map.locating": "Locating...",
   "map.locateMe": "Locate me",
+  "map.rotateMap": "Rotate map",
+  "map.azimuth": "Azimuth {deg}°",
   "map.loadingPois": "Loading POIs...",
   "map.loadFailed": "Could not load places. Try again in a moment.",
   "map.places": "{count} places",

@@ -1,0 +1,99 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const mobileRoot = path.resolve(here, "..");
+const mapPath = path.join(mobileRoot, "src", "screens", "MapScreen.tsx");
+const csPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "cs.ts");
+const enPath = path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "en.ts");
+
+const map = fs.readFileSync(mapPath, "utf8");
+const cs = fs.readFileSync(csPath, "utf8");
+const en = fs.readFileSync(enPath, "utf8");
+
+describe("mobile follow-location toggle", () => {
+  it("keeps the locate button pressed while follow mode is active", () => {
+    assert.ok(map.includes("const [following, setFollowing] = useState(false)"));
+    assert.ok(
+      map.includes("accessibilityState={{ busy: locating, selected: following }}"),
+      "locate button must expose its pressed state",
+    );
+    assert.ok(map.includes("following && styles.locateButtonActive"), "missing active style");
+    assert.ok(map.includes("locateButtonActive"), "missing locateButtonActive style");
+    assert.ok(map.includes("following && styles.locateRingActive"), "missing active ring");
+    assert.ok(map.includes("following && styles.locateDotActive"), "missing active dot");
+  });
+
+  it("toggles follow off on a second click without restarting the watch", () => {
+    const start = map.indexOf("const handleLocatePress = () => {");
+    assert.ok(start >= 0, "missing handleLocatePress");
+    const end = map.indexOf("const handleRotatePress", start);
+    assert.ok(end > start, "missing rotate handler after locate handler");
+    const handler = map.slice(start, end);
+    const offBranch = handler.indexOf("if (following)");
+    const onLocate = handler.indexOf("onLocate()");
+    assert.ok(offBranch >= 0, "missing active follow branch");
+    assert.ok(handler.slice(offBranch, onLocate).includes("return;"), "follow-off must not call onLocate");
+    assert.ok(onLocate > offBranch, "onLocate must only run when enabling follow");
+  });
+
+  it("pans to every new fix while following and preserves zoom", () => {
+    assert.ok(map.includes("sendMap(leafletFollowScript(userLocation.lat, userLocation.lon))"));
+    assert.ok(map.includes("lastFollowed.current"), "missing duplicate-fix guard");
+    assert.ok(
+      map.includes("Math.abs(previous.lat - userLocation.lat) < 1e-7"),
+      "unchanged fixes must not re-pan the map",
+    );
+    assert.ok(
+      map.includes("}, [mapReady, following, userLocation]);"),
+      "follow must react to each location update",
+    );
+  });
+
+  it("releases follow mode on drags and POI selection", () => {
+    assert.ok(map.includes('if (message.type === "usermove")'));
+    assert.ok(map.includes("setFollowing(false);\n      centerOnFix.current = false;\n      return;"));
+    assert.ok(map.includes("if (selectedId == null) return;\n    setFollowing(false);"));
+    assert.ok(map.includes("if (!locationError) return;\n    setFollowing(false);"));
+  });
+});
+
+describe("mobile rotate-map toggle", () => {
+  it("renders a rotate-map button with selected state and azimuth badge", () => {
+    assert.ok(map.includes('testID="rotate-map-button"'));
+    assert.ok(map.includes('testID="azimuth-badge"'));
+    assert.ok(map.includes('accessibilityLabel={t("map.rotateMap")}'));
+    assert.ok(map.includes("accessibilityState={{ selected: rotateMap }}"));
+    assert.ok(map.includes("rotateMap && styles.rotateMapButtonActive"));
+    assert.ok(map.includes('t("map.azimuth", { deg: azimuth == null ? "--" : azimuth })'));
+    assert.ok(map.includes("{!rotateMap && ("), "azimuth badge must show in azimuth mode");
+  });
+
+  it("toggles between compass rotation and north-up azimuth display", () => {
+    assert.ok(map.includes("setRotateMap((enabled) => !enabled)"));
+    assert.ok(map.includes("leafletCompassModeScript(rotateMap)"));
+    assert.ok(map.includes("leafletCompassHeadingScript(heading)"));
+    assert.ok(
+      map.includes("const [rotateMap, setRotateMap] = useState(false)"),
+      "default mode must be north-up azimuth display",
+    );
+    assert.ok(map.includes("if (!Number.isFinite(raw) || raw < 0) return;"));
+    assert.ok(
+      map.includes("const azimuth =\n    heading == null ? null : ((Math.round(heading) % 360) + 360) % 360;"),
+      "azimuth must normalize to 0-359",
+    );
+  });
+
+  it("defines rotate and azimuth copy in both locales", () => {
+    for (const [name, src] of [
+      ["cs", cs],
+      ["en", en],
+    ]) {
+      assert.ok(src.includes('"map.rotateMap"'), `missing map.rotateMap in ${name}`);
+      assert.ok(src.includes('"map.azimuth"'), `missing map.azimuth in ${name}`);
+    }
+  });
+});
