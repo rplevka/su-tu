@@ -448,8 +448,9 @@ export function leafletHtml(
 
   window.updateMap = function (payload) {
     markerLayer.clearLayers();
-    userLayer.clearLayers();
     targetLayer.clearLayers();
+    // User marker updates are sent separately so marker refreshes do not clear
+    // the live pin. updateUser() clears userLayer when a user payload arrives.
     zoomPanel.classList.toggle("raised", !!(payload && payload.selectedId));
     var markers = (payload && payload.markers) || [];
     markers.forEach(function (m) {
