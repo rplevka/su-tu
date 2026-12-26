@@ -6,7 +6,7 @@ from typing import Any
 import sqlalchemy as sa
 from geoalchemy2 import Geography
 from geoalchemy2.elements import WKBElement
-from sqlalchemy import CheckConstraint, Index, Text
+from sqlalchemy import CheckConstraint, Index, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -104,6 +104,38 @@ class Poi(Base):
     )
 
     category: Mapped["Category"] = relationship(back_populates="pois")
+
+
+class PoiRelation(Base):
+    """Generic directed relation between POIs, e.g. confluence -> river spring (§14)."""
+
+    __tablename__ = "poi_relations"
+    __table_args__ = (
+        CheckConstraint("from_poi_id <> to_poi_id", name="poi_relations_distinct_check"),
+        UniqueConstraint(
+            "from_poi_id",
+            "to_poi_id",
+            "relation_type",
+            name="uq_poi_relations_edge",
+        ),
+        Index("ix_poi_relations_from_type", "from_poi_id", "relation_type"),
+        Index("ix_poi_relations_to", "to_poi_id"),
+    )
+
+    id: Mapped[int] = mapped_column(sa.Integer, primary_key=True, autoincrement=True)
+    from_poi_id: Mapped[int] = mapped_column(
+        sa.Integer, sa.ForeignKey("pois.id", ondelete="CASCADE"), nullable=False
+    )
+    to_poi_id: Mapped[int] = mapped_column(
+        sa.Integer, sa.ForeignKey("pois.id", ondelete="CASCADE"), nullable=False
+    )
+    relation_type: Mapped[str] = mapped_column(Text, nullable=False)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb"), default=dict
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
 
 
 class StagingPoi(Base):
