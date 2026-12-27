@@ -15,6 +15,7 @@ import { usePois } from "../hooks/usePois";
 import { useCategories } from "../hooks/useCategories";
 import { useInvalidateVisits, useVisits } from "../hooks/useVisits";
 import { useGeolocation } from "../hooks/useGeolocation";
+import { useDeviceHeading } from "../hooks/useDeviceHeading";
 import type { PoiFeature, StagingCandidatePoint, VisitSuccess } from "../lib/api";
 import {
   fetchMe,
@@ -58,6 +59,8 @@ export function MapPage() {
   const [fixSaving, setFixSaving] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
   const [fixSuccess, setFixSuccess] = useState<string | null>(null);
+  const [following, setFollowing] = useState(false);
+  const [rotateMap, setRotateMap] = useState(false);
   const queryClient = useQueryClient();
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
@@ -96,6 +99,9 @@ export function MapPage() {
   const visitsQuery = useVisits();
   const invalidateVisits = useInvalidateVisits();
   const { position: userPos, error: geoError, loading: geoLoading, locate } = useGeolocation();
+  const { heading, requestPermission } = useDeviceHeading();
+  const azimuth =
+    heading == null ? null : ((Math.round(heading) % 360) + 360) % 360;
   const authed = isAuthenticated();
   const meQuery = useQuery({
     queryKey: ["me"],
@@ -160,7 +166,31 @@ export function MapPage() {
     (Math.abs(fixTarget.lat - fixTarget.poi.geometry.coordinates[1]) > 1e-9 ||
       Math.abs(fixTarget.lon - fixTarget.poi.geometry.coordinates[0]) > 1e-9);
 
+  const stopFollowing = useCallback(() => {
+    setFollowing(false);
+  }, []);
+
+  useEffect(() => {
+    if (geoError) setFollowing(false);
+  }, [geoError]);
+
+  const handleLocatePress = useCallback(() => {
+    if (following) {
+      setFollowing(false);
+      return;
+    }
+    setFollowing(true);
+    locate();
+  }, [following, locate]);
+
+  const handleRotatePress = useCallback(() => {
+    const next = !rotateMap;
+    setRotateMap(next);
+    if (next) void requestPermission();
+  }, [requestPermission, rotateMap]);
+
   const focusOnPoi = useCallback((poi: PoiFeature) => {
+    setFollowing(false);
     const [lon, lat] = poi.geometry.coordinates;
     setFocusPoi((current) => ({
       id: poi.properties.id,
@@ -283,6 +313,7 @@ export function MapPage() {
   const handleSelect = useCallback(
     (poi: PoiFeature) => {
       // Only one sheet may be open at a time.
+      setFollowing(false);
       closeSheets();
       closeCandidate();
       setSelected(poi);
@@ -308,6 +339,7 @@ export function MapPage() {
 
   const handleSelectCandidate = useCallback(
     (candidate: StagingCandidatePoint) => {
+      setFollowing(false);
       closeSheets();
       if (selected) handleClose();
       closeCandidate();
@@ -419,6 +451,10 @@ export function MapPage() {
         }
         onFixPick={handleFixPick}
         userPosition={userPos}
+        following={following}
+        heading={heading}
+        rotateMap={rotateMap}
+        onUserDragStart={stopFollowing}
         onBoundsChange={handleBoundsChange}
         visitedIds={visitedIds}
         categoryColors={categoryColors}
@@ -448,10 +484,19 @@ export function MapPage() {
           <FloatingControl
             label={geoLoading ? t("map.locating") : t("map.locateMe")}
             icon="locate"
-            onClick={locate}
-            active={geoLoading}
+            onClick={handleLocatePress}
+            active={following || geoLoading}
+            pressed={following}
             className={geoLoading ? "floating-control--busy" : undefined}
             testId="locate-btn"
+          />
+          <FloatingControl
+            label={t("map.rotateMap")}
+            icon="compass"
+            onClick={handleRotatePress}
+            active={rotateMap}
+            pressed={rotateMap}
+            testId="rotate-map-button"
           />
           <FloatingControl
             label={t("nav.list")}
@@ -467,6 +512,7 @@ export function MapPage() {
         error ||
         geoError ||
         userPos ||
+        !rotateMap ||
         candidatePointsQuery.error ||
         fixSuccess ||
         (!isLoading && !error && zoom <= 8 && total > 0)) && (
@@ -503,6 +549,11 @@ export function MapPage() {
           {userPos && (
             <div className="map-pill" data-testid="gps-accuracy">
               {t("map.gpsAccuracy", { count: userPos.accuracy.toFixed(0) })}
+            </div>
+          )}
+          {!rotateMap && (
+            <div className="map-pill" data-testid="azimuth-badge">
+              {t("map.azimuth", { deg: azimuth == null ? "--" : azimuth })}
             </div>
           )}
           {!isLoading && !error && zoom <= 8 && total > 0 && (
