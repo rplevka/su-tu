@@ -62,6 +62,7 @@ import {
   parseLeafletMessage,
 } from "../lib/leafletMap";
 import type { MobilePosition } from "../hooks/useLocation";
+import { createHeadingSmoother } from "../lib/heading";
 import { formatDistance, type Units } from "../lib/units";
 
 export type Region = ClusterRegion;
@@ -210,7 +211,6 @@ export default function MapScreen({
   const webRef = useRef<WebView | null>(null);
   const centerOnFix = useRef(false);
   const lastFollowed = useRef<{ lat: number; lon: number } | null>(null);
-  const headingRef = useRef(0);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
@@ -251,18 +251,14 @@ export default function MapScreen({
     let disposed = false;
     let subscription: Location.LocationSubscription | null = null;
     let lastUpdate = 0;
+    const smoother = createHeadingSmoother();
     Location.watchHeadingAsync((value) => {
       const now = Date.now();
       if (now - lastUpdate < 100) return;
       lastUpdate = now;
       const raw = value.trueHeading >= 0 ? value.trueHeading : value.magHeading;
       if (!Number.isFinite(raw) || raw < 0) return;
-      const base = ((headingRef.current % 360) + 360) % 360;
-      let delta = raw - base;
-      if (delta > 180) delta -= 360;
-      if (delta < -180) delta += 360;
-      headingRef.current += delta;
-      setHeading(headingRef.current);
+      setHeading(smoother.push(raw, now));
     })
       .then((sub) => {
         if (disposed) sub.remove();
