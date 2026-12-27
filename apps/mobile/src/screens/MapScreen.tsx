@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -56,13 +57,21 @@ import {
   leafletFlyToScript,
   leafletFollowScript,
   leafletHtml,
+  leafletNavigationScript,
   leafletUnitsScript,
   leafletUpdateScript,
   leafletUserScript,
   parseLeafletMessage,
 } from "../lib/leafletMap";
 import type { MobilePosition } from "../hooks/useLocation";
+import { useInAppNavigation } from "../hooks/useInAppNavigation";
 import { createHeadingSmoother } from "../lib/heading";
+import {
+  buildGeoNavigationUrl,
+  buildMapyNavigationUrl,
+  navigationStatus,
+  type NavigationTarget,
+} from "../lib/navigation";
 import { formatDistance, type Units } from "../lib/units";
 
 export type Region = ClusterRegion;
@@ -216,6 +225,9 @@ export default function MapScreen({
   const [heading, setHeading] = useState<number | null>(null);
   const [following, setFollowing] = useState(false);
   const [rotateMap, setRotateMap] = useState(false);
+  const [navigationTarget, setNavigationTarget] = useState<NavigationTarget | null>(null);
+  const [externalNavError, setExternalNavError] = useState<string | null>(null);
+  const navFitPending = useRef(false);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
   const [collectOk, setCollectOk] = useState(false);
@@ -238,6 +250,43 @@ export default function MapScreen({
     }),
     [],
   );
+  const navigation = useInAppNavigation({
+    target: navigationTarget,
+    initialPosition: userLocation
+      ? {
+          lat: userLocation.lat,
+          lon: userLocation.lon,
+          accuracy: userLocation.accuracy,
+        }
+      : null,
+    locale,
+    units,
+  });
+  const navigationOrigin =
+    navigation.position ??
+    (userLocation ? { lat: userLocation.lat, lon: userLocation.lon } : null);
+  const navigationOriginLat = navigationOrigin?.lat ?? null;
+  const navigationOriginLon = navigationOrigin?.lon ?? null;
+  const navStatus =
+    navigationTarget && navigationOrigin
+      ? navigationStatus(navigationOrigin, navigationTarget, heading ?? 0)
+      : null;
+  const displayedUser = userLocation
+    ? {
+        lat: userLocation.lat,
+        lon: userLocation.lon,
+        accuracy: userLocation.accuracy,
+      }
+    : navigation.position
+      ? {
+          lat: navigation.position.lat,
+          lon: navigation.position.lon,
+          accuracy: navigation.position.accuracy ?? null,
+        }
+      : null;
+  const displayedUserLat = displayedUser?.lat ?? null;
+  const displayedUserLon = displayedUser?.lon ?? null;
+  const displayedUserAccuracy = displayedUser?.accuracy ?? null;
 
   const sendMap = (script: string) => {
     webRef.current?.injectJavaScript(script);
@@ -287,6 +336,26 @@ export default function MapScreen({
     if (!mapReady) return;
     sendMap(leafletCompassHeadingScript(heading));
   }, [mapReady, heading]);
+
+  useEffect(() => {
+    if (!mapReady) return;
+    if (
+      !navigationTarget ||
+      navigationOriginLat == null ||
+      navigationOriginLon == null
+    ) {
+      sendMap(leafletNavigationScript(null));
+      return;
+    }
+    sendMap(
+      leafletNavigationScript({
+        from: { lat: navigationOriginLat, lon: navigationOriginLon },
+        to: { lat: navigationTarget.lat, lon: navigationTarget.lon },
+        fit: navFitPending.current,
+      }),
+    );
+    navFitPending.current = false;
+  }, [mapReady, navigationTarget, navigationOriginLat, navigationOriginLon]);
 
   useEffect(() => {
     if (!mapReady || !following || !userLocation) return;
@@ -357,6 +426,7 @@ export default function MapScreen({
     setReviewComment("");
     setReviewMsg(null);
     setVisitLogOpen(false);
+    setExternalNavError(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -467,6 +537,39 @@ export default function MapScreen({
     setRotateMap((enabled) => !enabled);
   };
 
+  const handleNavigateInApp = (poi: PoiFeature) => {
+    const [lon, lat] = poi.geometry.coordinates;
+    setExternalNavError(null);
+    navFitPending.current = true;
+    setNavigationTarget({
+      id: poi.properties.id,
+      name: poi.properties.name,
+      lat,
+      lon,
+    });
+    closeDetail();
+  };
+
+  const handleStopNavigation = () => {
+    navFitPending.current = false;
+    setNavigationTarget(null);
+  };
+
+  const handleExternalNavigation = async (poi: PoiFeature) => {
+    setExternalNavError(null);
+    const [lon, lat] = poi.geometry.coordinates;
+    const name = poi.properties.name;
+    try {
+      await Linking.openURL(buildGeoNavigationUrl(lat, lon, name));
+    } catch {
+      try {
+        await Linking.openURL(buildMapyNavigationUrl(lat, lon, name));
+      } catch {
+        setExternalNavError(t("nav.externalFailed"));
+      }
+    }
+  };
+
   const selectedDistance =
     selected && userLocation
       ? haversineMeters(
@@ -533,17 +636,23 @@ export default function MapScreen({
     if (!mapReady) return;
     sendMap(
       leafletUserScript(
-        userLocation
+        displayedUserLat != null && displayedUserLon != null
           ? {
-              lat: userLocation.lat,
-              lon: userLocation.lon,
-              accuracy: userLocation.accuracy,
+              lat: displayedUserLat,
+              lon: displayedUserLon,
+              accuracy: displayedUserAccuracy,
               heading,
             }
           : null,
       ),
     );
-  }, [mapReady, userLocation, heading]);
+  }, [
+    mapReady,
+    displayedUserLat,
+    displayedUserLon,
+    displayedUserAccuracy,
+    heading,
+  ]);
 
   const handleMapMessage = (event: WebViewMessageEvent) => {
     const message = parseLeafletMessage(event.nativeEvent.data);
@@ -768,6 +877,51 @@ export default function MapScreen({
         )}
       </View>
 
+      {navigationTarget && (
+        <View style={styles.navHud} testID="navigation-hud">
+          <View style={styles.navHudArrowWrap}>
+            <Text
+              style={[
+                styles.navHudArrow,
+                {
+                  transform: [{ rotate: `${navStatus?.relativeDeg ?? 0}deg` }],
+                },
+              ]}
+            >
+              ↑
+            </Text>
+          </View>
+          <View style={styles.navHudText}>
+            <Text style={styles.navHudName} numberOfLines={1}>
+              {navigationTarget.name}
+            </Text>
+            <Text style={styles.navHudDistance} testID="navigation-distance">
+              {navStatus
+                ? `${formatDistance(navStatus.distanceM, units)} · ${Math.round(navStatus.bearingDeg)}°`
+                : t("map.locating")}
+            </Text>
+            {navigation.error && (
+              <Text
+                style={styles.navHudError}
+                numberOfLines={2}
+                testID="navigation-error"
+              >
+                {navigation.error}
+              </Text>
+            )}
+          </View>
+          <TouchableOpacity
+            style={styles.navHudStop}
+            onPress={handleStopNavigation}
+            accessibilityRole="button"
+            accessibilityLabel={t("nav.stop")}
+            testID="navigation-stop-button"
+          >
+            <Text style={styles.navHudStopText}>{t("nav.stopShort")}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <TouchableOpacity
         style={[
           styles.locateButton,
@@ -935,6 +1089,31 @@ export default function MapScreen({
               testID="collect-status"
             >
               {collectMsg}
+            </Text>
+          )}
+          <View style={styles.navActions}>
+            <TouchableOpacity
+              style={styles.navActionButton}
+              onPress={() => handleNavigateInApp(selected)}
+              accessibilityRole="button"
+              accessibilityLabel={t("nav.inApp")}
+              testID="navigate-in-app-button"
+            >
+              <Text style={styles.navActionText}>{t("nav.inApp")}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.navActionButton}
+              onPress={() => void handleExternalNavigation(selected)}
+              accessibilityRole="button"
+              accessibilityLabel={t("nav.external")}
+              testID="navigate-external-button"
+            >
+              <Text style={styles.navActionText}>{t("nav.external")}</Text>
+            </TouchableOpacity>
+          </View>
+          {externalNavError && (
+            <Text style={styles.collectError} testID="navigate-error">
+              {externalNavError}
             </Text>
           )}
           {visitResult && (
@@ -1192,6 +1371,62 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   azimuthText: { fontSize: 12, color: "#334155", fontWeight: "600" },
+  navHud: {
+    position: "absolute",
+    top: 112,
+    left: 12,
+    right: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "rgba(255,255,255,0.97)",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    zIndex: 11,
+  },
+  navHudArrowWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#dbeafe",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navHudArrow: { fontSize: 24, lineHeight: 28, color: "#1e40af", fontWeight: "700" },
+  navHudText: { flex: 1 },
+  navHudName: { fontSize: 13, fontWeight: "700", color: "#0f172a" },
+  navHudDistance: { fontSize: 15, fontWeight: "700", color: "#1e40af", marginTop: 2 },
+  navHudError: { fontSize: 11, color: "#b91c1c", marginTop: 2 },
+  navHudStop: {
+    backgroundColor: "#fee2e2",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  navHudStopText: { color: "#b91c1c", fontWeight: "700", fontSize: 12 },
+  navActions: { flexDirection: "row", gap: 8, marginTop: 10 },
+  navActionButton: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#1e40af",
+    backgroundColor: "#eff6ff",
+    alignItems: "center",
+  },
+  navActionText: {
+    color: "#1e40af",
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "center",
+  },
   locateButton: {
     position: "absolute",
     right: 12,

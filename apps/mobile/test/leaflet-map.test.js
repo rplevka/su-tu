@@ -7,6 +7,7 @@ import {
   leafletFlyToScript,
   leafletFollowScript,
   leafletHtml,
+  leafletNavigationScript,
   leafletUpdateScript,
   leafletUnitsScript,
   leafletUserScript,
@@ -265,6 +266,38 @@ describe("leaflet rotation and follow mode", () => {
       html.includes("compassMode ? 0 : user.heading"),
       "user heading arrow must align with the rotated map",
     );
+  });
+
+  it("draws and clears the in-app line-of-sight navigation line", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(html.includes("var navLayer = L.layerGroup().addTo(map);"));
+    assert.ok(html.includes("window.setNavigation = function"));
+    assert.ok(html.includes("L.polyline([from, to]"));
+    assert.ok(html.includes('dashArray: "10 8"'));
+    assert.ok(html.includes("map.fitBounds(bounds"));
+    assert.ok(html.includes("maxZoom: 16"));
+
+    const script = leafletNavigationScript({
+      from: { lat: 50, lon: 14 },
+      to: { lat: 50.1, lon: 14.1 },
+      fit: true,
+    });
+    assert.ok(script.startsWith("window.setNavigation("));
+    assert.deepEqual(
+      JSON.parse(script.slice("window.setNavigation(".length, -"); true;".length)),
+      {
+        from: { lat: 50, lon: 14 },
+        to: { lat: 50.1, lon: 14.1 },
+        fit: true,
+      },
+    );
+    assert.equal(leafletNavigationScript(null), "window.setNavigation(null); true;");
   });
 
   it("reports user drags so the native follow mode can release", () => {

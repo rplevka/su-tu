@@ -1,0 +1,184 @@
+/**
+ * In-app line-of-sight navigation session.
+ * Uses the expo-location next watcher plus Android foreground service so
+ * distance and direction keep updating on the lock screen. The foreground
+ * service notification itself is re-posted with the current distance/arrow.
+ */
+
+import { useEffect, useRef, useState } from "react";
+import {
+  Location as LocationNext,
+  LocationProfile,
+  type BackgroundSessionOptions,
+  type Position,
+  type PositionWatchError,
+} from "expo-location/next";
+import { t as translate, type Locale } from "@su-tu/shared";
+import type { NavigationFix, NavigationTarget } from "../lib/navigation";
+import { navigationNotificationText, navigationStatus } from "../lib/navigation";
+import type { Units } from "../lib/units";
+
+export type UseInAppNavigationOptions = {
+  target: NavigationTarget | null;
+  initialPosition?: NavigationFix | null;
+  locale: Locale;
+  units: Units;
+};
+
+export type InAppNavigationState = {
+  position: NavigationFix | null;
+  error: string | null;
+};
+
+const NOTIFICATION_COLOR = 0x1e40af;
+
+export function useInAppNavigation({
+  target,
+  initialPosition = null,
+  locale,
+  units,
+}: UseInAppNavigationOptions): InAppNavigationState {
+  const [position, setPosition] = useState<NavigationFix | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const localeRef = useRef(locale);
+  const unitsRef = useRef(units);
+  const initialPositionRef = useRef(initialPosition);
+  localeRef.current = locale;
+  unitsRef.current = units;
+  initialPositionRef.current = initialPosition;
+
+  useEffect(() => {
+    // Drop any foreground session persisted before an app restart.
+    void LocationNext.stopBackgroundSession().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!target) {
+      setPosition(null);
+      setError(null);
+      return;
+    }
+
+    let cancelled = false;
+    let handle: ReturnType<typeof LocationNext.watchPosition> | null = null;
+    let notifyBusy = false;
+    let pendingNotification: BackgroundSessionOptions | null = null;
+    let notifyChain: Promise<void> = Promise.resolve();
+
+    const buildNotification = (
+      fix: NavigationFix | null,
+    ): BackgroundSessionOptions => {
+      const status = fix ? navigationStatus(fix, target) : null;
+      const text = navigationNotificationText(target.name, status, unitsRef.current, {
+        locating: translate(localeRef.current, "map.locating"),
+        azimuth: (deg) => translate(localeRef.current, "map.azimuth", { deg }),
+      });
+      return {
+        notificationTitle: text.title,
+        notificationBody: text.body,
+        notificationColor: NOTIFICATION_COLOR,
+        stopOnTaskRemoved: true,
+      };
+    };
+
+    const queueNotification = (fix: NavigationFix) => {
+      pendingNotification = buildNotification(fix);
+      if (notifyBusy) return;
+      notifyBusy = true;
+      notifyChain = (async () => {
+        while (!cancelled && pendingNotification) {
+          const next = pendingNotification;
+          pendingNotification = null;
+          try {
+            await LocationNext.ensureBackgroundSessionStarted(next);
+          } catch {
+            // Best effort: HUD and line keep working if a notification update fails.
+          }
+        }
+      })().finally(() => {
+        notifyBusy = false;
+      });
+    };
+
+    const initialFix = initialPositionRef.current;
+    setPosition(initialFix);
+    setError(null);
+
+    async function start() {
+      try {
+        let permission = await LocationNext.getForegroundPermissions();
+        if (!permission.granted && permission.canAskAgain) {
+          permission = await LocationNext.requestForegroundPermissions();
+        }
+        if (cancelled) return;
+        if (!permission.granted) {
+          setError(translate(localeRef.current, "geo.permissionDenied"));
+          return;
+        }
+
+        try {
+          const notificationPermission =
+            await LocationNext.getNotificationPermissions();
+          if (
+            !notificationPermission.granted &&
+            notificationPermission.canAskAgain
+          ) {
+            await LocationNext.requestNotificationPermissions();
+          }
+        } catch {
+          // The service still tracks background location without notifications.
+        }
+        if (cancelled) return;
+
+        await LocationNext.ensureBackgroundSessionStarted(
+          buildNotification(initialFix),
+        );
+        if (cancelled) {
+          await LocationNext.stopBackgroundSession().catch(() => {});
+          return;
+        }
+
+        handle = LocationNext.watchPosition({
+          profile: LocationProfile.OTHER_NAVIGATION,
+          onPosition: (next: Position) => {
+            if (cancelled) return;
+            const fix: NavigationFix = {
+              lat: next.coordinates.latitude,
+              lon: next.coordinates.longitude,
+              accuracy: next.horizontalAccuracy,
+            };
+            setPosition(fix);
+            setError(null);
+            queueNotification(fix);
+          },
+          onError: (nextError: PositionWatchError) => {
+            if (cancelled) return;
+            setError(
+              nextError.message || translate(localeRef.current, "geo.failed"),
+            );
+          },
+        });
+      } catch (e) {
+        if (!cancelled) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : translate(localeRef.current, "geo.failed"),
+          );
+        }
+      }
+    }
+
+    void start();
+
+    return () => {
+      cancelled = true;
+      handle?.dispose();
+      void notifyChain.finally(() => {
+        void LocationNext.stopBackgroundSession().catch(() => {});
+      });
+    };
+  }, [target]);
+
+  return { position, error };
+}

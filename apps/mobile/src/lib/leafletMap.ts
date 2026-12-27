@@ -41,6 +41,12 @@ export type LeafletUpdate = {
   selectedId?: number | string | null;
 };
 
+export type LeafletNavigation = {
+  from: { lat: number; lon: number };
+  to: { lat: number; lon: number };
+  fit?: boolean;
+};
+
 export type LeafletMessage =
   | { type: "ready" }
   | { type: "error"; message: string }
@@ -139,6 +145,7 @@ export function leafletHtml(
   var markerLayer = L.layerGroup().addTo(map);
   var userLayer = L.layerGroup().addTo(map);
   var targetLayer = L.layerGroup().addTo(map);
+  var navLayer = L.layerGroup().addTo(map);
   var logoSvg = ${logoLiteral};
   var springSvg = ${springLiteral};
 
@@ -527,6 +534,27 @@ export function leafletHtml(
     }
   };
 
+  window.setNavigation = function (payload) {
+    navLayer.clearLayers();
+    if (!payload || !payload.from || !payload.to) return;
+    var from = [payload.from.lat, payload.from.lon];
+    var to = [payload.to.lat, payload.to.lon];
+    L.polyline([from, to], {
+      color: "#1e40af",
+      weight: 3,
+      opacity: 0.9,
+      dashArray: "10 8",
+      lineCap: "round",
+      interactive: false
+    }).addTo(navLayer);
+    if (payload.fit) {
+      var bounds = L.latLngBounds([from, to]);
+      if (!map.getBounds().contains(bounds)) {
+        map.fitBounds(bounds, { padding: [56, 56], maxZoom: 16, animate: true });
+      }
+    }
+  };
+
   window.flyTo = function (lat, lon, latDelta, duration) {
     var zoom = Math.max(1, Math.min(19, Math.round(Math.log2(360 / Math.max(latDelta, 0.00001)))));
     zoom = Math.max(map.getZoom(), zoom);
@@ -579,6 +607,13 @@ export function leafletUpdateScript(payload: LeafletUpdate): string {
 /** Update only the user dot, accuracy ring, and heading arrow. */
 export function leafletUserScript(user: LeafletUser | null): string {
   return `window.updateUser(${JSON.stringify(user)}); true;`;
+}
+
+/** Draw or clear the in-app line-of-sight navigation line. */
+export function leafletNavigationScript(
+  navigation: LeafletNavigation | null,
+): string {
+  return `window.setNavigation(${JSON.stringify(navigation)}); true;`;
 }
 
 /** Command that animates the Leaflet camera to a Google-style region. */
