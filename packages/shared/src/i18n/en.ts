@@ -96,6 +96,7 @@ export const en = {
   "nav.stopShort": "Stop",
   "nav.externalFailed": "Could not open navigation app.",
   "detail.share": "Share",
+  "detail.shareFailed": "Could not share.",
   "detail.fixPosition": "Fix position",
   "detail.fixPositionHint": "Click the map to place the new pin, then save.",
   "detail.fixPositionCoords": "New pin: {lat}, {lon}",

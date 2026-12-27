@@ -98,6 +98,7 @@ export const cs: Record<keyof typeof en, string> = {
   "nav.stopShort": "Stop",
   "nav.externalFailed": "Nepodarilo se otevrit navigacni aplikaci.",
   "detail.share": "Sdilet",
+  "detail.shareFailed": "Sdileni se nepodarilo.",
   "detail.fixPosition": "Opravit polohu",
   "detail.fixPositionHint": "Kliknutim do mapy umistite novy bod, pak ulozte.",
   "detail.fixPositionCoords": "Novy bod: {lat}, {lon}",

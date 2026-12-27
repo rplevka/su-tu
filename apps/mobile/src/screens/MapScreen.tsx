@@ -16,6 +16,7 @@ import {
   Linking,
   Modal,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -31,6 +32,7 @@ import {
   VisitApiError,
   fetchPoiVisitBook,
   fetchRiverSprings,
+  getApiBase,
   newClientUuid,
   postVisit,
   saveVisitReview,
@@ -72,6 +74,7 @@ import {
   navigationStatus,
   type NavigationTarget,
 } from "../lib/navigation";
+import { buildPoiShareUrl } from "../lib/share";
 import { formatDistance, type Units } from "../lib/units";
 
 export type Region = ClusterRegion;
@@ -227,6 +230,7 @@ export default function MapScreen({
   const [rotateMap, setRotateMap] = useState(false);
   const [navigationTarget, setNavigationTarget] = useState<NavigationTarget | null>(null);
   const [externalNavError, setExternalNavError] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const navFitPending = useRef(false);
   const [collecting, setCollecting] = useState(false);
   const [collectMsg, setCollectMsg] = useState<string | null>(null);
@@ -427,6 +431,7 @@ export default function MapScreen({
     setReviewMsg(null);
     setVisitLogOpen(false);
     setExternalNavError(null);
+    setShareError(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -567,6 +572,19 @@ export default function MapScreen({
       } catch {
         setExternalNavError(t("nav.externalFailed"));
       }
+    }
+  };
+
+  const handleSharePoi = async (poi: PoiFeature) => {
+    setShareError(null);
+    const url = buildPoiShareUrl(poi.properties.id, getApiBase());
+    try {
+      await Share.share(
+        { title: poi.properties.name, message: url, url },
+        { dialogTitle: t("detail.share") },
+      );
+    } catch {
+      setShareError(t("detail.shareFailed"));
     }
   };
 
@@ -1116,6 +1134,20 @@ export default function MapScreen({
               {externalNavError}
             </Text>
           )}
+          <TouchableOpacity
+            style={styles.shareButton}
+            onPress={() => void handleSharePoi(selected)}
+            accessibilityRole="button"
+            accessibilityLabel={t("detail.share")}
+            testID="share-poi-button"
+          >
+            <Text style={styles.shareButtonText}>{t("detail.share")}</Text>
+          </TouchableOpacity>
+          {shareError && (
+            <Text style={styles.collectError} testID="share-error">
+              {shareError}
+            </Text>
+          )}
           {visitResult && (
             <View style={styles.visitPoints} testID="visit-points">
               {visitResult.points_awarded != null && (
@@ -1427,6 +1459,17 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "center",
   },
+  shareButton: {
+    marginTop: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#fff",
+    alignItems: "center",
+  },
+  shareButtonText: { color: "#1e40af", fontSize: 13, fontWeight: "700" },
   locateButton: {
     position: "absolute",
     right: 12,
