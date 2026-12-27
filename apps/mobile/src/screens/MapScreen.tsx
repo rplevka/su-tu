@@ -897,7 +897,7 @@ export default function MapScreen({
             </Text>
             <Text style={styles.navHudDistance} testID="navigation-distance">
               {navStatus
-                ? `${formatDistance(navStatus.distanceM, units)} · ${Math.round(navStatus.bearingDeg)}°`
+                ? `${formatDistance(navStatus.distanceM, units)} · ${Math.round(navStatus.relativeDeg)}°`
                 : t("map.locating")}
             </Text>
             {navigation.error && (

@@ -3,6 +3,9 @@
  * Uses the expo-location next watcher plus Android foreground service so
  * distance and direction keep updating on the lock screen. The foreground
  * service notification itself is re-posted with the current distance/arrow.
+ * Compass heading comes from the background-safe SutuHeading sensor module,
+ * so the arrow and relative azimuth update while the phone is rotated on the
+ * lock screen even though activity-bound sensor watchers are paused.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +17,11 @@ import {
   type PositionWatchError,
 } from "expo-location/next";
 import { t as translate, type Locale } from "@su-tu/shared";
+import { createHeadingSmoother } from "../lib/heading";
+import {
+  getHeadingSensor,
+  type HeadingSensorSubscription,
+} from "../lib/headingSensor";
 import type { NavigationFix, NavigationTarget } from "../lib/navigation";
 import { navigationNotificationText, navigationStatus } from "../lib/navigation";
 import type { Units } from "../lib/units";
@@ -31,6 +39,7 @@ export type InAppNavigationState = {
 };
 
 const NOTIFICATION_COLOR = 0x1e40af;
+const NOTIFICATION_HEADING_THROTTLE_MS = 300;
 
 export function useInAppNavigation({
   target,
@@ -61,14 +70,22 @@ export function useInAppNavigation({
 
     let cancelled = false;
     let handle: ReturnType<typeof LocationNext.watchPosition> | null = null;
+    let headingSub: HeadingSensorSubscription | null = null;
+    let headingTimer: ReturnType<typeof setTimeout> | null = null;
     let notifyBusy = false;
     let pendingNotification: BackgroundSessionOptions | null = null;
     let notifyChain: Promise<void> = Promise.resolve();
+    let latestFix: NavigationFix | null = initialPositionRef.current;
+    let currentHeading: number | null = null;
+    let lastNotificationKey = "";
+    const smoother = createHeadingSmoother();
+    const sensor = getHeadingSensor();
 
     const buildNotification = (
       fix: NavigationFix | null,
+      heading: number | null,
     ): BackgroundSessionOptions => {
-      const status = fix ? navigationStatus(fix, target) : null;
+      const status = fix ? navigationStatus(fix, target, heading ?? 0) : null;
       const text = navigationNotificationText(target.name, status, unitsRef.current, {
         locating: translate(localeRef.current, "map.locating"),
         azimuth: (deg) => translate(localeRef.current, "map.azimuth", { deg }),
@@ -81,8 +98,8 @@ export function useInAppNavigation({
       };
     };
 
-    const queueNotification = (fix: NavigationFix) => {
-      pendingNotification = buildNotification(fix);
+    const queueNotification = (options: BackgroundSessionOptions) => {
+      pendingNotification = options;
       if (notifyBusy) return;
       notifyBusy = true;
       notifyChain = (async () => {
@@ -98,6 +115,30 @@ export function useInAppNavigation({
       })().finally(() => {
         notifyBusy = false;
       });
+    };
+
+    const syncNotification = () => {
+      if (cancelled || !latestFix) return;
+      const status = navigationStatus(latestFix, target, currentHeading ?? 0);
+      const key = [
+        status.arrow,
+        Math.round(status.relativeDeg) % 360,
+        Math.round(status.distanceM),
+        target.id,
+        localeRef.current,
+        unitsRef.current,
+      ].join("|");
+      if (key === lastNotificationKey) return;
+      lastNotificationKey = key;
+      queueNotification(buildNotification(latestFix, currentHeading));
+    };
+
+    const scheduleHeadingNotification = () => {
+      if (cancelled || headingTimer) return;
+      headingTimer = setTimeout(() => {
+        headingTimer = null;
+        syncNotification();
+      }, NOTIFICATION_HEADING_THROTTLE_MS);
     };
 
     const initialFix = initialPositionRef.current;
@@ -131,11 +172,28 @@ export function useInAppNavigation({
         if (cancelled) return;
 
         await LocationNext.ensureBackgroundSessionStarted(
-          buildNotification(initialFix),
+          buildNotification(initialFix, null),
         );
         if (cancelled) {
           await LocationNext.stopBackgroundSession().catch(() => {});
           return;
+        }
+
+        if (sensor) {
+          try {
+            if (latestFix) sensor.setLocation?.(latestFix.lat, latestFix.lon);
+            headingSub = sensor.addListener("headingChanged", (event) => {
+              if (cancelled) return;
+              const raw = Number(event?.heading);
+              if (!Number.isFinite(raw) || raw < 0) return;
+              currentHeading = smoother.push(raw, Date.now());
+              scheduleHeadingNotification();
+            });
+            sensor.start();
+          } catch {
+            headingSub?.remove();
+            headingSub = null;
+          }
         }
 
         handle = LocationNext.watchPosition({
@@ -147,9 +205,11 @@ export function useInAppNavigation({
               lon: next.coordinates.longitude,
               accuracy: next.horizontalAccuracy,
             };
+            latestFix = fix;
             setPosition(fix);
             setError(null);
-            queueNotification(fix);
+            sensor?.setLocation?.(fix.lat, fix.lon);
+            syncNotification();
           },
           onError: (nextError: PositionWatchError) => {
             if (cancelled) return;
@@ -173,6 +233,16 @@ export function useInAppNavigation({
 
     return () => {
       cancelled = true;
+      if (headingTimer) {
+        clearTimeout(headingTimer);
+        headingTimer = null;
+      }
+      headingSub?.remove();
+      try {
+        sensor?.stop();
+      } catch {
+        // sensor cleanup is best effort
+      }
       handle?.dispose();
       void notifyChain.finally(() => {
         void LocationNext.stopBackgroundSession().catch(() => {});

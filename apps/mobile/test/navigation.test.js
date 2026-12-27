@@ -54,6 +54,14 @@ describe("navigation bearing helpers", () => {
     assert.ok(status.bearingDeg < 0.1);
     assert.ok(Math.abs(status.relativeDeg - 350) < 0.5);
     assert.equal(status.arrow, "↑");
+
+    const facingAway = navigationStatus(
+      { lat: 50, lon: 14 },
+      { lat: 50.001, lon: 14 },
+      180,
+    );
+    assert.ok(Math.abs(facingAway.relativeDeg - 180) < 0.5);
+    assert.equal(facingAway.arrow, "↓");
   });
 });
 
@@ -101,5 +109,16 @@ describe("navigation notification text", () => {
     assert.equal(metric.body, "Azimuth 0 deg");
     const imperial = navigationNotificationText("Soutok", status, "imperial", labels);
     assert.equal(imperial.title, "↑ 0.8 mi - Soutok");
+  });
+
+  it("updates arrow and azimuth relative to phone heading while rotated", () => {
+    const facingEast = navigationStatus(
+      { lat: 50, lon: 14 },
+      { lat: 50.012, lon: 14 },
+      90,
+    );
+    const text = navigationNotificationText("Soutok", facingEast, "metric", labels);
+    assert.equal(text.title, "← 1.3 km - Soutok");
+    assert.equal(text.body, "Azimuth 270 deg");
   });
 });

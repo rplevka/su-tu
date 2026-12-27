@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'cz.sutu.heading'
+version = '1.0.0'
+
+android {
+  namespace "cz.sutu.heading"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}

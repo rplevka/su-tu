@@ -1,0 +1,6 @@
+{
+  "name": "sutu-heading",
+  "version": "1.0.0",
+  "description": "Background compass heading sensor for in-app navigation",
+  "private": true
+}
