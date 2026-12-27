@@ -82,6 +82,14 @@ describe("mobile rotate-map toggle", () => {
     );
     assert.ok(map.includes("if (!Number.isFinite(raw) || raw < 0) return;"));
     assert.ok(
+      map.includes("createHeadingSmoother()"),
+      "compass input must pass through the heading smoother",
+    );
+    assert.ok(
+      map.includes("setHeading(smoother.push(raw, now))"),
+      "smoothed heading must feed map rotation and azimuth display",
+    );
+    assert.ok(
       map.includes("const azimuth =\n    heading == null ? null : ((Math.round(heading) % 360) + 360) % 360;"),
       "azimuth must normalize to 0-359",
     );
