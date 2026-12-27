@@ -65,6 +65,7 @@ import {
   leafletUserScript,
   parseLeafletMessage,
 } from "../lib/leafletMap";
+import { ShareIcon } from "../components/MapIcons";
 import type { MobilePosition } from "../hooks/useLocation";
 import { useInAppNavigation } from "../hooks/useInAppNavigation";
 import { createHeadingSmoother } from "../lib/heading";
@@ -1128,21 +1129,21 @@ export default function MapScreen({
             >
               <Text style={styles.navActionText}>{t("nav.external")}</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.shareIconButton}
+              onPress={() => void handleSharePoi(selected)}
+              accessibilityRole="button"
+              accessibilityLabel={t("detail.share")}
+              testID="share-poi-button"
+            >
+              <ShareIcon color="#1e40af" size={22} />
+            </TouchableOpacity>
           </View>
           {externalNavError && (
             <Text style={styles.collectError} testID="navigate-error">
               {externalNavError}
             </Text>
           )}
-          <TouchableOpacity
-            style={styles.shareButton}
-            onPress={() => void handleSharePoi(selected)}
-            accessibilityRole="button"
-            accessibilityLabel={t("detail.share")}
-            testID="share-poi-button"
-          >
-            <Text style={styles.shareButtonText}>{t("detail.share")}</Text>
-          </TouchableOpacity>
           {shareError && (
             <Text style={styles.collectError} testID="share-error">
               {shareError}
@@ -1459,17 +1460,15 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textAlign: "center",
   },
-  shareButton: {
-    marginTop: 8,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
+  shareIconButton: {
+    width: 44,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    backgroundColor: "#fff",
+    borderColor: "#1e40af",
+    backgroundColor: "#eff6ff",
     alignItems: "center",
+    justifyContent: "center",
   },
-  shareButtonText: { color: "#1e40af", fontSize: 13, fontWeight: "700" },
   locateButton: {
     position: "absolute",
     right: 12,
