@@ -63,6 +63,13 @@ describe("web rotate-map mode", () => {
     expect(mapView).toContain("setBearing");
   });
 
+  it("shows a location pointer with a heading arrow synced to rotate mode", () => {
+    expect(mapView).toContain("user-heading-arrow");
+    expect(mapView).toContain("userMarkerArrowRef");
+    expect(mapView).toContain("userPointerRotation");
+    expect(mapView).toContain('arrow.style.transform = `rotate(${rotation}deg)`');
+  });
+
   it("defines rotate and azimuth copy in both locales", () => {
     for (const src of [en, cs]) {
       expect(src).toContain('"map.rotateMap"');

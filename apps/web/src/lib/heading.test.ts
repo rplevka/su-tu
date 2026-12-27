@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createHeadingSmoother, normalizeHeading, shortestHeadingDelta } from "./heading";
+import {
+  createHeadingSmoother,
+  normalizeHeading,
+  shortestHeadingDelta,
+  userPointerRotation,
+} from "./heading";
 
 describe("web heading helpers", () => {
   it("normalizes headings into 0-360", () => {
@@ -24,6 +29,13 @@ describe("web heading helpers", () => {
     const turned = smoother.push(180, 200);
     expect(turned).toBeGreaterThan(90);
     expect(turned).toBeLessThan(180);
+  });
+
+  it("rotates the user pointer up in rotate mode and by heading on north-up", () => {
+    expect(userPointerRotation(90, false)).toBe(90);
+    expect(userPointerRotation(450, false)).toBe(90);
+    expect(userPointerRotation(90, true)).toBe(0);
+    expect(userPointerRotation(null, true)).toBeNull();
   });
 
   it("resets the filter", () => {

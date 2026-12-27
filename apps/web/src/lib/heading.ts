@@ -68,3 +68,16 @@ export function createHeadingSmoother(options: HeadingSmootherOptions = {}): Hea
     },
   };
 }
+
+/**
+ * Screen rotation for the user location arrow: in compass rotate mode the
+ * map turns with the heading, so the arrow stays up; otherwise the arrow
+ * rotates to the raw heading on a north-up map.
+ */
+export function userPointerRotation(
+  heading: number | null | undefined,
+  rotateMap: boolean
+): number | null {
+  if (heading == null || !Number.isFinite(heading)) return null;
+  return rotateMap ? 0 : normalizeHeading(heading);
+}

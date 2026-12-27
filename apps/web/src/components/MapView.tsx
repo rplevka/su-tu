@@ -13,6 +13,7 @@ import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 import { markerBadge } from "../lib/markerBadge";
 import { unobstructedBottomPadding } from "../lib/mapFocus";
+import { userPointerRotation } from "../lib/heading";
 
 export type FixPositionOverlay = {
   originalLat: number;
@@ -342,6 +343,8 @@ export function MapView({
   // Update user location marker + accuracy circle
   // Keep separate user marker ref
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const userMarkerDotRef = useRef<HTMLDivElement | null>(null);
+  const userMarkerArrowRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
     if (!mapRef.current || !styleReady) return;
@@ -389,6 +392,8 @@ export function MapView({
         userMarkerRef.current.remove();
         userMarkerRef.current = null;
       }
+      userMarkerDotRef.current = null;
+      userMarkerArrowRef.current = null;
       try {
         if (map.isStyleLoaded() && map.getSource("user-accuracy")) {
           const src = map.getSource("user-accuracy") as maplibregl.GeoJSONSource;
@@ -413,23 +418,66 @@ export function MapView({
     } catch {
       // ignore - style not ready, will retry on next styleReady change
     }
-    // user dot marker
+    // user dot plus optional heading arrow marker
     if (!userMarkerRef.current) {
       const el = document.createElement("div");
-      el.className = "user-dot";
-      el.style.width = "16px";
-      el.style.height = "16px";
-      el.style.background = "#2563eb";
-      el.style.border = "2px solid white";
-      el.style.borderRadius = "50%";
-      el.style.boxShadow = "0 0 6px rgba(37,99,235,0.6)";
+      el.className = "user-marker";
+      el.style.width = "36px";
+      el.style.height = "36px";
+      el.style.display = "flex";
+      el.style.alignItems = "center";
+      el.style.justifyContent = "center";
+      el.style.pointerEvents = "none";
+
+      const dot = document.createElement("div");
+      dot.className = "user-dot";
+      dot.style.width = "16px";
+      dot.style.height = "16px";
+      dot.style.background = "#2563eb";
+      dot.style.border = "2px solid white";
+      dot.style.borderRadius = "50%";
+      dot.style.boxShadow = "0 0 6px rgba(37,99,235,0.6)";
+      dot.style.position = "absolute";
+
+      const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      arrow.setAttribute("class", "user-heading-arrow");
+      arrow.setAttribute("width", "36");
+      arrow.setAttribute("height", "36");
+      arrow.setAttribute("viewBox", "0 0 36 36");
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.style.position = "absolute";
+      arrow.style.inset = "0";
+      arrow.style.transformOrigin = "18px 18px";
+      arrow.style.display = "none";
+      arrow.innerHTML =
+        '<path d="M18 1 L23 17 L18 14 L13 17 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<circle cx="18" cy="18" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>';
+
+      el.appendChild(dot);
+      el.appendChild(arrow);
+      userMarkerDotRef.current = dot;
+      userMarkerArrowRef.current = arrow as SVGSVGElement;
       userMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat(lngLat).addTo(map);
     } else {
       userMarkerRef.current.setLngLat(lngLat);
     }
-    // flyTo if first locate?
-    // Parent handles flyTo via prop change; we also can ease?
   }, [userPosition, styleReady]);
+
+  // Heading arrow stays up in rotate-map mode and turns with the compass on north-up.
+  useEffect(() => {
+    const dot = userMarkerDotRef.current;
+    const arrow = userMarkerArrowRef.current;
+    if (!dot || !arrow) return;
+    const rotation = userPointerRotation(heading, rotateMap);
+    if (rotation == null) {
+      arrow.style.display = "none";
+      dot.style.display = "block";
+      return;
+    }
+    arrow.style.display = "block";
+    dot.style.display = "none";
+    arrow.style.transform = `rotate(${rotation}deg)`;
+  }, [heading, rotateMap, userPosition, styleReady]);
 
   // Collection target circle for the selected POI.
   // Resolves the selected POI from the already-loaded pois array in memory
