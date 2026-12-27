@@ -18,6 +18,7 @@ This file guides AI agents (opencode, etc.) working in this repo.
 - **Monorepo:** `pnpm` workspaces (`apps/api`, `apps/web`, `apps/mobile`, `packages/shared`). `minimumReleaseAge: 10080` (7 days) per `§8.6`.
 - **Backend:** Postgres 16 + PostGIS + FastAPI, SQLAlchemy 2.0 + asyncpg, alembic. One lean monolith, modules under `apps/api/app/modules/{auth,pois,visits,users,ingestion}`. Geography `Point(4326)` + `ST_DWithin`.
 - **Frontend:** React Vite + RN Expo. Shared contracts in `packages/shared` (Zod). MapLibre GL.
+- **Web + mobile parity:** Any frontend or UX change must be implemented for both web (`apps/web`) and mobile (`apps/mobile`) unless the user explicitly limits it to one client.
 - **Auth (v1):** email + password only (Argon2), JWT access 15m + refresh 30d. OAuth is deferred - keep schema fields but don't implement.
 - **Infra:** Docker Compose. Dev: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` (see `§18.1`). Target: Oracle Always Free VM.
 
