@@ -12,6 +12,10 @@ const map = fs.readFileSync(
   path.join(mobileRoot, "src", "screens", "MapScreen.tsx"),
   "utf8",
 );
+const mapIcons = fs.readFileSync(
+  path.join(mobileRoot, "src", "components", "MapIcons.tsx"),
+  "utf8",
+);
 const cs = fs.readFileSync(
   path.join(mobileRoot, "..", "..", "packages", "shared", "src", "i18n", "cs.ts"),
   "utf8",
@@ -76,6 +80,23 @@ describe("mobile POI detail share button", () => {
     assert.ok(map.includes('testID="share-poi-button"'));
     assert.ok(map.includes('testID="share-error"'));
     assert.ok(map.includes('t("detail.shareFailed")'));
+  });
+
+  it("renders the share icon next to the navigation buttons", () => {
+    assert.ok(map.includes("ShareIcon"));
+    assert.ok(map.includes("styles.shareIconButton"));
+    assert.ok(map.includes("<ShareIcon color=\"#1e40af\" size={22} />"));
+    assert.ok(!map.includes("styles.shareButtonText"));
+    const navStart = map.indexOf("styles.navActions");
+    const navEnd = map.indexOf("{externalNavError", navStart);
+    const navBlock = navStart >= 0 && navEnd > navStart ? map.slice(navStart, navEnd) : "";
+    assert.ok(
+      navBlock.includes('testID="navigate-external-button"') &&
+        navBlock.includes('testID="share-poi-button"'),
+      "share icon should sit in the navigation button row",
+    );
+    assert.ok(mapIcons.includes("ICON_PATHS.share"));
+    assert.ok(mapIcons.includes("export function ShareIcon"));
   });
 
   it("defines share error copy in both locales", () => {
