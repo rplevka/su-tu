@@ -31,6 +31,10 @@ type MapViewProps = {
   fixPosition?: FixPositionOverlay | null;
   onFixPick?: (lat: number, lon: number) => void;
   userPosition: GeoPosition | null;
+  following?: boolean;
+  heading?: number | null;
+  rotateMap?: boolean;
+  onUserDragStart?: () => void;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
   initialCenter?: [number, number];
   initialZoom?: number;
@@ -106,6 +110,10 @@ export function MapView({
   fixPosition,
   onFixPick,
   userPosition,
+  following = false,
+  heading = null,
+  rotateMap = false,
+  onUserDragStart,
   onBoundsChange,
   initialCenter = CZ_CENTER,
   initialZoom = CZ_ZOOM,
@@ -135,6 +143,9 @@ export function MapView({
   const onSelectCandidateRef = useRef(onSelectCandidate);
   const fixPositionRef = useRef<FixPositionOverlay | null>(fixPosition ?? null);
   const onFixPickRef = useRef(onFixPick);
+  const onUserDragStartRef = useRef(onUserDragStart);
+  const prevFollowingRef = useRef(false);
+  const zoomOnNextFollowRef = useRef(false);
   const fixOriginalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const fixTargetMarkerRef = useRef<maplibregl.Marker | null>(null);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
@@ -165,6 +176,9 @@ export function MapView({
   useEffect(() => {
     onFixPickRef.current = onFixPick;
   }, [onFixPick]);
+  useEffect(() => {
+    onUserDragStartRef.current = onUserDragStart;
+  }, [onUserDragStart]);
 
   // Init map
   useEffect(() => {
@@ -188,6 +202,9 @@ export function MapView({
     map.on("click", (event) => {
       if (!fixPositionRef.current) return;
       onFixPickRef.current?.(event.lngLat.lat, event.lngLat.lng);
+    });
+    map.on("dragstart", () => {
+      onUserDragStartRef.current?.();
     });
 
     mapRef.current = map;
@@ -576,17 +593,32 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, visitedIds, categoryColors]);
 
-  // Center on user when userPosition changes externally should fly
+  // Rotate mode follows the compass heading; otherwise stay north-up.
   useEffect(() => {
-    if (!mapRef.current || !userPosition) return;
-    // Only fly if user explicitly located: check if map center far
-    // Do immediate fly once per locate update
-    mapRef.current.flyTo({
+    const map = mapRef.current;
+    if (!map || !styleReady) return;
+    map.setBearing(rotateMap && heading != null ? heading : 0);
+  }, [heading, rotateMap, styleReady]);
+
+  // Follow mode centers on live fixes. The first fix may zoom in, then pan
+  // without changing the user's zoom while the lock remains active.
+  useEffect(() => {
+    if (!mapRef.current || !styleReady) return;
+    const map = mapRef.current;
+    if (following && !prevFollowingRef.current) {
+      zoomOnNextFollowRef.current = true;
+    }
+    prevFollowingRef.current = following;
+    if (!following || !userPosition) return;
+    const zoomOnce = zoomOnNextFollowRef.current;
+    zoomOnNextFollowRef.current = false;
+    map.easeTo({
       center: [userPosition.lon, userPosition.lat],
-      zoom: Math.max(mapRef.current.getZoom(), 14),
+      zoom: zoomOnce ? Math.max(mapRef.current.getZoom(), 14) : map.getZoom(),
+      duration: zoomOnce ? 400 : 250,
       essential: true,
     });
-  }, [userPosition]);
+  }, [following, userPosition, styleReady]);
 
   function updateClusters(zoom: number) {
     if (!mapRef.current) return;

@@ -20,6 +20,7 @@ import type { GeoPosition } from "../hooks/useGeolocation";
 import { categoryTokens } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
 import { visitErrorMessageKey } from "../lib/errors";
+import { buildPoiShareUrl } from "../lib/share";
 import {
   enqueuePendingVisit,
   loadPendingVisits,
@@ -71,6 +72,7 @@ export function BottomSheet({
   const [reviewComment, setReviewComment] = useState("");
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [visitLogOpen, setVisitLogOpen] = useState(false);
   const [riverSprings, setRiverSprings] = useState<RiverSpring[]>([]);
   const [detent, setDetent] = useState<SheetDetent>("peek");
@@ -102,6 +104,7 @@ export function BottomSheet({
     setReviewRating(0);
     setReviewComment("");
     setReviewMsg(null);
+    setShareError(null);
     setVisitLogOpen(false);
     setDetent("peek");
     dragStartY.current = null;
@@ -275,20 +278,20 @@ export function BottomSheet({
 
   const shareUrl = (() => {
     try {
-      const u = new URL(window.location.href);
-      u.searchParams.set("poi", String(props.id));
-      return u.toString();
+      return buildPoiShareUrl(props.id, window.location.origin);
     } catch {
       return "";
     }
   })();
 
   const handleShare = async () => {
+    setShareError(null);
     if (navigator.share) {
       try {
         await navigator.share({ title: props.name, url: shareUrl });
-      } catch {
-        // ignore
+      } catch (e) {
+        const name = (e as { name?: string } | null)?.name;
+        if (name !== "AbortError") setShareError(t("detail.shareFailed"));
       }
     } else {
       try {
@@ -509,11 +512,25 @@ export function BottomSheet({
               <Icon name="map" size={18} />
               <span>{t("detail.openInMapy")}</span>
             </a>
-            <button type="button" className="btn btn--secondary" onClick={handleShare}>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              data-testid="share-poi-button"
+              onClick={() => void handleShare()}
+            >
               <Icon name="share" size={18} />
               <span>{t("detail.share")}</span>
             </button>
           </div>
+          {shareError && (
+            <div
+              className="collect-status collect-status--error"
+              data-testid="share-error"
+              role="alert"
+            >
+              {shareError}
+            </div>
+          )}
         </div>
 
         {visitResult && (

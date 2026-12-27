@@ -6,6 +6,7 @@ export type FloatingControlProps = {
   icon: IconName;
   onClick: () => void;
   active?: boolean;
+  pressed?: boolean;
   className?: string;
   testId?: string;
 };
@@ -19,6 +20,7 @@ export function FloatingControl({
   icon,
   onClick,
   active = false,
+  pressed,
   className,
   testId,
 }: FloatingControlProps) {
@@ -36,6 +38,7 @@ export function FloatingControl({
       className={classNames}
       onClick={onClick}
       aria-label={label}
+      aria-pressed={pressed}
       title={label}
       data-testid={testId}
     >
