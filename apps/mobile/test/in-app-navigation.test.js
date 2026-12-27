@@ -76,11 +76,50 @@ describe("in-app navigation session", () => {
     assert.ok(hook.includes("requestForegroundPermissions"));
     assert.ok(hook.includes("getNotificationPermissions"));
     assert.ok(hook.includes("requestNotificationPermissions"));
-    assert.ok(hook.includes("queueNotification(fix)"));
+    assert.ok(hook.includes("syncNotification()"));
     assert.ok(hook.includes("ensureBackgroundSessionStarted(next)"));
   });
 
-  it("cleans up the watcher and foreground service", () => {
+  it("streams compass heading from the background-safe native sensor", () => {
+    const sensorPath = path.join(mobileRoot, "src", "lib", "headingSensor.ts");
+    const moduleConfigPath = path.join(
+      mobileRoot,
+      "modules",
+      "sutu-heading",
+      "expo-module.config.json",
+    );
+    const kotlinPath = path.join(
+      mobileRoot,
+      "modules",
+      "sutu-heading",
+      "android",
+      "src",
+      "main",
+      "java",
+      "cz",
+      "sutu",
+      "heading",
+      "HeadingModule.kt",
+    );
+    assert.ok(hook.includes("getHeadingSensor"));
+    assert.ok(hook.includes("createHeadingSmoother"));
+    assert.ok(hook.includes('addListener("headingChanged"'));
+    assert.ok(hook.includes("sensor.start()"));
+    assert.ok(hook.includes("sensor?.stop()"));
+    assert.ok(hook.includes("headingSub?.remove()"));
+    assert.ok(hook.includes("NOTIFICATION_HEADING_THROTTLE_MS"));
+    assert.ok(fs.existsSync(sensorPath), "missing headingSensor helper");
+    assert.ok(fs.existsSync(moduleConfigPath), "missing local heading module config");
+    const kotlin = fs.readFileSync(kotlinPath, "utf8");
+    assert.ok(kotlin.includes('Name("SutuHeading")'));
+    assert.ok(kotlin.includes('Events("headingChanged")'));
+    assert.ok(kotlin.includes("Sensor.TYPE_ROTATION_VECTOR"));
+    assert.ok(kotlin.includes("SENSOR_DELAY_UI"));
+    assert.ok(kotlin.includes("GeomagneticField"));
+    assert.ok(!kotlin.includes("OnActivityEntersBackground"));
+  });
+
+  it("cleans up the watcher, sensor and foreground service", () => {
     assert.ok(hook.includes("handle?.dispose()"));
     assert.ok(hook.includes("cancelled = true"));
     assert.ok(hook.includes("notifyChain.finally"));

@@ -77,11 +77,12 @@ export function navigationStatus(
   headingDeg = 0,
 ): NavigationStatus {
   const bearingDeg = bearingDegrees(fix, target);
+  const relativeDeg = normalizeBearing(bearingDeg - headingDeg);
   return {
     distanceM: localHaversineMeters(fix, target),
     bearingDeg,
-    relativeDeg: normalizeBearing(bearingDeg - headingDeg),
-    arrow: directionArrow(bearingDeg),
+    relativeDeg,
+    arrow: directionArrow(relativeDeg),
   };
 }
 
@@ -123,6 +124,6 @@ export function navigationNotificationText(
   }
   return {
     title: `${status.arrow} ${formatDistance(status.distanceM, units)} - ${targetName}`,
-    body: labels.azimuth(Math.round(status.bearingDeg) % 360),
+    body: labels.azimuth(Math.round(status.relativeDeg) % 360),
   };
 }
