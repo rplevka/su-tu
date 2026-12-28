@@ -65,10 +65,10 @@ Enrich each visit log entry with a simple means-of-transport vote and optional v
 
 ### Image security pipeline
 
-- Add Pillow dependency through normal uv lock and 7-day age checks.
+- Use system ffprobe/ffmpeg, installed in the API image and CI, instead of Pillow (Pillow 13.0.0 is blocked by OSV GHSA-rr9w-vmjp-9cg9 with no fixed release).
 - Decode base64 strictly; reject invalid base64 and payloads over 5 MB with specific problem errors.
-- Open with Pillow and accept only detected JPEG, PNG, or WebP; reject unknown formats, SVG, GIF, animated files, and inputs over 25 megapixels.
-- Run `verify()`, reopen, call `load()` to force decoding, apply EXIF orientation, flatten alpha onto white, downscale to max long edge 1024, and re-encode as progressive JPEG quality 82 with all metadata stripped.
+- Validate JPEG/PNG/WebP magic bytes and probe with ffprobe; reject unknown formats, SVG, GIF, animated files, and inputs over 25 megapixels.
+- Decode with ffmpeg, apply orientation, flatten alpha onto white, downscale to max long edge 1024, and re-encode as JPEG with all metadata stripped (`-map_metadata -1`).
 - Store only the fresh JPEG output. Serve fixed `image/jpeg` and `nosniff` headers.
 
 ### API errors

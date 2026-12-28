@@ -2,6 +2,9 @@
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS base
 WORKDIR /app
 ENV UV_SYSTEM_PYTHON=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 # deps first for cache
 COPY pyproject.toml ./
 # uv.lock will be committed after first install - copy if exists

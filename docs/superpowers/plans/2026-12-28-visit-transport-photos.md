@@ -4,9 +4,9 @@
 
 **Goal:** Add optional transport vote and up to 5 safely re-encoded photos to visits across API, web, and mobile.
 
-**Architecture:** A new Alembic migration adds `visits.transport` and `visit_photos`. FastAPI validates and re-encodes photo uploads with Pillow before storing JPEG bytea rows. Web and mobile review forms submit transport and photos; visit book entries show transport and photo links.
+**Architecture:** A new Alembic migration adds `visits.transport` and `visit_photos`. FastAPI validates and re-encodes photo uploads with system ffprobe/ffmpeg before storing JPEG bytea rows. Web and mobile review forms submit transport and photos; visit book entries show transport and photo links.
 
-**Tech Stack:** FastAPI, SQLAlchemy async, Alembic, Pillow, React Vite, React Native Expo, node/vitest tests.
+**Tech Stack:** FastAPI, SQLAlchemy async, Alembic, ffprobe/ffmpeg, React Vite, React Native Expo, node/vitest tests.
 
 **Spec:** `docs/superpowers/specs/2026-12-28-visit-transport-photos-design.md`
 
@@ -14,7 +14,7 @@
 
 - Accept only `walk|bike|car|raft` transport values; optional nullable column.
 - Max 5 photos per visit, max 5 MB decoded input per photo, max 25 MP input, output max long edge 1024 px JPEG.
-- Never trust client MIME or filename; detect with Pillow, strip metadata, serve `image/jpeg` with `nosniff`.
+- Never trust client MIME or filename; detect with ffprobe/ffmpeg, strip metadata, serve `image/jpeg` with `nosniff`.
 - Keep `pnpm-lock.yaml` and `apps/api/uv.lock` frozen/age-gated; do not add packages younger than 7 days.
 - Implement web and mobile parity.
 - No em dashes in repository text; keep docs/comments professional.
@@ -54,9 +54,9 @@
 **Interfaces:**
 - Produces: `process_visit_photo(raw: bytes) -> ProcessedPhoto`, `InvalidPhotoError`, `PhotoTooLargeError`, constants `MAX_PHOTO_BYTES`, `MAX_PHOTOS_PER_VISIT`, `MAX_PHOTO_PIXELS`, `PHOTO_MAX_EDGE`.
 
-- [ ] Add Pillow via uv with age-gate compliant lock update.
+- [ ] Ensure system ffprobe/ffmpeg is available in API image and CI.
 - [ ] Write failing tests for valid PNG/JPEG/WebP, invalid bytes, fake MIME, animated/GIF/SVG, oversized input, downscaled dimensions, JPEG output, metadata stripping.
-- [ ] Implement Pillow verify/reopen/load, EXIF transpose, alpha flattening, thumbnail max 1024 long edge, JPEG quality 82 output.
+- [ ] Implement ffprobe validation and ffmpeg decode, alpha flattening, max 1024 long edge, metadata-stripped JPEG output.
 - [ ] Run pytest for new module tests and commit.
 
 ### Task 3: Visits API schemas, review transport, photos endpoints, visit book

@@ -3,14 +3,19 @@
 import asyncio
 import base64
 import datetime
-import io
+import json
+import shutil
+import struct
+import subprocess
+import tempfile
 import uuid
+from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
-from PIL import Image
 from sqlalchemy import event, text
 
+from app.modules.visits import photo_processing
 from app.modules.visits.photo_processing import (
     MAX_PHOTO_BYTES,
     MAX_PHOTO_PIXELS,
@@ -21,6 +26,8 @@ from app.modules.visits.photo_processing import (
     process_visit_photo,
 )
 
+FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
+FFPROBE = shutil.which("ffprobe") or "ffprobe"
 POI_LAT = 49.99528
 POI_LON = 14.40139
 
@@ -28,14 +35,89 @@ POI_LON = 14.40139
 def _image_bytes(
     fmt: str = "PNG",
     size: tuple[int, int] = (2048, 1536),
-    color: tuple[int, ...] = (40, 120, 200),
-    mode: str = "RGB",
-    **save_kwargs: object,
+    alpha: bool = False,
+    frames: int = 1,
 ) -> bytes:
-    image = Image.new(mode, size, color)
-    out = io.BytesIO()
-    image.save(out, format=fmt, **save_kwargs)
-    return out.getvalue()
+    width, height = size
+    if frames > 1:
+        source = "testsrc=s=20x20:r=10"
+    elif alpha:
+        source = f"color=c=red@0.0:s={width}x{height},format=rgba"
+    else:
+        source = f"color=c=blue:s={width}x{height}"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / f"input.{fmt.lower()}"
+        cmd = [
+            FFMPEG,
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            source,
+            "-frames:v",
+            str(frames),
+            str(path),
+        ]
+        subprocess.run(cmd, check=True, capture_output=True)
+        return path.read_bytes()
+
+
+def _probe(data: bytes) -> dict[str, object]:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "probe.jpg"
+        path.write_bytes(data)
+        result = subprocess.run(
+            [
+                FFPROBE,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=codec_name,width,height:format_tags",
+                "-of",
+                "json",
+                str(path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        payload = json.loads(result.stdout)
+    stream = payload["streams"][0]
+    return {
+        "codec": stream.get("codec_name"),
+        "width": int(stream["width"]),
+        "height": int(stream["height"]),
+        "tags": payload.get("format", {}).get("tags", {}),
+    }
+
+
+def _first_pixel(data: bytes) -> tuple[int, int, int]:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "pixel.jpg"
+        path.write_bytes(data)
+        result = subprocess.run(
+            [
+                FFMPEG,
+                "-v",
+                "error",
+                "-i",
+                str(path),
+                "-frames:v",
+                "1",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "pipe:1",
+            ],
+            check=True,
+            capture_output=True,
+        )
+    return result.stdout[0], result.stdout[1], result.stdout[2]
 
 
 def test_processes_and_downscales_landscape_png_to_safe_jpeg():
@@ -46,29 +128,28 @@ def test_processes_and_downscales_landscape_png_to_safe_jpeg():
     assert result.height == 768
     assert result.image_data[:3] == b"\xff\xd8\xff"
     assert result.byte_size == len(result.image_data)
-    with Image.open(io.BytesIO(result.image_data)) as img:
-        assert img.format == "JPEG"
-        assert img.size == (1024, 768)
-        assert img.mode == "RGB"
+    probed = _probe(result.image_data)
+    assert probed["codec"] == "mjpeg"
+    assert (probed["width"], probed["height"]) == (1024, 768)
 
 
 def test_processes_portrait_and_flattens_transparent_png():
-    raw = _image_bytes("PNG", (1200, 2400), (255, 0, 0, 0), mode="RGBA")
+    raw = _image_bytes("PNG", (1200, 2400), alpha=True)
     result = process_visit_photo(raw)
     assert (result.width, result.height) == (512, 1024)
-    with Image.open(io.BytesIO(result.image_data)) as img:
-        r, g, b = img.getpixel((0, 0))
-        assert min(r, g, b) > 240
+    r, g, b = _first_pixel(result.image_data)
+    assert min(r, g, b) > 240
 
 
-def test_strips_exif_metadata():
-    exif = Image.Exif()
-    exif[0x010E] = "secret-location"
-    raw = _image_bytes("JPEG", (1600, 1200), exif=exif)
-    result = process_visit_photo(raw)
-    with Image.open(io.BytesIO(result.image_data)) as img:
-        assert dict(img.getexif()) == {}
-    assert b"secret-location" not in result.image_data
+def test_strips_metadata_segments():
+    raw = _image_bytes("JPEG", (1600, 1200))
+    comment = b"secret-location"
+    marker = b"\xff\xfe" + struct.pack(">H", len(comment) + 2) + comment
+    marked = raw[:2] + marker + raw[2:]
+    assert comment in marked
+    result = process_visit_photo(marked)
+    assert comment not in result.image_data
+    assert _probe(result.image_data)["tags"] == {}
 
 
 def test_accepts_webp_input():
@@ -94,32 +175,19 @@ def test_rejects_non_allowed_or_fake_media(raw):
 
 
 def test_rejects_animated_image():
-    frames = [
-        Image.new("RGB", (20, 20), (255, 0, 0)),
-        Image.new("RGB", (20, 20), (0, 0, 255)),
-    ]
-    out = io.BytesIO()
-    frames[0].save(
-        out,
-        format="WEBP",
-        save_all=True,
-        append_images=frames[1:],
-        duration=100,
-        loop=0,
-    )
+    raw = _image_bytes("WEBP", (20, 20), frames=2)
     with pytest.raises(InvalidPhotoError):
-        process_visit_photo(out.getvalue())
+        process_visit_photo(raw)
 
 
-def test_rejects_oversize_bytes_and_pixels():
+def test_rejects_oversize_bytes_and_pixels(monkeypatch):
     with pytest.raises(PhotoTooLargeError):
         process_visit_photo(b"x" * (MAX_PHOTO_BYTES + 1))
-    big = Image.new("1", (5100, 5000))
-    out = io.BytesIO()
-    big.save(out, format="PNG")
-    assert 5100 * 5000 > MAX_PHOTO_PIXELS
+    assert MAX_PHOTO_PIXELS == 25_000_000
+    monkeypatch.setattr(photo_processing, "MAX_PHOTO_PIXELS", 1000)
+    raw = _image_bytes("PNG", (100, 100))
     with pytest.raises(InvalidPhotoError):
-        process_visit_photo(out.getvalue())
+        process_visit_photo(raw)
 
 
 # API integration helpers ----------------------------------------------------
@@ -244,9 +312,9 @@ async def test_photo_upload_serves_downscaled_jpeg_and_book_lists_it(
     assert got.headers["x-content-type-options"] == "nosniff"
     assert got.headers["cache-control"] == "private, no-store"
     assert got.content[:3] == b"\xff\xd8\xff"
-    with Image.open(io.BytesIO(got.content)) as img:
-        assert img.format == "JPEG"
-        assert img.size == (1024, 768)
+    probed = _probe(got.content)
+    assert probed["codec"] == "mjpeg"
+    assert (probed["width"], probed["height"]) == (1024, 768)
 
     book = await client.get(f"/api/v1/pois/{poi_id}/visits", headers=headers)
     assert book.status_code == 200, book.text
