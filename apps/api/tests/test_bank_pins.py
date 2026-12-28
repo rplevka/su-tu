@@ -5,20 +5,28 @@ from __future__ import annotations
 import pytest
 
 from etl.bank_pins import (
+    build_bank_pins,
     containing_polygons,
     find_river_mouth,
     find_synthetic_bank_vertex,
-    find_wedge_vertex,
+    find_wedge_boundary_point,
     neighbor_nodes,
     point_in_polygon,
     upstream_branches,
     upstream_vectors,
 )
-from etl.pbf_confluences import ConfluenceCandidate, WayRecord, parse_width_m, waterway_width_m
+from etl.pbf_confluences import (
+    ConfluenceCandidate,
+    WaterPolygon,
+    WayRecord,
+    parse_width_m,
+    waterway_width_m,
+)
 
 
-def test_wedge_picks_nearest_boundary_vertex_between_upstream_branches() -> None:
-    # Small square water polygon around the crossing. Corners are about 157 m away.
+def test_wedge_picks_nearest_boundary_point_between_upstream_branches() -> None:
+    # Small square water polygon around the crossing. Nearest wedge point is
+    # where the north side crosses the wedge edge about 111 m away.
     polygon = [
         (-0.001, -0.001),
         (-0.001, 0.001),
@@ -27,7 +35,7 @@ def test_wedge_picks_nearest_boundary_vertex_between_upstream_branches() -> None
         (-0.001, -0.001),
     ]
 
-    result = find_wedge_vertex(
+    result = find_wedge_boundary_point(
         [polygon],
         crossing=(0.0, 0.0),
         upstream_a=(0.0, 1.0),
@@ -37,12 +45,38 @@ def test_wedge_picks_nearest_boundary_vertex_between_upstream_branches() -> None
 
     assert result is not None
     lon, lat, distance = result
-    assert lon == 0.001
-    assert lat == 0.001
-    assert 150 < distance < 165
+    assert lon == pytest.approx(0.0, abs=1e-12)
+    assert lat == pytest.approx(0.001, rel=1e-9)
+    assert distance == pytest.approx(0.001 * 110_540.0, rel=1e-6)
 
 
-def test_wedge_picks_northwest_vertex_for_north_and_west_branches() -> None:
+def test_wedge_picks_near_boundary_segment_instead_of_far_vertex() -> None:
+    # The closest point inside the upstream wedge lies on the segment from
+    # the near west-bank vertex to the far north-east bank vertex.
+    polygon = [
+        (-0.001, -0.001),
+        (-0.0001, 0.00005),
+        (0.0008, 0.0008),
+        (0.001, -0.001),
+        (-0.001, -0.001),
+    ]
+
+    result = find_wedge_boundary_point(
+        [polygon],
+        crossing=(0.0, 0.0),
+        upstream_a=(0.0, 1.0),
+        upstream_b=(1.0, 0.0),
+        max_distance_m=300.0,
+    )
+
+    assert result is not None
+    lon, lat, distance = result
+    assert lon == pytest.approx(0.0, abs=1e-9)
+    assert lat == pytest.approx(0.0001333333333, rel=1e-6)
+    assert distance == pytest.approx(0.0001333333333 * 110_540.0, rel=1e-3)
+
+
+def test_wedge_picks_boundary_point_for_north_and_west_branches() -> None:
     polygon = [
         (-0.001, -0.001),
         (-0.001, 0.001),
@@ -51,7 +85,7 @@ def test_wedge_picks_northwest_vertex_for_north_and_west_branches() -> None:
         (-0.001, -0.001),
     ]
 
-    result = find_wedge_vertex(
+    result = find_wedge_boundary_point(
         [polygon],
         crossing=(0.0, 0.0),
         upstream_a=(0.0, 1.0),
@@ -60,8 +94,8 @@ def test_wedge_picks_northwest_vertex_for_north_and_west_branches() -> None:
     )
 
     assert result is not None
-    assert result[0] == -0.001
-    assert result[1] == 0.001
+    assert result[0] == pytest.approx(0.0, abs=1e-12)
+    assert result[1] == pytest.approx(0.001, rel=1e-9)
 
 
 def test_wedge_returns_none_beyond_radius() -> None:
@@ -73,7 +107,7 @@ def test_wedge_returns_none_beyond_radius() -> None:
         (-0.001, -0.001),
     ]
 
-    result = find_wedge_vertex(
+    result = find_wedge_boundary_point(
         [polygon],
         crossing=(0.0, 0.0),
         upstream_a=(0.0, 1.0),
@@ -204,7 +238,7 @@ def test_containment_gate_blocks_wedge_from_unrelated_polygon() -> None:
 
     assert nearby == []
     assert (
-        find_wedge_vertex(
+        find_wedge_boundary_point(
             nearby,
             crossing=crossing,
             upstream_a=(0.0, 1.0),
@@ -214,27 +248,49 @@ def test_containment_gate_blocks_wedge_from_unrelated_polygon() -> None:
     )
 
 
-def test_wedge_skips_waterway_centerline_vertices() -> None:
-    polygon = [
-        (-0.001, -0.001),
-        (-0.001, 0.001),
-        (0.0008, 0.0008),
-        (0.001, 0.001),
-        (0.001, -0.001),
-        (-0.001, -0.001),
+def test_build_bank_pins_keeps_shared_centerline_boundary_point(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    coords = {
+        20: (0.0, 0.0),
+        10: (0.0, 0.001),
+        30: (0.0001, 0.0),
+        40: (0.0008, 0.0008),
+        50: (-0.001, 0.001),
+        60: (-0.001, -0.001),
+    }
+    ways = [
+        WayRecord(1, "A", (10, 20)),
+        WayRecord(2, "B", (30, 20)),
     ]
-
-    result = find_wedge_vertex(
-        [polygon],
-        crossing=(0.0, 0.0),
-        upstream_a=(0.0, 1.0),
-        upstream_b=(1.0, 0.0),
-        excluded_points={(0.0008, 0.0008)},
+    polygons = [
+        WaterPolygon("way", 14, "river", (30, 40, 50, 60, 30)),
+    ]
+    candidate = ConfluenceCandidate(
+        node_id=20,
+        lon=0.0,
+        lat=0.0,
+        names=("A", "B"),
+        way_ids=(1, 2),
+    )
+    monkeypatch.setattr(
+        "etl.bank_pins.read_bank_inputs",
+        lambda _path: (ways, set(), polygons),
+    )
+    monkeypatch.setattr(
+        "etl.bank_pins.read_node_coords",
+        lambda _path, _requested: coords,
     )
 
-    assert result is not None
-    assert result[0] == 0.001
-    assert result[1] == 0.001
+    rows, _stats = build_bank_pins(tmp_path / "unused.osm.pbf", [candidate])
+
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["pin_rule"] == "wedge_tip"
+    assert row["pin_lon"] == pytest.approx(0.0001, abs=1e-12)
+    assert row["pin_lat"] == pytest.approx(0.0, abs=1e-12)
+    assert row["moved_m"] == pytest.approx(11.1, abs=0.1)
 
 
 def test_river_mouth_pins_where_stream_leaves_large_lake() -> None:

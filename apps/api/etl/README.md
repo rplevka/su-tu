@@ -170,8 +170,8 @@ uv run pytest --noconftest apps/api/tests/test_pbf_confluences.py
 ## Bank pin wedge pass - dry run
 
 `etl/bank_pins.py` moves each candidate from the river centerline to the
-nearest water-land boundary vertex inside the upstream wedge between river
-A and river B. The pin is an exact boundary vertex; there is no inland
+nearest water-land boundary point inside the upstream wedge between river
+A and river B. The pin is an exact boundary point; there is no inland
 offset. The configurable collection radius is expected to cover standing
 on the bank.
 
@@ -179,14 +179,18 @@ When OSM has no river area polygon, the pass estimates the bank from the
 two centerline rays and the river width. The width comes from the OSM
 `width` tag, or a default of 10 m for `river` and 3 m for `stream`. The
 estimated pin is the intersection of the two offset bank lines. This is a
-fallback, not a mapped boundary vertex.
+fallback, not a mapped boundary point.
 
 Rules:
 
 - Prefer a crossing inside a water area or on its boundary. A nearby
-  unrelated water polygon cannot supply a vertex.
-- Boundary vertices that are also named-waterway centerline nodes are
-  skipped: they are water-mapping artifacts, not land tips.
+  unrelated water polygon cannot supply a boundary point.
+- Boundary edges are clipped to the upstream wedge and the nearest point
+  on those edges is selected. A sparse bank polygon cannot force the pin
+  onto a distant mapped vertex when the near bank edge has no vertex
+  inside the wedge.
+- Boundary points shared with named-waterway centerlines stay eligible:
+  tributary mouths often share their bank node with the water polygon.
 - Water areas come from closed `natural=water`, `water=*`, or
   `waterway=riverbank` ways and from multipolygon relations. Relation
   outer member ways are stitched into rings; inner rings are ignored.
@@ -195,7 +199,7 @@ Rules:
 - Wedge tip and synthetic bank movement is capped at 300 m. If no bank
   point is available, the pin stays at the crossing.
 - Inside a lake or reservoir polygon of at least 10,000 m2, when the wedge
-  search finds no boundary vertex within 300 m, the river-mouth fallback
+  search finds no boundary point within 300 m, the river-mouth fallback
   walks the tributary's connected same-name ways upstream and pins at its
   first boundary node or boundary crossing, up to 3,000 m
   (`pin_rule=river_mouth`, `reason=lake_mouth`). Tributary priority is a
@@ -587,6 +591,13 @@ Country backfill 2026-12-13: 27,775 total, 15,717 CZ, 11,478 SK, 580 null.
 River-mouth repair 2026-12-21: 105 confluences pinned at lake/reservoir
 mouths (78 CZ, 27 SK), maximum move 2,923.2 m. 13 CZ and 10 SK candidates
 still have no wedge or river-mouth bank point.
+
+Boundary repair 2026-12-28: regenerated CZ and SK pins after wedge edge
+clipping and keeping shared centerline bank nodes; apply matched 7,315 CZ
+and 4,780 SK rows (12,031 unique live POIs) and changed 2,849 live pin
+coordinates. Prievidza-area Dubnička, Dubnica, Kanianka and Lelovský/Lazný
+potok pins now sit 1.7-11.9 m from their OSM crossings; Drahožica/Trstený
+potok stays 185.1 m out on the Veľké Uherce reservoir shore.
 
 `metadata.country` is physical location from the CZ and SK boundary
 polygons, not the source extract. Run `etl.assign_country` after an admin

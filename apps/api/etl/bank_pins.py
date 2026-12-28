@@ -1,7 +1,7 @@
 """A-B wedge bank pin selection.
 
 At a confluence, the desired pin is the nearest water-land boundary
-vertex inside the upstream wedge between river A and river B. No inland
+point inside the upstream wedge between river A and river B. No inland
 offset is applied: the configurable collection radius covers standing on
 the bank.
 """
@@ -101,21 +101,50 @@ def _local_vector(
     return dx, dy, math.hypot(dx, dy)
 
 
-def find_wedge_vertex(
+def _clip_segment_to_wedge(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    low: tuple[float, float],
+    high: tuple[float, float],
+) -> tuple[float, float] | None:
+    """Return the parameter interval where a segment lies inside a wedge."""
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    lo, hi = 0.0, 1.0
+    for value, slope in (
+        (_cross2(low, start), _cross2(low, (dx, dy))),
+        (_cross2(start, high), _cross2((dx, dy), high)),
+    ):
+        if abs(slope) < 1e-15:
+            if value < -1e-9:
+                return None
+            continue
+        bound = -value / slope
+        if slope > 0:
+            lo = max(lo, bound)
+        else:
+            hi = min(hi, bound)
+        if lo > hi:
+            if lo - hi > 1e-12:
+                return None
+            lo = hi = (lo + hi) / 2
+    return max(0.0, lo), min(1.0, hi)
+
+
+def find_wedge_boundary_point(
     polygons: Iterable[Sequence[tuple[float, float]]],
     *,
     crossing: tuple[float, float],
     upstream_a: tuple[float, float],
     upstream_b: tuple[float, float],
     max_distance_m: float = 300.0,
-    excluded_points: set[tuple[float, float]] | None = None,
 ) -> tuple[float, float, float] | None:
-    """Return the nearest boundary vertex in the upstream A-B wedge.
+    """Return the nearest boundary point in the upstream A-B wedge.
 
     ``upstream_a`` and ``upstream_b`` are local east/north direction
     vectors pointing away from the crossing along each incoming river.
-    ``excluded_points`` drops boundary vertices that are waterway
-    centerline nodes, which are mapping artifacts rather than land tips.
+    Boundary edges are clipped to the wedge, so a near bank edge that has
+    no vertex inside the wedge still supplies the closest bank point.
     """
     ax, ay = upstream_a
     bx, by = upstream_b
@@ -135,23 +164,45 @@ def find_wedge_vertex(
     half = abs(_norm_angle(aa - ab)) / 2
     if half <= 0:
         return None
+    low = (math.cos(amid - half), math.sin(amid - half))
+    high = (math.cos(amid + half), math.sin(amid + half))
 
     best: tuple[float, float, float] | None = None
     for polygon in polygons:
         coords = list(polygon)
         if len(coords) > 1 and coords[0] == coords[-1]:
             coords = coords[:-1]
-        for vertex in coords:
-            if excluded_points and vertex in excluded_points:
+        if len(coords) < 2:
+            continue
+        for start, end in zip(coords, coords[1:] + coords[:1], strict=True):
+            if start == end:
                 continue
-            dx, dy, distance = _local_vector(crossing, vertex)
+            start_x, start_y, _ = _local_vector(crossing, start)
+            end_x, end_y, _ = _local_vector(crossing, end)
+            interval = _clip_segment_to_wedge(
+                (start_x, start_y),
+                (end_x, end_y),
+                low,
+                high,
+            )
+            if interval is None:
+                continue
+            lo, hi = interval
+            dx = end_x - start_x
+            dy = end_y - start_y
+            length_squared = dx * dx + dy * dy
+            if length_squared <= 0:
+                continue
+            t = -(start_x * dx + start_y * dy) / length_squared
+            t = min(hi, max(lo, t))
+            local_x = start_x + t * dx
+            local_y = start_y + t * dy
+            distance = math.hypot(local_x, local_y)
             if distance <= 0 or distance > max_distance_m:
                 continue
-            direction = math.atan2(dy, dx)
-            if abs(_norm_angle(direction - amid)) > half + 1e-9:
-                continue
+            lon, lat = _to_lon_lat(crossing, (local_x, local_y))
             if best is None or distance < best[2]:
-                best = (vertex[0], vertex[1], distance)
+                best = (lon, lat, distance)
     return best
 
 
@@ -647,13 +698,6 @@ def build_bank_pins(
         if len(points) >= 4:
             polygon_coords.append(points)
     grid = _build_grid(polygon_coords)
-    waterway_nodes = {node_id for way in ways for node_id in way.node_refs}
-    excluded_points = {
-        coords[node_id]
-        for polygon in polygons
-        for node_id in polygon.node_refs
-        if node_id in waterway_nodes and node_id in coords
-    }
 
     rows: list[dict[str, Any]] = []
     stats: dict[str, Any] = {
@@ -685,13 +729,12 @@ def build_bank_pins(
             upstream_b = (branches[1].dx, branches[1].dy)
             containing = containing_polygons(nearby, original) if nearby else []
             if containing:
-                result = find_wedge_vertex(
+                result = find_wedge_boundary_point(
                     containing,
                     crossing=original,
                     upstream_a=upstream_a,
                     upstream_b=upstream_b,
                     max_distance_m=max_distance_m,
-                    excluded_points=excluded_points,
                 )
                 if result is None:
                     mouth = find_river_mouth(
