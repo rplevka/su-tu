@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
+  Image,
   Linking,
   Modal,
   ScrollView,
@@ -25,9 +26,11 @@ import {
 } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import * as Haptics from "expo-haptics";
+import * as ImageManipulator from "expo-image-manipulator";
+import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import { categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
-import type { Locale } from "@su-tu/shared";
+import { TRANSPORT_MODES, categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
+import type { Locale, TransportMode } from "@su-tu/shared";
 import {
   VisitApiError,
   fetchPoiVisitBook,
@@ -36,6 +39,8 @@ import {
   newClientUuid,
   postVisit,
   saveVisitReview,
+  uploadVisitPhoto,
+  visitPhotoUrl,
   type PoiFeature,
   type PoiVisitBook,
   type PostVisitInput,
@@ -79,6 +84,8 @@ import { buildPoiShareUrl } from "../lib/share";
 import { formatDistance, type Units } from "../lib/units";
 
 export type Region = ClusterRegion;
+
+export const MAX_VISIT_PHOTOS = 5;
 
 
 export const CZ_INITIAL_REGION: Region = {
@@ -244,6 +251,11 @@ export default function MapScreen({
   const [reviewComment, setReviewComment] = useState("");
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [reviewTransport, setReviewTransport] = useState<TransportMode | null>(null);
+  const [reviewPhotos, setReviewPhotos] = useState<
+    { image_base64: string; preview_uri: string }[]
+  >([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [visitLogOpen, setVisitLogOpen] = useState(false);
   const [riverSprings, setRiverSprings] = useState<RiverSpring[]>([]);
   const [region, setRegion] = useState<Region>(CZ_INITIAL_REGION);
@@ -429,6 +441,9 @@ export default function MapScreen({
     setReviewOpen(false);
     setReviewRating(0);
     setReviewComment("");
+    setReviewTransport(null);
+    setReviewPhotos([]);
+    setPhotoError(null);
     setReviewMsg(null);
     setVisitLogOpen(false);
     setExternalNavError(null);
@@ -741,6 +756,56 @@ export default function MapScreen({
     }
   };
 
+  const handlePickVisitPhotos = async () => {
+    if (reviewSaving) return;
+    const remaining = MAX_VISIT_PHOTOS - reviewPhotos.length;
+    if (remaining <= 0) {
+      setPhotoError(t("detail.photoLimit"));
+      return;
+    }
+    setPhotoError(null);
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+      });
+      const assets = picked.canceled ? [] : picked.assets ?? [];
+      if (assets.length === 0) return;
+      if (assets.length > remaining) setPhotoError(t("detail.photoLimit"));
+      const drafts: { image_base64: string; preview_uri: string }[] = [];
+      for (const asset of assets.slice(0, remaining)) {
+        if (!asset.uri) continue;
+        const width = asset.width ?? 0;
+        const height = asset.height ?? 0;
+        const longest = Math.max(width, height);
+        const resized = await ImageManipulator.manipulateAsync(
+          asset.uri,
+          longest > 1024
+            ? [
+                width >= height
+                  ? { resize: { width: 1024 } }
+                  : { resize: { height: 1024 } },
+              ]
+            : [],
+          {
+            compress: 0.82,
+            format: ImageManipulator.SaveFormat.JPEG,
+            base64: true,
+          },
+        );
+        if (!resized.base64) continue;
+        drafts.push({
+          image_base64: resized.base64,
+          preview_uri: resized.uri ?? asset.uri,
+        });
+      }
+      setReviewPhotos((current) => [...current, ...drafts].slice(0, MAX_VISIT_PHOTOS));
+    } catch {
+      setPhotoError(t("detail.photoInvalid"));
+    }
+  };
+
   const handleSaveReview = async () => {
     if (!visitResult || reviewRating < 1 || reviewSaving) return;
     setReviewSaving(true);
@@ -749,12 +814,29 @@ export default function MapScreen({
       await saveVisitReview(visitResult.id, {
         rating: reviewRating,
         comment: reviewComment,
+        transport: reviewTransport,
       });
-      setReviewMsg(t("detail.reviewSaved"));
-      setReviewOpen(false);
-      if (selectedId != null) void refreshBook(selectedId);
     } catch {
       setReviewMsg(t("detail.reviewFailed"));
+      setReviewSaving(false);
+      return;
+    }
+    let uploaded = 0;
+    try {
+      for (const photo of reviewPhotos) {
+        await uploadVisitPhoto(visitResult.id, photo.image_base64);
+        uploaded += 1;
+      }
+      setReviewMsg(t("detail.reviewSaved"));
+      setReviewOpen(false);
+      setReviewTransport(null);
+      setReviewPhotos([]);
+      setPhotoError(null);
+      if (selectedId != null) void refreshBook(selectedId);
+    } catch {
+      setReviewPhotos((current) => current.slice(uploaded));
+      setReviewMsg(t("detail.photoUploadFailed"));
+      if (selectedId != null) void refreshBook(selectedId);
     } finally {
       setReviewSaving(false);
     }
@@ -795,6 +877,9 @@ export default function MapScreen({
       setVisitResult(visit);
       setReviewRating(0);
       setReviewComment("");
+      setReviewTransport(null);
+      setReviewPhotos([]);
+      setPhotoError(null);
       setReviewMsg(null);
       setReviewOpen(!visit.was_already_collected);
       setCollectMsg(
@@ -1206,6 +1291,77 @@ export default function MapScreen({
                   </TouchableOpacity>
                 ))}
               </View>
+              <Text style={styles.reviewTransportLabel}>{t("detail.reviewTransport")}</Text>
+              <View style={styles.transportRow} accessibilityRole="radiogroup">
+                {TRANSPORT_MODES.map(({ value, emoji, labelKey }) => (
+                  <TouchableOpacity
+                    key={value}
+                    style={[
+                      styles.transportButton,
+                      reviewTransport === value && styles.transportButtonActive,
+                    ]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: reviewTransport === value }}
+                    testID={`review-transport-${value}`}
+                    onPress={() =>
+                      setReviewTransport((current) => (current === value ? null : value))
+                    }
+                  >
+                    <Text style={styles.transportText}>
+                      {emoji} {t(labelKey)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={styles.reviewPhotos}>
+                <Text style={styles.reviewTransportLabel}>
+                  {t("detail.reviewPhotos")} ({reviewPhotos.length}/{MAX_VISIT_PHOTOS})
+                </Text>
+                <TouchableOpacity
+                  style={[
+                    styles.addPhotosButton,
+                    (reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS) &&
+                      styles.collectButtonDisabled,
+                  ]}
+                  disabled={reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS}
+                  onPress={() => void handlePickVisitPhotos()}
+                  accessibilityRole="button"
+                  testID="review-photos-input"
+                >
+                  <Text style={styles.addPhotosText}>{t("detail.addPhotos")}</Text>
+                </TouchableOpacity>
+                {photoError && (
+                  <Text style={styles.collectError} testID="review-photo-error">
+                    {photoError}
+                  </Text>
+                )}
+                {reviewPhotos.length > 0 && (
+                  <View style={styles.reviewPhotoList}>
+                    {reviewPhotos.map((photo, index) => (
+                      <View
+                        key={`${index}-${photo.preview_uri}`}
+                        style={styles.reviewPhotoItem}
+                        testID={`review-photo-preview-${index}`}
+                      >
+                        <Image source={{ uri: photo.preview_uri }} style={styles.reviewPhotoImage} />
+                        <TouchableOpacity
+                          style={styles.reviewPhotoRemove}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("detail.removePhoto")}
+                          testID={`review-photo-remove-${index}`}
+                          onPress={() =>
+                            setReviewPhotos((current) =>
+                              current.filter((_, itemIndex) => itemIndex !== index),
+                            )
+                          }
+                        >
+                          <Text style={styles.reviewPhotoRemoveText}>×</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
               <TextInput
                 style={styles.reviewInput}
                 placeholder={t("detail.reviewComment")}
@@ -1341,8 +1497,41 @@ export default function MapScreen({
                             {"☆".repeat(5 - entry.rating)}
                           </Text>
                         )}
+                        {entry.transport && (() => {
+                          const mode = TRANSPORT_MODES.find(
+                            (item) => item.value === entry.transport,
+                          );
+                          if (!mode) return null;
+                          return (
+                            <Text
+                              style={styles.bookTransport}
+                              testID={`visit-book-transport-${entry.visit_id}`}
+                            >
+                              {mode.emoji} {t(mode.labelKey)}
+                            </Text>
+                          );
+                        })()}
                         {entry.comment && (
                           <Text style={styles.detailMeta}>{entry.comment}</Text>
+                        )}
+                        {entry.photos && entry.photos.length > 0 && (
+                          <View style={styles.bookPhotos}>
+                            {entry.photos.map((photo) => (
+                              <TouchableOpacity
+                                key={photo.id}
+                                style={styles.bookPhoto}
+                                accessibilityRole="button"
+                                accessibilityLabel={t("detail.visitPhotos")}
+                                testID={`visit-photo-${photo.id}`}
+                                onPress={() => void Linking.openURL(visitPhotoUrl(photo.id))}
+                              >
+                                <Image
+                                  source={{ uri: visitPhotoUrl(photo.id) }}
+                                  style={styles.bookPhotoImage}
+                                />
+                              </TouchableOpacity>
+                            ))}
+                          </View>
                         )}
                       </View>
                     ))}
@@ -1624,6 +1813,53 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     color: "#0f172a",
   },
+  reviewTransportLabel: { fontSize: 12, fontWeight: "700", color: "#64748b", marginTop: 8 },
+  transportRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  transportButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 9,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#fff",
+  },
+  transportButtonActive: { borderColor: "#1e40af", backgroundColor: "#dbeafe" },
+  transportText: { fontSize: 12, color: "#334155", fontWeight: "600" },
+  reviewPhotos: { marginTop: 4 },
+  addPhotosButton: {
+    alignSelf: "flex-start",
+    marginTop: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#f8fafc",
+  },
+  addPhotosText: { fontSize: 13, fontWeight: "600", color: "#1e40af" },
+  reviewPhotoList: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
+  reviewPhotoItem: {
+    width: 72,
+    height: 72,
+    borderRadius: 8,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#f8fafc",
+  },
+  reviewPhotoImage: { width: "100%", height: "100%" },
+  reviewPhotoRemove: {
+    position: "absolute",
+    top: 2,
+    right: 2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(15, 23, 42, 0.78)",
+  },
+  reviewPhotoRemoveText: { color: "#fff", fontSize: 15, lineHeight: 18, fontWeight: "700" },
   reviewActions: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
   reviewSave: {
     backgroundColor: "#1e40af",
@@ -1650,6 +1886,18 @@ const styles = StyleSheet.create({
   },
   bookEntryName: { fontSize: 13, fontWeight: "600", color: "#0f172a" },
   bookStars: { fontSize: 13, color: "#f59e0b", marginTop: 2 },
+  bookTransport: { fontSize: 12, color: "#1e40af", marginTop: 2, fontWeight: "600" },
+  bookPhotos: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
+  bookPhoto: {
+    width: 56,
+    height: 56,
+    borderRadius: 6,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    backgroundColor: "#e2e8f0",
+  },
+  bookPhotoImage: { width: "100%", height: "100%" },
   visitLogButton: {
     marginTop: 10,
     alignSelf: "flex-start",
