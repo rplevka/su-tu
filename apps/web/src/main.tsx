@@ -12,6 +12,9 @@ import "./styles/profile.css";
 import "./styles/admin.css";
 import "./styles/landing.css";
 import { LanguageProvider } from "./i18n/LanguageContext";
+import { configureMaplibreWorker } from "./lib/maplibreWorker";
+
+configureMaplibreWorker();
 
 const queryClient = new QueryClient();
 

@@ -65,7 +65,7 @@ import {
   leafletUserScript,
   parseLeafletMessage,
 } from "../lib/leafletMap";
-import { ShareIcon } from "../components/MapIcons";
+import { ChevronRightIcon, DropletIcon, ShareIcon } from "../components/MapIcons";
 import type { MobilePosition } from "../hooks/useLocation";
 import { useInAppNavigation } from "../hooks/useInAppNavigation";
 import { createHeadingSmoother } from "../lib/heading";
@@ -1079,7 +1079,9 @@ export default function MapScreen({
                   testID={`river-spring-${spring.properties.id}`}
                   onPress={() => handleOpenSpring(spring)}
                 >
+                  <DropletIcon color="#1e40af" size={16} />
                   <Text style={styles.riverSpringLinkText}>{spring.properties.name}</Text>
+                  <ChevronRightIcon color="#1e40af" size={16} />
                 </TouchableOpacity>
               ))}
             </View>
@@ -1685,6 +1687,9 @@ const styles = StyleSheet.create({
   riverSprings: { gap: 6, marginTop: 8 },
   riverSpringsLabel: { fontSize: 12, fontWeight: "700", color: "#64748b" },
   riverSpringLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 10,
     borderRadius: 8,
@@ -1692,7 +1697,7 @@ const styles = StyleSheet.create({
     borderColor: "#cbd5e1",
     backgroundColor: "#f8fafc",
   },
-  riverSpringLinkText: { fontSize: 13, fontWeight: "600", color: "#1e40af" },
+  riverSpringLinkText: { flex: 1, fontSize: 13, fontWeight: "600", color: "#1e40af" },
   detailClose: { color: "#1e40af", marginTop: 8, fontWeight: "600" },
   collectButton: {
     marginTop: 10,

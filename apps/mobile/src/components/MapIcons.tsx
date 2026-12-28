@@ -35,3 +35,21 @@ export function ShareIcon({ color = "#1e40af", size = 22 }: IconProps) {
     </Svg>
   );
 }
+
+/** Material droplet icon used for river spring links. */
+export function DropletIcon({ color = "#1e40af", size = 16 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d={ICON_PATHS.droplet} fill={color} />
+    </Svg>
+  );
+}
+
+/** Material chevron-right icon used for navigable list rows. */
+export function ChevronRightIcon({ color = "#1e40af", size = 16 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d={ICON_PATHS["chevron-right"]} fill={color} />
+    </Svg>
+  );
+}

@@ -8,6 +8,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "..", "..");
 const mapPage = fs.readFileSync(path.join(webRoot, "src", "routes", "MapPage.tsx"), "utf8");
 const mapView = fs.readFileSync(path.join(webRoot, "src", "components", "MapView.tsx"), "utf8");
+const main = fs.readFileSync(path.join(webRoot, "src", "main.tsx"), "utf8");
+const maplibreWorker = fs.readFileSync(
+  path.join(webRoot, "src", "lib", "maplibreWorker.ts"),
+  "utf8"
+);
 const bottomSheet = fs.readFileSync(
   path.join(webRoot, "src", "components", "BottomSheet.tsx"),
   "utf8"
@@ -73,6 +78,13 @@ describe("web rotate-map mode", () => {
     expect(mapView).not.toContain('arrow.style.display = "none"');
     expect(mapView).toContain("user-heading-pointer");
     expect(mapView).toContain("arrow.style.transform = `rotate(${rotation}deg)`");
+    expect(mapView).not.toContain("isStyleLoaded");
+  });
+
+  it("points MapLibre at the bundled worker asset", () => {
+    expect(main).toContain("configureMaplibreWorker");
+    expect(maplibreWorker).toContain("setWorkerUrl(workerUrl)");
+    expect(maplibreWorker).toContain("maplibre-gl/dist/maplibre-gl-worker.mjs?url");
   });
 
   it("defines rotate and azimuth copy in both locales", () => {
