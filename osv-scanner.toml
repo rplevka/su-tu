@@ -11,6 +11,16 @@ effectiveUntil = 2027-01-04
 reason = "node-forge 1.5.0 fix blocked by 7-day age gate until 2027-01-03; Expo dev tooling only"
 
 [[IgnoredVulns]]
+id = "GHSA-9qhm-wq3j-j774"
+effectiveUntil = 2027-01-04
+reason = "node-forge 1.5.0 fix blocked by 7-day age gate until 2027-01-03; Expo dev tooling only"
+
+[[IgnoredVulns]]
+id = "GHSA-j9p8-jr9h-jf4f"
+effectiveUntil = 2027-01-04
+reason = "node-forge 1.5.0 fix blocked by 7-day age gate until 2027-01-03; Expo dev tooling only"
+
+[[IgnoredVulns]]
 id = "GHSA-cr65-7wx4-q5vw"
 effectiveUntil = 2027-01-04
 reason = "node-forge 1.4.6 fix blocked by 7-day age gate; Expo dev tooling only"
