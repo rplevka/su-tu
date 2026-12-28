@@ -58,7 +58,7 @@ Always fetch and sync with `origin/main` before starting work. Never push commit
 
 1. Create a feature or fix branch from the latest `origin/main`.
 2. Commit changes on that branch and push the branch.
-3. Open a pull request to `main` with `gh pr create` or the GitHub API.
+3. Open a pull request to `main` with `gh pr create` or the GitHub API. Before opening it, check all currently open PRs and report any that look stale or forgotten.
 4. Wait for all required PR checks to be green. Fix failures and do not merge while checks are red or pending.
 5. Merge the pull request into `main` only after checks are green. Delete the branch after merge.
 
