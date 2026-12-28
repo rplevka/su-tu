@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { ChangeEvent, PointerEvent as ReactPointerEvent } from "react";
 import type {
   PoiFeature,
   PoiVisitBook,
@@ -15,12 +15,15 @@ import {
   mapyCzUrl,
   postVisit,
   saveVisitReview,
+  uploadVisitPhoto,
+  visitPhotoUrl,
 } from "../lib/api";
 import type { GeoPosition } from "../hooks/useGeolocation";
-import { categoryTokens } from "@su-tu/shared";
+import { TRANSPORT_MODES, categoryTokens, type TransportMode } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
 import { visitErrorMessageKey } from "../lib/errors";
 import { buildPoiShareUrl } from "../lib/share";
+import { MAX_VISIT_PHOTOS, fileToVisitPhoto, type VisitPhotoDraft } from "../lib/visitPhotos";
 import {
   enqueuePendingVisit,
   loadPendingVisits,
@@ -72,6 +75,9 @@ export function BottomSheet({
   const [reviewComment, setReviewComment] = useState("");
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+  const [reviewTransport, setReviewTransport] = useState<TransportMode | null>(null);
+  const [reviewPhotos, setReviewPhotos] = useState<VisitPhotoDraft[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [visitLogOpen, setVisitLogOpen] = useState(false);
   const [riverSprings, setRiverSprings] = useState<RiverSpring[]>([]);
@@ -103,6 +109,9 @@ export function BottomSheet({
     setReviewOpen(false);
     setReviewRating(0);
     setReviewComment("");
+    setReviewTransport(null);
+    setReviewPhotos([]);
+    setPhotoError(null);
     setReviewMsg(null);
     setShareError(null);
     setVisitLogOpen(false);
@@ -164,6 +173,9 @@ export function BottomSheet({
       setVisitResult(visit);
       setReviewRating(0);
       setReviewComment("");
+      setReviewTransport(null);
+      setReviewPhotos([]);
+      setPhotoError(null);
       setReviewMsg(null);
       setReviewOpen(!visit.was_already_collected);
       setCollectMsg(
@@ -304,6 +316,27 @@ export function BottomSheet({
     }
   };
 
+  const handlePhotoPick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (files.length === 0) return;
+    setPhotoError(null);
+    const remaining = MAX_VISIT_PHOTOS - reviewPhotos.length;
+    if (remaining <= 0) {
+      setPhotoError(t("detail.photoLimit"));
+      return;
+    }
+    if (files.length > remaining) setPhotoError(t("detail.photoLimit"));
+    try {
+      const drafts = await Promise.all(
+        files.slice(0, remaining).map((file) => fileToVisitPhoto(file)),
+      );
+      setReviewPhotos((current) => [...current, ...drafts].slice(0, MAX_VISIT_PHOTOS));
+    } catch {
+      setPhotoError(t("detail.photoInvalid"));
+    }
+  };
+
   const handleSaveReview = async () => {
     if (!visitResult || reviewRating < 1 || reviewSaving) return;
     setReviewSaving(true);
@@ -312,12 +345,30 @@ export function BottomSheet({
       await saveVisitReview(visitResult.id, {
         rating: reviewRating,
         comment: reviewComment,
+        transport: reviewTransport,
       });
-      setReviewMsg(t("detail.reviewSaved"));
-      setReviewOpen(false);
-      if (typeof poiId === "number") void refreshBook(poiId);
     } catch {
       setReviewMsg(t("detail.reviewFailed"));
+      setReviewSaving(false);
+      return;
+    }
+
+    let uploaded = 0;
+    try {
+      for (const photo of reviewPhotos) {
+        await uploadVisitPhoto(visitResult.id, photo.image_base64);
+        uploaded += 1;
+      }
+      setReviewMsg(t("detail.reviewSaved"));
+      setReviewOpen(false);
+      setReviewTransport(null);
+      setReviewPhotos([]);
+      setPhotoError(null);
+      if (typeof poiId === "number") void refreshBook(poiId);
+    } catch {
+      setReviewPhotos(reviewPhotos.slice(uploaded));
+      setReviewMsg(t("detail.photoUploadFailed"));
+      if (typeof poiId === "number") void refreshBook(poiId);
     } finally {
       setReviewSaving(false);
     }
@@ -580,6 +631,73 @@ export function BottomSheet({
                 </button>
               ))}
             </div>
+            <div className="visit-review__transport" role="radiogroup" aria-label={t("detail.reviewTransport")}>
+              <div className="visit-review__label">{t("detail.reviewTransport")}</div>
+              <div className="visit-review__transport-options">
+                {TRANSPORT_MODES.map(({ value, emoji, labelKey }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={reviewTransport === value}
+                    className={`visit-review__transport-btn${reviewTransport === value ? " visit-review__transport-btn--active" : ""}`}
+                    data-testid={`review-transport-${value}`}
+                    onClick={() =>
+                      setReviewTransport((current) => (current === value ? null : value))
+                    }
+                  >
+                    <span aria-hidden="true">{emoji}</span> {t(labelKey)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="visit-review__photos">
+              <div className="visit-review__label">
+                {t("detail.reviewPhotos")} ({reviewPhotos.length}/{MAX_VISIT_PHOTOS})
+              </div>
+              <label className="visit-review__photo-pick btn btn--secondary btn--small">
+                {t("detail.addPhotos")}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  data-testid="review-photos-input"
+                  disabled={reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS}
+                  onChange={(event) => void handlePhotoPick(event)}
+                />
+              </label>
+              {photoError && (
+                <div className="visit-review__photo-error" role="alert" data-testid="review-photo-error">
+                  {photoError}
+                </div>
+              )}
+              {reviewPhotos.length > 0 && (
+                <div className="visit-review__photo-list">
+                  {reviewPhotos.map((photo, index) => (
+                    <div
+                      key={`${index}-${photo.preview_url.slice(-16)}`}
+                      className="visit-review__photo"
+                      data-testid={`review-photo-preview-${index}`}
+                    >
+                      <img src={photo.preview_url} alt={t("detail.reviewPhotos")} />
+                      <button
+                        type="button"
+                        className="visit-review__photo-remove"
+                        data-testid={`review-photo-remove-${index}`}
+                        aria-label={t("detail.removePhoto")}
+                        onClick={() =>
+                          setReviewPhotos((current) =>
+                            current.filter((_, itemIndex) => itemIndex !== index),
+                          )
+                        }
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <label className="visit-review__label" htmlFor="visit-review-comment">
               {t("detail.reviewComment")}
             </label>
@@ -749,8 +867,43 @@ export function BottomSheet({
                               {"☆".repeat(5 - entry.rating)}
                             </div>
                           )}
+                          {entry.transport && (() => {
+                            const mode = TRANSPORT_MODES.find(
+                              (item) => item.value === entry.transport,
+                            );
+                            if (!mode) return null;
+                            return (
+                              <div
+                                className="visit-book__transport"
+                                data-testid={`visit-book-transport-${entry.visit_id}`}
+                              >
+                                <span aria-hidden="true">{mode.emoji}</span> {t(mode.labelKey)}
+                              </div>
+                            );
+                          })()}
                           {entry.comment && (
                             <p className="visit-book__comment">{entry.comment}</p>
+                          )}
+                          {entry.photos && entry.photos.length > 0 && (
+                            <div className="visit-book__photos" aria-label={t("detail.visitPhotos")}>
+                              {entry.photos.map((photo) => (
+                                <a
+                                  key={photo.id}
+                                  className="visit-book__photo"
+                                  href={visitPhotoUrl(photo.id)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <img
+                                    src={visitPhotoUrl(photo.id)}
+                                    alt={t("detail.visitPhotos")}
+                                    loading="lazy"
+                                    width={photo.width}
+                                    height={photo.height}
+                                  />
+                                </a>
+                              ))}
+                            </div>
                           )}
                         </li>
                       ))}

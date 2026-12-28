@@ -19,7 +19,7 @@
  */
 
 import * as SecureStore from "expo-secure-store";
-import { isValidBbox } from "@su-tu/shared";
+import { isValidBbox, type TransportMode } from "@su-tu/shared";
 
 export type Category = {
   id: number;
@@ -919,14 +919,21 @@ export async function fetchPoiVisitBook(poiId: number): Promise<PoiVisitBook> {
   return (await res.json()) as PoiVisitBook;
 }
 
-/** PUT /visits/{id}/review - owner sets 1 to 5 stars and optional comment. */
+/** PUT /visits/{id}/review - owner sets 1 to 5 stars, optional comment and transport. */
 export async function saveVisitReview(
   visitId: number,
-  input: { rating: number; comment?: string | null },
+  input: { rating: number; comment?: string | null; transport?: TransportMode | null },
 ): Promise<VisitReview> {
-  const body: { rating: number; comment?: string | null } = { rating: input.rating };
+  const body: {
+    rating: number;
+    comment?: string | null;
+    transport?: TransportMode;
+  } = { rating: input.rating };
   if (input.comment != null && input.comment.trim() !== "") {
     body.comment = input.comment.trim();
+  }
+  if (input.transport) {
+    body.transport = input.transport;
   }
   const res = await apiFetch(`/visits/${visitId}/review`, {
     method: "PUT",
@@ -937,6 +944,27 @@ export async function saveVisitReview(
     throw new Error(`PUT /visits/${visitId}/review failed ${res.status}: ${t.slice(0, 300)}`);
   }
   return (await res.json()) as VisitReview;
+}
+
+/** POST /visits/{id}/photos - owner uploads one base64 JPEG/PNG/WebP image. */
+export async function uploadVisitPhoto(
+  visitId: number,
+  imageBase64: string,
+): Promise<VisitPhoto> {
+  const res = await apiFetch(`/visits/${visitId}/photos`, {
+    method: "POST",
+    body: JSON.stringify({ image_base64: imageBase64 }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`POST /visits/${visitId}/photos failed ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as VisitPhoto;
+}
+
+/** Absolute URL for a stored visit photo. */
+export function visitPhotoUrl(photoId: string): string {
+  return `${getApiBase()}/visit-photos/${encodeURIComponent(photoId)}`;
 }
 
 export async function deleteVisit(visitId: number): Promise<number> {
@@ -1004,6 +1032,12 @@ export type VisitSuccess = {
   revisit_capped?: boolean;
 };
 
+export type VisitPhoto = {
+  id: string;
+  width: number;
+  height: number;
+};
+
 export type PoiVisitEntry = {
   visit_id: number;
   user_id: number;
@@ -1012,6 +1046,8 @@ export type PoiVisitEntry = {
   visited_at: string | null;
   rating: number | null;
   comment: string | null;
+  transport: TransportMode | null;
+  photos: VisitPhoto[];
   is_mine: boolean;
 };
 
@@ -1028,6 +1064,7 @@ export type VisitReview = {
   poi_id: number;
   rating: number;
   comment: string | null;
+  transport: TransportMode | null;
   reviewed_at: string;
 };
 

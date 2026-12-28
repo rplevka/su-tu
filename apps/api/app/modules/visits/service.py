@@ -11,7 +11,7 @@ from app.modules.auth.models import User
 from app.modules.gamification import service as gamification_service
 from app.modules.gamification.scoring import PointsBreakdown, config_int
 from app.modules.pois.models import Category, Poi
-from app.modules.visits.models import Visit
+from app.modules.visits.models import Visit, VisitPhoto
 
 logger = logging.getLogger(__name__)
 
@@ -298,6 +298,26 @@ async def get_poi_visit_book(
             "last_visit_at": _iso(last_visit),
         }
 
+    photos_by_visit: dict[int, list[dict[str, Any]]] = {}
+    visit_ids = [visit.id for visit, _ in rows]
+    if visit_ids:
+        photo_rows = (
+            await session.execute(
+                select(
+                    VisitPhoto.id,
+                    VisitPhoto.visit_id,
+                    VisitPhoto.width,
+                    VisitPhoto.height,
+                )
+                .where(VisitPhoto.visit_id.in_(visit_ids))
+                .order_by(VisitPhoto.visit_id, VisitPhoto.sort_order)
+            )
+        ).all()
+        for photo_id, visit_id, width, height in photo_rows:
+            photos_by_visit.setdefault(visit_id, []).append(
+                {"id": str(photo_id), "width": width, "height": height}
+            )
+
     entries: list[dict[str, Any]] = []
     ratings: list[int] = []
     for visit, user in rows:
@@ -313,6 +333,8 @@ async def get_poi_visit_book(
                 "visited_at": _iso(visited),
                 "rating": visit.rating,
                 "comment": visit.comment,
+                "transport": visit.transport,
+                "photos": photos_by_visit.get(visit.id, []),
                 "is_mine": viewer_id == user.id,
             }
         )
@@ -394,4 +416,5 @@ def format_visit_response(
         "revisit_capped": breakdown.revisit_capped if breakdown is not None else False,
         "rating": visit.rating,
         "comment": visit.comment,
+        "transport": visit.transport,
     }

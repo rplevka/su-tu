@@ -1,10 +1,13 @@
 """Visit router - write, history, undo and points (§11.1, §13.1, §13.2, §8.3)."""
 
+import base64
+import binascii
 import logging
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,11 +22,23 @@ from app.modules.auth.models import User
 from app.modules.gamification import service as gamification_service
 from app.modules.pois.models import Category, Poi
 from app.modules.visits import service
-from app.modules.visits.models import Visit
-from app.modules.visits.schemas import VisitCreateRequest, VisitReviewRequest
+from app.modules.visits.models import Visit, VisitPhoto
+from app.modules.visits.photo_processing import (
+    MAX_PHOTO_BYTES,
+    MAX_PHOTOS_PER_VISIT,
+    InvalidPhotoError,
+    PhotoTooLargeError,
+    process_visit_photo,
+)
+from app.modules.visits.schemas import (
+    VisitCreateRequest,
+    VisitPhotoUploadRequest,
+    VisitReviewRequest,
+)
 from app.modules.visits.validation import GpsFix, get_strategy
 
 router = APIRouter()
+photo_router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
@@ -317,6 +332,7 @@ async def set_visit_review(
     now = datetime.now(UTC)
     visit.rating = payload.rating
     visit.comment = payload.comment
+    visit.transport = payload.transport
     visit.reviewed_at = now
     await session.commit()
     return JSONResponse(
@@ -325,8 +341,159 @@ async def set_visit_review(
             "poi_id": visit.poi_id,
             "rating": visit.rating,
             "comment": visit.comment,
+            "transport": visit.transport,
             "reviewed_at": now.isoformat(),
         }
+    )
+
+
+# ---------------------------------------------------------------------------
+# Visit photo upload/delete/serve (§13.1, §14, §21)
+# ---------------------------------------------------------------------------
+@router.post("/{visit_id}/photos", status_code=201)
+async def upload_visit_photo(
+    visit_id: int,
+    payload: VisitPhotoUploadRequest,
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    visit = await service.get_visit_by_id(session, visit_id)
+    if visit is None or visit.deleted_at is not None:
+        return problem_response(404, "Not Found", f"Visit {visit_id} not found", "NOT_FOUND")
+    if visit.user_id != current_user.id:
+        return problem_response(
+            403,
+            "Forbidden",
+            "Visit belongs to another user",
+            "FORBIDDEN",
+            type_url="https://su-tu.cz/errors/forbidden",
+        )
+    try:
+        raw = base64.b64decode(payload.image_base64, validate=True)
+    except (binascii.Error, ValueError):
+        return problem_response(
+            422, "Validation Error", "Photo is not valid base64", "INVALID_PHOTO"
+        )
+    if len(raw) > MAX_PHOTO_BYTES:
+        return problem_response(
+            413, "Payload Too Large", "Photo exceeds 5 MB", "PHOTO_TOO_LARGE"
+        )
+    try:
+        processed = process_visit_photo(raw)
+    except PhotoTooLargeError:
+        return problem_response(
+            413, "Payload Too Large", "Photo exceeds 5 MB", "PHOTO_TOO_LARGE"
+        )
+    except InvalidPhotoError as exc:
+        return problem_response(422, "Validation Error", str(exc), "INVALID_PHOTO")
+
+    locked = await session.execute(
+        select(Visit)
+        .where(Visit.id == visit_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    current = locked.scalar_one_or_none()
+    if current is None or current.deleted_at is not None:
+        await session.rollback()
+        return problem_response(404, "Not Found", f"Visit {visit_id} not found", "NOT_FOUND")
+    if current.user_id != current_user.id:
+        await session.rollback()
+        return problem_response(
+            403,
+            "Forbidden",
+            "Visit belongs to another user",
+            "FORBIDDEN",
+            type_url="https://su-tu.cz/errors/forbidden",
+        )
+    used_slots = set(
+        (
+            await session.execute(
+                select(VisitPhoto.sort_order).where(VisitPhoto.visit_id == visit_id)
+            )
+        ).scalars().all()
+    )
+    if len(used_slots) >= MAX_PHOTOS_PER_VISIT:
+        await session.rollback()
+        return problem_response(
+            409,
+            "Conflict",
+            "Visit already has the maximum of 5 photos",
+            "PHOTO_LIMIT_REACHED",
+        )
+    slot = next(index for index in range(MAX_PHOTOS_PER_VISIT) if index not in used_slots)
+    photo = VisitPhoto(
+        id=uuid4(),
+        visit_id=visit_id,
+        sort_order=slot,
+        image_data=processed.image_data,
+        mime=processed.mime,
+        width=processed.width,
+        height=processed.height,
+        byte_size=processed.byte_size,
+    )
+    session.add(photo)
+    await session.commit()
+    await session.refresh(photo)
+    return JSONResponse(
+        status_code=201,
+        content={
+            "id": str(photo.id),
+            "width": photo.width,
+            "height": photo.height,
+            "created_at": photo.created_at.isoformat() if photo.created_at else None,
+        },
+    )
+
+
+@router.delete("/{visit_id}/photos/{photo_id}")
+async def delete_visit_photo(
+    visit_id: int,
+    photo_id: UUID,
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    visit = await service.get_visit_by_id(session, visit_id)
+    if visit is None or visit.deleted_at is not None:
+        return problem_response(404, "Not Found", f"Visit {visit_id} not found", "NOT_FOUND")
+    if visit.user_id != current_user.id:
+        return problem_response(
+            403,
+            "Forbidden",
+            "Visit belongs to another user",
+            "FORBIDDEN",
+            type_url="https://su-tu.cz/errors/forbidden",
+        )
+    photo = await session.get(VisitPhoto, photo_id)
+    if photo is None or photo.visit_id != visit_id:
+        return problem_response(404, "Not Found", "Photo not found", "NOT_FOUND")
+    await session.delete(photo)
+    await session.commit()
+    return {"detail": "Photo deleted", "photo_id": str(photo_id)}
+
+
+@photo_router.get("/visit-photos/{photo_id}")
+async def get_visit_photo(
+    photo_id: UUID,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    photo = (
+        await session.execute(
+            select(VisitPhoto)
+            .join(Visit, Visit.id == VisitPhoto.visit_id)
+            .where(VisitPhoto.id == photo_id, Visit.deleted_at.is_(None))
+        )
+    ).scalar_one_or_none()
+    if photo is None:
+        return problem_response(404, "Not Found", "Photo not found", "NOT_FOUND")
+    return Response(
+        content=photo.image_data,
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+        },
     )
 
 
@@ -424,6 +591,7 @@ async def list_my_visits(
                         "client_uuid": v.client_uuid,
                         "rating": v.rating,
                         "comment": v.comment,
+                        "transport": v.transport,
                     },
                     "id": v.id,
                     "poi_id": v.poi_id,
@@ -431,6 +599,7 @@ async def list_my_visits(
                     "visited_at": ts,
                     "rating": v.rating,
                     "comment": v.comment,
+                    "transport": v.transport,
                 }
             )
         # Not visited - check if POI exists to return 404 vs collected false
@@ -476,6 +645,7 @@ async def list_my_visits(
                 "visited_at_raw": v.visited_at.isoformat() if v.visited_at else None,
                 "rating": v.rating,
                 "comment": v.comment,
+                "transport": v.transport,
             }
         )
     return JSONResponse(content=payload)

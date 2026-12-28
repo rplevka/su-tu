@@ -450,7 +450,8 @@ POIs:
                                  (map payload: points or server clusters, §10)
   GET  /pois/{id}
   GET  /pois/{id}/visits         public: {visit_count, last_visit_at}
-                                 signed in: adds entries, rating_count, average_rating
+                                 signed in: adds entries, rating_count, average_rating,
+                                 entry transport and photos
   GET  /pois/near?lat=&lon=&radius_m=&category=&status=published&search=&collected=all
                                  (alternative to bbox for list view)
   collected=all|collected|not_collected; anonymous collected=collected returns
@@ -463,7 +464,12 @@ Visits:
                                  409 REVISIT_COOLDOWN {next_revisit_at} before cooldown
   GET  /visits/me                (history)
   GET  /visits/me?poi_id=        (check if collected)
-  PUT  /visits/{id}/review       {rating: 1..5, comment?} owner only, visit book entry
+  PUT  /visits/{id}/review       {rating: 1..5, comment?, transport?: walk|bike|car|raft}
+                                 owner only, visit book entry
+  POST /visits/{id}/photos       {image_base64}: owner-only photo upload, max 5 per visit,
+                                 server validates and re-encodes JPEG (max 1024 px long edge)
+  DELETE /visits/{id}/photos/{photo_id} owner-only photo removal
+  GET  /visit-photos/{photo_id}  public stored JPEG by UUID, cacheable and nosniff
   DELETE /visits/{id}            (undo own visit within 24h, soft delete + ledger reversal)
 
 Leaderboard (public):
@@ -648,6 +654,7 @@ CREATE TABLE visits (
   poi_visit_rank INT,                       -- first-visit order per POI; null on revisit
   rating        SMALLINT CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
   comment       TEXT CHECK (comment IS NULL OR char_length(comment) <= 500),
+  transport     TEXT CHECK (transport IS NULL OR transport IN ('walk','bike','car','raft')),
   reviewed_at   TIMESTAMPTZ,
   deleted_at    TIMESTAMPTZ,                -- 24h undo is a soft delete
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -657,6 +664,20 @@ CREATE INDEX ON visits (poi_id);
 CREATE INDEX ON visits USING GIST (fix_geom);
 CREATE INDEX ON visits (user_id, poi_id, visited_at DESC);
 CREATE INDEX ON visits (poi_id, visited_at DESC);
+
+-- Re-encoded visit photos (max 5 per visit, uuid public id)
+CREATE TABLE visit_photos (
+  id            UUID PRIMARY KEY,
+  visit_id      INT NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+  sort_order    SMALLINT NOT NULL CHECK (sort_order BETWEEN 0 AND 4),
+  image_data    BYTEA NOT NULL,
+  mime          TEXT NOT NULL DEFAULT 'image/jpeg' CHECK (mime = 'image/jpeg'),
+  width         INT NOT NULL CHECK (width > 0),
+  height        INT NOT NULL CHECK (height > 0),
+  byte_size     INT NOT NULL CHECK (byte_size > 0),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ON visit_photos (visit_id, sort_order);
 
 -- Append-only points ledger: awards, discovery bonuses, revisits, reversals
 CREATE TABLE point_events (
@@ -861,6 +882,9 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-27 | Add a local Expo module `sutu-heading` that streams TYPE_ROTATION_VECTOR compass heading without activity lifecycle pausing, and show notification arrow and azimuth relative to current phone heading | Activity-bound expo-location and expo-sensors heading watchers pause on lock screen, leaving the persistent notification's direction frozen; an un-paused rotation vector listener + foreground service keeps arrow and relative azimuth updating while rotating on the lock screen | Yes - disable sensor when navigation stops and fall back to absolute bearing when unavailable |
 | 2026-12-27 | Mobile POI detail includes a Share button opening the Android share sheet with the web map link `/?poi=<id>` | Mirrors the web POI deep-link share format so shared links open the selected POI on the web map without adding a mobile URL scheme | Yes - change the shared URL builder or add mobile deep-link handling |
 | 2026-12-27 | Web map mirrors mobile follow and rotate controls: locate button toggles live follow mode that centers on each fix without changing zoom, rotate-map button switches between north-up azimuth display and compass heading-up MapLibre bearing, and the POI detail Share button shares the canonical `/?poi=<id>` link | Keeps web and Android navigation UX consistent; follow releases on drag, selection and location error, and heading uses device orientation with a permission request on supported browsers | Yes - tune heading smoothing or add in-app navigation-line parity |
+
+| 2026-12-28 | Each visit can carry an optional means-of-transport vote (`walk`, `bike`, `car`, `raft`) beside its rating; visit book entries show the selected emoji and localized label on web and mobile | The vote enriches the shared visit log without extra scoring or social features; a nullable single-choice column keeps old clients and existing review rows valid | Yes - add scoring, aggregates, or extra modes |
+| 2026-12-28 | Visit photos are stored as server-revalidated JPEG bytea rows in `visit_photos` (max 5 per visit, 5 MB decoded upload cap), with ffprobe format/dimension validation and ffmpeg decode, metadata stripping, alpha flattening, downscaling to a 1024 px long edge, and serving fixed image/jpeg from UUID URLs with `nosniff`; visit book lists photos only to signed-in viewers | Server-side re-encoding blocks malware and MIME spoofing, removes EXIF/GPS, and avoids new object-storage infrastructure at hobby scale; system ffprobe/ffmpeg replaces Pillow because Pillow 13.0.0 is blocked by OSV GHSA-rr9w-vmjp-9cg9 with no fixed release; UUID URLs stay non-enumerable and match avatar storage patterns | Yes - add image moderation, object storage, or require authentication for photo bytes |
 
 Append new rows when future sessions change direction - do not edit history.
 

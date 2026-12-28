@@ -955,3 +955,124 @@
   padding-top: 0;
   border-top: 0;
 }
+
+.visit-review__transport-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.visit-review__transport-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.visit-review__transport-btn--active {
+  border-color: #1e40af;
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-weight: 700;
+}
+
+.visit-review__photos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.visit-review__photo-pick {
+  position: relative;
+  align-self: flex-start;
+  overflow: hidden;
+}
+
+.visit-review__photo-pick input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.visit-review__photo-error {
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+.visit-review__photo-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.visit-review__photo {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.visit-review__photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.visit-review__photo-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.visit-book__transport {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e40af;
+}
+
+.visit-book__photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.visit-book__photo {
+  display: block;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.visit-book__photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

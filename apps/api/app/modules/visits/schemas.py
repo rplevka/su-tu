@@ -1,7 +1,8 @@
 """Visit schemas - §13.1 POST /visits, GET /visits/me (§11.1 validation)."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -47,11 +48,17 @@ class VisitCreateRequest(BaseModel):
         return v
 
 
+TransportMode = Literal["walk", "bike", "car", "raft"]
+
+
 class VisitReviewRequest(BaseModel):
-    """Rating and optional comment attached to a visit in the POI book."""
+    """Rating, optional comment, and optional transport vote attached to a visit."""
 
     rating: int = Field(..., ge=1, le=5, description="1 to 5 stars")
     comment: str | None = Field(None, max_length=500, description="Optional comment")
+    transport: TransportMode | None = Field(
+        None, description="Optional means of transport: walk, bike, car, or raft"
+    )
 
     @field_validator("comment")
     @classmethod
@@ -60,6 +67,18 @@ class VisitReviewRequest(BaseModel):
             return None
         trimmed = value.strip()
         return trimmed or None
+
+
+class VisitPhotoUploadRequest(BaseModel):
+    """Base64 image payload for a visit photo upload."""
+
+    image_base64: str = Field(..., min_length=32, max_length=7_000_000)
+
+
+class VisitPhotoResponse(BaseModel):
+    id: UUID
+    width: int
+    height: int
 
 
 class VisitResponse(BaseModel):
@@ -80,6 +99,7 @@ class VisitResponse(BaseModel):
     revisit_capped: bool = Field(False, description="yearly paid revisit cap reached")
     rating: int | None = Field(None, description="1 to 5 stars for this visit")
     comment: str | None = Field(None, description="Optional comment for this visit")
+    transport: str | None = Field(None, description="Optional transport vote for this visit")
 
     model_config = {"from_attributes": True}
 
@@ -95,6 +115,7 @@ class VisitHistoryItem(BaseModel):
     fix_accuracy_m: float | None = None
     rating: int | None = None
     comment: str | None = None
+    transport: str | None = None
 
     model_config = {"from_attributes": True}
 

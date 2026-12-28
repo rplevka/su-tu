@@ -44,9 +44,18 @@ async def validation_exception_handler(
     # pydantic validation -> 422 with problem+json (§8.4)
     # exc.errors() gives structured details; join for human-readable
     try:
-        detail = str(exc.errors())
+        errors = exc.errors()
     except Exception:
-        detail = str(exc)
+        errors = []
+    if request.url.path.endswith("/photos") and any(
+        error.get("type") == "string_too_long"
+        and "image_base64" in error.get("loc", ())
+        for error in errors
+    ):
+        return problem_response(
+            413, "Payload Too Large", "Photo exceeds 5 MB", "PHOTO_TOO_LARGE"
+        )
+    detail = str(errors) if errors else str(exc)
     return problem_response(422, "Validation Error", detail, "VALIDATION_ERROR")
 
 
