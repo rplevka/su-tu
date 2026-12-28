@@ -13,6 +13,7 @@ const maplibreWorker = fs.readFileSync(
   path.join(webRoot, "src", "lib", "maplibreWorker.ts"),
   "utf8"
 );
+const nginxConf = fs.readFileSync(path.join(webRoot, "nginx.conf"), "utf8");
 const bottomSheet = fs.readFileSync(
   path.join(webRoot, "src", "components", "BottomSheet.tsx"),
   "utf8"
@@ -85,6 +86,7 @@ describe("web rotate-map mode", () => {
     expect(main).toContain("configureMaplibreWorker");
     expect(maplibreWorker).toContain("setWorkerUrl(workerUrl)");
     expect(maplibreWorker).toContain("maplibre-gl/dist/maplibre-gl-worker.mjs?url");
+    expect(nginxConf).toContain("application/javascript mjs;");
   });
 
   it("defines rotate and azimuth copy in both locales", () => {
