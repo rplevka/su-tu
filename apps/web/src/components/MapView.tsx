@@ -45,7 +45,6 @@ type MapViewProps = {
 
 function ensureCandidateLayer(map: maplibregl.Map) {
   try {
-    if (!map.isStyleLoaded()) return;
     if (!map.getSource("candidate-points")) {
       map.addSource("candidate-points", {
         type: "geojson",
@@ -348,16 +347,10 @@ export function MapView({
   useEffect(() => {
     if (!mapRef.current || !styleReady) return;
     const map = mapRef.current;
-    try {
-      if (!map.isStyleLoaded()) return;
-    } catch {
-      return;
-    }
 
     // Ensure source exists (might not be ready if map not loaded)
     const ensureSource = () => {
       try {
-        if (!map.isStyleLoaded()) return;
         if (!map.getSource("user-accuracy")) {
           map.addSource("user-accuracy", {
             type: "geojson",
@@ -393,7 +386,7 @@ export function MapView({
       }
       userMarkerArrowRef.current = null;
       try {
-        if (map.isStyleLoaded() && map.getSource("user-accuracy")) {
+        if (map.getSource("user-accuracy")) {
           const src = map.getSource("user-accuracy") as maplibregl.GeoJSONSource;
           src.setData({ type: "FeatureCollection", features: [] });
         }
@@ -408,7 +401,7 @@ export function MapView({
     // update accuracy circle
     const acc = userPosition.accuracy;
     try {
-      if (map.isStyleLoaded() && map.getSource("user-accuracy")) {
+      if (map.getSource("user-accuracy")) {
         const src = map.getSource("user-accuracy") as maplibregl.GeoJSONSource;
         const poly = circlePolygon(lngLat[0], lngLat[1], Math.min(acc, 200));
         src.setData({ type: "FeatureCollection", features: [poly] });
@@ -501,15 +494,9 @@ export function MapView({
   useEffect(() => {
     if (!mapRef.current || !styleReady) return;
     const map = mapRef.current;
-    try {
-      if (!map.isStyleLoaded()) return;
-    } catch {
-      return;
-    }
 
     const ensureSelectedTargetSource = () => {
       try {
-        if (!map.isStyleLoaded()) return;
         if (!map.getSource("selected-target")) {
           map.addSource("selected-target", {
             type: "geojson",
@@ -540,7 +527,7 @@ export function MapView({
     ensureSelectedTargetSource();
     const feature = getSelectedTargetFeature(pois, selectedId);
     try {
-      if (map.isStyleLoaded() && map.getSource("selected-target")) {
+      if (map.getSource("selected-target")) {
         const src = map.getSource("selected-target") as maplibregl.GeoJSONSource;
         src.setData({ type: "FeatureCollection", features: feature ? [feature] : [] });
       }
@@ -554,7 +541,6 @@ export function MapView({
     const map = mapRef.current;
     if (!map || !styleReady) return;
     try {
-      if (!map.isStyleLoaded()) return;
       ensureCandidateLayer(map);
       const source = map.getSource("candidate-points") as maplibregl.GeoJSONSource | undefined;
       source?.setData({
