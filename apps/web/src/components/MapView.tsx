@@ -343,7 +343,7 @@ export function MapView({
   // Update user location marker + accuracy circle
   // Keep separate user marker ref
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const userMarkerArrowRef = useRef<SVGSVGElement | null>(null);
+  const userMarkerArrowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!mapRef.current || !styleReady) return;
@@ -416,48 +416,68 @@ export function MapView({
     } catch {
       // ignore - style not ready, will retry on next styleReady change
     }
-    // User location pointer with a heading arrow and center dot.
+    // User location pointer: CSS triangle plus center dot, rotated by heading.
     if (!userMarkerRef.current) {
       const el = document.createElement("div");
       el.className = "user-marker";
-      el.style.width = "36px";
-      el.style.height = "36px";
+      el.style.width = "40px";
+      el.style.height = "40px";
       el.style.display = "flex";
       el.style.alignItems = "center";
       el.style.justifyContent = "center";
       el.style.pointerEvents = "none";
+      el.style.zIndex = "5";
 
-      const svgNS = "http://www.w3.org/2000/svg";
-      const arrow = document.createElementNS(svgNS, "svg");
-      arrow.setAttribute("class", "user-heading-arrow");
-      arrow.setAttribute("width", "36");
-      arrow.setAttribute("height", "36");
-      arrow.setAttribute("viewBox", "0 0 36 36");
-      arrow.setAttribute("aria-hidden", "true");
+      const arrow = document.createElement("div");
+      arrow.className = "user-heading-arrow";
       arrow.style.position = "absolute";
-      arrow.style.inset = "0";
-      arrow.style.transformOrigin = "18px 18px";
-      arrow.style.filter = "drop-shadow(0 1px 2px rgba(0,0,0,0.35))";
+      arrow.style.top = "0";
+      arrow.style.left = "0";
+      arrow.style.width = "40px";
+      arrow.style.height = "40px";
+      arrow.style.transformOrigin = "20px 20px";
 
-      const pointer = document.createElementNS(svgNS, "path");
-      pointer.setAttribute("d", "M18 1 L23 17 L18 14 L13 17 Z");
-      pointer.setAttribute("fill", "#2563eb");
-      pointer.setAttribute("stroke", "#fff");
-      pointer.setAttribute("stroke-width", "1.5");
-      pointer.setAttribute("stroke-linejoin", "round");
+      const pointerBorder = document.createElement("div");
+      pointerBorder.className = "user-heading-pointer-border";
+      pointerBorder.style.position = "absolute";
+      pointerBorder.style.top = "1px";
+      pointerBorder.style.left = "50%";
+      pointerBorder.style.width = "0";
+      pointerBorder.style.height = "0";
+      pointerBorder.style.marginLeft = "-9px";
+      pointerBorder.style.borderLeft = "9px solid transparent";
+      pointerBorder.style.borderRight = "9px solid transparent";
+      pointerBorder.style.borderBottom = "22px solid #ffffff";
 
-      const dot = document.createElementNS(svgNS, "circle");
-      dot.setAttribute("class", "user-dot");
-      dot.setAttribute("cx", "18");
-      dot.setAttribute("cy", "18");
-      dot.setAttribute("r", "6");
-      dot.setAttribute("fill", "#2563eb");
-      dot.setAttribute("stroke", "#fff");
-      dot.setAttribute("stroke-width", "2");
+      const pointer = document.createElement("div");
+      pointer.className = "user-heading-pointer";
+      pointer.style.position = "absolute";
+      pointer.style.top = "4px";
+      pointer.style.left = "50%";
+      pointer.style.width = "0";
+      pointer.style.height = "0";
+      pointer.style.marginLeft = "-6px";
+      pointer.style.borderLeft = "6px solid transparent";
+      pointer.style.borderRight = "6px solid transparent";
+      pointer.style.borderBottom = "16px solid #2563eb";
 
+      const dot = document.createElement("div");
+      dot.className = "user-dot";
+      dot.style.position = "absolute";
+      dot.style.top = "50%";
+      dot.style.left = "50%";
+      dot.style.width = "14px";
+      dot.style.height = "14px";
+      dot.style.transform = "translate(-50%, -50%)";
+      dot.style.background = "#2563eb";
+      dot.style.border = "2px solid #ffffff";
+      dot.style.borderRadius = "50%";
+      dot.style.boxSizing = "border-box";
+
+      arrow.appendChild(pointerBorder);
       arrow.appendChild(pointer);
-      arrow.appendChild(dot);
       el.appendChild(arrow);
+      el.appendChild(dot);
       userMarkerArrowRef.current = arrow;
       userMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat(lngLat).addTo(map);
     } else {

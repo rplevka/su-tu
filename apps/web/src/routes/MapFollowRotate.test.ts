@@ -71,7 +71,8 @@ describe("web rotate-map mode", () => {
       "const rotation = userPointerRotation(heading, rotateMap) ?? 0;",
     );
     expect(mapView).not.toContain('arrow.style.display = "none"');
-    expect(mapView).toContain('arrow.style.transform = `rotate(${rotation}deg)`');
+    expect(mapView).toContain("user-heading-pointer");
+    expect(mapView).toContain("arrow.style.transform = `rotate(${rotation}deg)`");
   });
 
   it("defines rotate and azimuth copy in both locales", () => {
