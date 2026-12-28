@@ -343,7 +343,6 @@ export function MapView({
   // Update user location marker + accuracy circle
   // Keep separate user marker ref
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const userMarkerDotRef = useRef<HTMLDivElement | null>(null);
   const userMarkerArrowRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
@@ -392,7 +391,6 @@ export function MapView({
         userMarkerRef.current.remove();
         userMarkerRef.current = null;
       }
-      userMarkerDotRef.current = null;
       userMarkerArrowRef.current = null;
       try {
         if (map.isStyleLoaded() && map.getSource("user-accuracy")) {
@@ -418,7 +416,7 @@ export function MapView({
     } catch {
       // ignore - style not ready, will retry on next styleReady change
     }
-    // user dot plus optional heading arrow marker
+    // User location pointer with a heading arrow and center dot.
     if (!userMarkerRef.current) {
       const el = document.createElement("div");
       el.className = "user-marker";
@@ -429,17 +427,8 @@ export function MapView({
       el.style.justifyContent = "center";
       el.style.pointerEvents = "none";
 
-      const dot = document.createElement("div");
-      dot.className = "user-dot";
-      dot.style.width = "16px";
-      dot.style.height = "16px";
-      dot.style.background = "#2563eb";
-      dot.style.border = "2px solid white";
-      dot.style.borderRadius = "50%";
-      dot.style.boxShadow = "0 0 6px rgba(37,99,235,0.6)";
-      dot.style.position = "absolute";
-
-      const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const svgNS = "http://www.w3.org/2000/svg";
+      const arrow = document.createElementNS(svgNS, "svg");
       arrow.setAttribute("class", "user-heading-arrow");
       arrow.setAttribute("width", "36");
       arrow.setAttribute("height", "36");
@@ -448,15 +437,28 @@ export function MapView({
       arrow.style.position = "absolute";
       arrow.style.inset = "0";
       arrow.style.transformOrigin = "18px 18px";
-      arrow.style.display = "none";
-      arrow.innerHTML =
-        '<path d="M18 1 L23 17 L18 14 L13 17 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' +
-        '<circle cx="18" cy="18" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>';
+      arrow.style.filter = "drop-shadow(0 1px 2px rgba(0,0,0,0.35))";
 
-      el.appendChild(dot);
+      const pointer = document.createElementNS(svgNS, "path");
+      pointer.setAttribute("d", "M18 1 L23 17 L18 14 L13 17 Z");
+      pointer.setAttribute("fill", "#2563eb");
+      pointer.setAttribute("stroke", "#fff");
+      pointer.setAttribute("stroke-width", "1.5");
+      pointer.setAttribute("stroke-linejoin", "round");
+
+      const dot = document.createElementNS(svgNS, "circle");
+      dot.setAttribute("class", "user-dot");
+      dot.setAttribute("cx", "18");
+      dot.setAttribute("cy", "18");
+      dot.setAttribute("r", "6");
+      dot.setAttribute("fill", "#2563eb");
+      dot.setAttribute("stroke", "#fff");
+      dot.setAttribute("stroke-width", "2");
+
+      arrow.appendChild(pointer);
+      arrow.appendChild(dot);
       el.appendChild(arrow);
-      userMarkerDotRef.current = dot;
-      userMarkerArrowRef.current = arrow as SVGSVGElement;
+      userMarkerArrowRef.current = arrow;
       userMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat(lngLat).addTo(map);
     } else {
       userMarkerRef.current.setLngLat(lngLat);
@@ -465,17 +467,9 @@ export function MapView({
 
   // Heading arrow stays up in rotate-map mode and turns with the compass on north-up.
   useEffect(() => {
-    const dot = userMarkerDotRef.current;
     const arrow = userMarkerArrowRef.current;
-    if (!dot || !arrow) return;
-    const rotation = userPointerRotation(heading, rotateMap);
-    if (rotation == null) {
-      arrow.style.display = "none";
-      dot.style.display = "block";
-      return;
-    }
-    arrow.style.display = "block";
-    dot.style.display = "none";
+    if (!arrow) return;
+    const rotation = userPointerRotation(heading, rotateMap) ?? 0;
     arrow.style.transform = `rotate(${rotation}deg)`;
   }, [heading, rotateMap, userPosition, styleReady]);
 
