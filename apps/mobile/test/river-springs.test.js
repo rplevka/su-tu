@@ -26,8 +26,13 @@ describe("mobile river spring links", () => {
       "detail.riverSprings",
       "detail.openRiverSpring",
       "animateToRegion",
+      "DropletIcon",
+      "ChevronRightIcon",
     ]) {
       assert.ok(src.includes(token), `missing ${token}`);
     }
+    const icons = read("src/components/MapIcons.tsx");
+    assert.ok(icons.includes("ICON_PATHS.droplet"));
+    assert.ok(icons.includes('ICON_PATHS["chevron-right"]'));
   });
 });
