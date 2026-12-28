@@ -83,3 +83,56 @@ describe("POI visit book", () => {
     }
   });
 });
+
+describe("visit transport and photos UI", () => {
+  it("provides API helpers and types for transport and visit photos", () => {
+    const api = read(apiPath);
+    for (const token of [
+      "uploadVisitPhoto",
+      "visitPhotoUrl",
+      "TransportMode",
+      "VisitPhoto",
+      "photos: VisitPhoto[]",
+      "transport?: TransportMode",
+    ]) {
+      expect(api).toContain(token);
+    }
+  });
+
+  it("renders transport controls and up to five photo picker items", () => {
+    const sheet = read(sheetPath);
+    for (const token of [
+      "TRANSPORT_MODES",
+      "review-transport-${value}",
+      "review-photos-input",
+      "review-photo-preview",
+      "visit-book__transport",
+      "visit-book__photos",
+      "fileToVisitPhoto",
+      "uploadVisitPhoto",
+      "MAX_VISIT_PHOTOS",
+    ]) {
+      expect(sheet).toContain(token);
+    }
+  });
+
+  it("has localized transport and photo copy", () => {
+    const en = read(enPath);
+    const cs = read(csPath);
+    for (const key of [
+      "detail.reviewTransport",
+      "detail.transportWalk",
+      "detail.transportBike",
+      "detail.transportCar",
+      "detail.transportRaft",
+      "detail.reviewPhotos",
+      "detail.addPhotos",
+      "detail.photoLimit",
+      "detail.removePhoto",
+      "detail.photoUploadFailed",
+    ]) {
+      expect(en).toContain(`"${key}"`);
+      expect(cs).toContain(`"${key}"`);
+    }
+  });
+});
