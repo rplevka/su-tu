@@ -1,5 +1,6 @@
 """Visit photo processing and API tests (§13.1, §14, §21)."""
 
+import asyncio
 import base64
 import datetime
 import io
@@ -8,7 +9,7 @@ import uuid
 import pytest
 from httpx import AsyncClient
 from PIL import Image
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from app.modules.visits.photo_processing import (
     MAX_PHOTO_BYTES,
@@ -241,6 +242,7 @@ async def test_photo_upload_serves_downscaled_jpeg_and_book_lists_it(
     assert got.status_code == 200
     assert got.headers["content-type"] == "image/jpeg"
     assert got.headers["x-content-type-options"] == "nosniff"
+    assert got.headers["cache-control"] == "private, no-store"
     assert got.content[:3] == b"\xff\xd8\xff"
     with Image.open(io.BytesIO(got.content)) as img:
         assert img.format == "JPEG"
@@ -285,6 +287,14 @@ async def test_photo_upload_errors_and_limit(client: AsyncClient, db_session):
     assert fake.status_code == 422
     assert fake.json()["code"] == "INVALID_PHOTO"
 
+    huge_b64 = await client.post(
+        f"/api/v1/visits/{visit_id}/photos",
+        headers=headers,
+        json={"image_base64": "A" * 7_000_001},
+    )
+    assert huge_b64.status_code == 413
+    assert huge_b64.json()["code"] == "PHOTO_TOO_LARGE"
+
     too_big = await _upload(client, headers, visit_id, b"x" * (MAX_PHOTO_BYTES + 1))
     assert too_big.status_code == 413
     assert too_big.json()["code"] == "PHOTO_TOO_LARGE"
@@ -312,3 +322,51 @@ async def test_soft_deleted_visit_hides_and_rejects_photos(client: AsyncClient, 
     assert (await client.get(f"/api/v1/visit-photos/{photo_id}")).status_code == 404
     late = await _upload(client, headers, visit_id)
     assert late.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_visit_book_photo_query_does_not_select_image_bytes(client: AsyncClient, db_session):
+    poi_id = await _poi_id(db_session)
+    _, headers = await _user(client, "projection")
+    visit = await _collect(client, headers, poi_id)
+    up = await _upload(client, headers, visit["id"])
+    assert up.status_code == 201
+
+    statements: list[str] = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+
+    bind = db_session.get_bind()
+    sync_engine = getattr(bind, "sync_engine", bind)
+    event.listen(sync_engine, "before_cursor_execute", capture)
+    try:
+        book = await client.get(f"/api/v1/pois/{poi_id}/visits", headers=headers)
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", capture)
+    assert book.status_code == 200, book.text
+    photo_queries = [sql for sql in statements if "FROM visit_photos" in sql]
+    assert photo_queries, "visit book did not query photos"
+    assert all("image_data" not in sql for sql in photo_queries)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_sixth_photo_upload_is_rejected(client: AsyncClient, db_session):
+    poi_id = await _poi_id(db_session)
+    _, headers = await _user(client, "concurrent")
+    visit = await _collect(client, headers, poi_id)
+    visit_id = visit["id"]
+    raw = _image_bytes("PNG", (120, 90))
+
+    responses = await asyncio.gather(*[_upload(client, headers, visit_id, raw) for _ in range(6)])
+    statuses = sorted(r.status_code for r in responses)
+    assert statuses == [201, 201, 201, 201, 201, 409]
+    rejected = next(r for r in responses if r.status_code == 409)
+    assert rejected.json()["code"] == "PHOTO_LIMIT_REACHED"
+    rows = await db_session.execute(
+        text(
+            "SELECT sort_order FROM visit_photos WHERE visit_id = :visit_id ORDER BY sort_order"
+        ),
+        {"visit_id": visit_id},
+    )
+    assert [int(row[0]) for row in rows.all()] == [0, 1, 2, 3, 4]

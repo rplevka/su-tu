@@ -303,14 +303,19 @@ async def get_poi_visit_book(
     if visit_ids:
         photo_rows = (
             await session.execute(
-                select(VisitPhoto)
+                select(
+                    VisitPhoto.id,
+                    VisitPhoto.visit_id,
+                    VisitPhoto.width,
+                    VisitPhoto.height,
+                )
                 .where(VisitPhoto.visit_id.in_(visit_ids))
                 .order_by(VisitPhoto.visit_id, VisitPhoto.sort_order)
             )
-        ).scalars().all()
-        for photo in photo_rows:
-            photos_by_visit.setdefault(photo.visit_id, []).append(
-                {"id": str(photo.id), "width": photo.width, "height": photo.height}
+        ).all()
+        for photo_id, visit_id, width, height in photo_rows:
+            photos_by_visit.setdefault(visit_id, []).append(
+                {"id": str(photo_id), "width": width, "height": height}
             )
 
     entries: list[dict[str, Any]] = []

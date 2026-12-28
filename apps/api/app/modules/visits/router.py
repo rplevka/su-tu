@@ -490,7 +490,7 @@ async def get_visit_photo(
         content=photo.image_data,
         media_type="image/jpeg",
         headers={
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
             "Content-Disposition": "inline",
         },
