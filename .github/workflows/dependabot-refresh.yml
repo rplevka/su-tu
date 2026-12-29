@@ -20,10 +20,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh pr list --state open --limit 100 --json number,author \
-            --jq '.[] | select(.author.login == "dependabot[bot]") | .number' |
+          gh pr list --state open --limit 100 --json number --jq '.[].number' |
           while read -r pr; do
             [ -n "$pr" ] || continue
+            login=$(gh pr view "$pr" --json author --jq '.author.login' || true)
+            case "$login" in
+              *dependabot*) ;;
+              *) continue ;;
+            esac
+            echo "Refreshing Dependabot PR #$pr ($login)"
             gh pr update-branch "$pr" || true
             if [ "$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest')" = "null" ]; then
               gh pr merge --auto --merge --delete-branch "$pr" || true
