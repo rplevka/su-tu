@@ -500,6 +500,7 @@ export type PostVisitInput = {
   client_uuid: string;
   is_mock?: boolean;
   speed_mps?: number | null;
+  offline?: boolean;
 };
 
 export type PointsBreakdown = {

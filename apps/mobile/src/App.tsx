@@ -44,6 +44,7 @@ import { SvgUri } from "react-native-svg";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
 import { FunnelIcon, GearIcon } from "./components/MapIcons";
 import { useLocation } from "./hooks/useLocation";
+import { usePendingVisitSync } from "./hooks/usePendingVisitSync";
 import { getInitialLocale, loadStoredLocale, persistLocale } from "./lib/locale";
 import {
   formatDistance,
@@ -760,6 +761,9 @@ export default function App() {
   }, []);
 
   const handleCollected = useCallback((visit: VisitSuccess) => {
+    // A successful online collect or queued replay proves the session works,
+    // even if the initial visits fetch failed while the device was offline.
+    setVisitsUnauthorized(false);
     setVisitedIds((prev) => {
       if (prev.has(visit.poi_id)) return prev;
       const next = new Set(prev);
@@ -780,6 +784,15 @@ export default function App() {
     // render instead of waiting for a tab switch.
     setPointsRefresh((n) => n + 1);
   }, []);
+
+  usePendingVisitSync(
+    useCallback(
+      (visits: VisitSuccess[]) => {
+        for (const visit of visits) handleCollected(visit);
+      },
+      [handleCollected],
+    ),
+  );
 
   const handleSearchChange = useCallback((value: string) => {
     // In-memory only - no extra network request per keystroke.

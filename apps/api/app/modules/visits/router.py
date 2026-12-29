@@ -219,6 +219,7 @@ async def create_visit(
         timestamp=fix_ts,
         is_mock=bool(payload.is_mock),
         speed_mps=payload.speed_mps,
+        offline=bool(payload.offline),
     )
     strategy = get_strategy(category)
     result = strategy.validate(fix, poi, category, distance_m, now)
@@ -268,6 +269,7 @@ async def create_visit(
             client_uuid=payload.client_uuid,
             distance_m=distance_m,
             now=now,
+            offline=bool(payload.offline),
         )
     except service.VisitCooldownError as exc:
         await session.rollback()

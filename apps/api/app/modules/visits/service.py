@@ -175,12 +175,16 @@ async def create_visit(
     client_uuid: str | None,
     distance_m: float,
     now: datetime | None = None,
+    offline: bool = False,
 ) -> tuple[Visit, PointsBreakdown]:
     """Insert a verified visit and award points inside one transaction."""
     if now is None:
         now = datetime.now(UTC)
     now = _aware(now)
     fix_ts = _aware(timestamp)
+    # Offline replays keep the original collection timestamp for history and
+    # cooldown anchors; online visits record the server acceptance time.
+    visited_at = fix_ts if offline else now
 
     if poi.status != "published":
         raise PoiNotPublishedError(poi.id, poi.status)
@@ -220,7 +224,7 @@ async def create_visit(
             VALUES
               (:user_id, :poi_id, :client_uuid, :visited_at,
                ST_GeogFromText(:wkt), :acc, :fix_ts, :dist,
-               true, 'OK', :rank, NULL, :visited_at)
+               true, 'OK', :rank, NULL, :created_at)
             RETURNING id
             """
         ),
@@ -228,7 +232,8 @@ async def create_visit(
             "user_id": user.id,
             "poi_id": poi.id,
             "client_uuid": cu,
-            "visited_at": now,
+            "visited_at": visited_at,
+            "created_at": now,
             "wkt": wkt,
             "acc": accuracy,
             "fix_ts": fix_ts,
