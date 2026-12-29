@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.modules.gamification.schemas import PointsBreakdownResponse
 
@@ -32,6 +32,19 @@ class VisitCreateRequest(BaseModel):
     speed_mps: float | None = Field(
         None, ge=0, description="Client speed m/s §11.3, rejected only when over max"
     )
+    offline: bool = Field(
+        False,
+        description=(
+            "Queued offline and replayed later; allows past timestamp up to "
+            "offline_max_age_seconds §9.5"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_offline_client_uuid(self) -> "VisitCreateRequest":
+        if self.offline and not self.client_uuid:
+            raise ValueError("client_uuid is required for offline replay")
+        return self
 
     @field_validator("client_uuid")
     @classmethod

@@ -227,6 +227,67 @@ async def test_visit_stale_fix_future(client: AsyncClient, db_session):
     assert r.json()["code"] == "STALE_FIX"
 
 
+async def test_visit_offline_replay_accepts_old_fix(client: AsyncClient, db_session):
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    ids = await _get_poi_ids(client, db_session)
+    soutok_id = ids["soutok-vltava-berounka"]
+    captured = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=2)
+    payload = {
+        "poi_id": soutok_id,
+        "lat": 49.99528,
+        "lon": 14.40139,
+        "accuracy": 5,
+        "timestamp": captured.isoformat(),
+        "client_uuid": str(uuid.uuid4()),
+        "offline": True,
+    }
+    r = await client.post("/api/v1/visits", json=payload, headers=headers)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["poi_id"] == soutok_id
+    assert j["was_already_collected"] is False
+    visited = datetime.datetime.fromisoformat(j["visited_at"])
+    assert abs((visited - captured).total_seconds()) < 2
+
+
+async def test_visit_offline_replay_rejects_too_old_fix(client: AsyncClient, db_session):
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    ids = await _get_poi_ids(client, db_session)
+    soutok_id = ids["soutok-vltava-berounka"]
+    old = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=8)).isoformat()
+    payload = {
+        "poi_id": soutok_id,
+        "lat": 49.99528,
+        "lon": 14.40139,
+        "accuracy": 5,
+        "timestamp": old,
+        "client_uuid": str(uuid.uuid4()),
+        "offline": True,
+    }
+    r = await client.post("/api/v1/visits", json=payload, headers=headers)
+    assert r.status_code == 400, r.text
+    assert r.json()["code"] == "STALE_FIX"
+
+
+async def test_visit_offline_requires_client_uuid(client: AsyncClient, db_session):
+    access, _ = await _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+    ids = await _get_poi_ids(client, db_session)
+    soutok_id = ids["soutok-vltava-berounka"]
+    payload = {
+        "poi_id": soutok_id,
+        "lat": 49.99528,
+        "lon": 14.40139,
+        "accuracy": 5,
+        "timestamp": _now_iso(),
+        "offline": True,
+    }
+    r = await client.post("/api/v1/visits", json=payload, headers=headers)
+    assert r.status_code == 422, r.text
+
+
 # ---------------------------------------------------------------------------
 # Cooldown plus client_uuid idempotency - §13.1, §13.2
 # ---------------------------------------------------------------------------

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+DEFAULT_OFFLINE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+
 
 @dataclass
 class GpsFix:
@@ -14,6 +16,8 @@ class GpsFix:
     # Hardening v1 plumbing per §11.3 (additive, default-allow).
     is_mock: bool = False
     speed_mps: float | None = None
+    # Offline queue replay per §9.5: captured earlier, synced later.
+    offline: bool = False
 
 
 @dataclass
@@ -116,6 +120,11 @@ class ProximityStrategy:
 
         max_accuracy = cfg.get("max_accuracy_m", 50)
         max_age = cfg.get("max_age_seconds", 300)
+        offline_max_age = cfg.get("offline_max_age_seconds", DEFAULT_OFFLINE_MAX_AGE_SECONDS)
+        try:
+            offline_max_age = max(0.0, float(offline_max_age))
+        except (TypeError, ValueError):
+            offline_max_age = float(DEFAULT_OFFLINE_MAX_AGE_SECONDS)
 
         # Ensure now is UTC aware
         if now.tzinfo is None:
@@ -153,15 +162,29 @@ class ProximityStrategy:
                 distance_m=distance_m,
             )
 
-        # 2) Staleness check
-        age_seconds = abs((now - fix_ts).total_seconds())
-        if age_seconds > float(max_age):
+        # 2) Staleness check. Offline replays may be older, but future
+        # timestamps stay bounded by the normal online max age.
+        age_seconds = (now - fix_ts).total_seconds()
+        if bool(getattr(fix, "offline", False)):
+            if age_seconds < -float(max_age) or age_seconds > offline_max_age:
+                return ValidationResult(
+                    ok=False,
+                    code="STALE_FIX",
+                    title="Stale GPS fix",
+                    detail=(
+                        f"offline fix timestamp {fix_ts.isoformat()} is "
+                        f"{age_seconds:.0f}s from server time {now.isoformat()}, "
+                        f"max offline {offline_max_age:.0f}s"
+                    ),
+                    distance_m=distance_m,
+                )
+        elif abs(age_seconds) > float(max_age):
             return ValidationResult(
                 ok=False,
                 code="STALE_FIX",
                 title="Stale GPS fix",
                 detail=(
-                    f"fix timestamp {fix_ts.isoformat()} is {age_seconds:.0f}s "
+                    f"fix timestamp {fix_ts.isoformat()} is {abs(age_seconds):.0f}s "
                     f"away from server time {now.isoformat()}, "
                     f"max {float(max_age):.0f}s"
                 ),
