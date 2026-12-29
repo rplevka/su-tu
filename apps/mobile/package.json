@@ -30,8 +30,8 @@
     "@su-tu/eslint-config": "workspace:*",
     "@su-tu/tsconfig": "workspace:*",
     "@types/react": "~19.3.4",
-    "babel-preset-expo": "~59.0.4",
+    "babel-preset-expo": "~59.0.5",
     "eslint": "^10.17.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
