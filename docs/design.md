@@ -53,7 +53,7 @@
 
 - Social: friends, feeds, comments, likes, groups, chat, events, leaderboards. Schema reserves space, UI hides it.
 - Photo uploads for proof (configurable per category for v2, but not required for soutok/pramen).
-- Offline maps and offline log queuing. Designed for, not shipped (see §11, §9.5).
+- Offline maps. Designed for, not shipped (see §9.5).
 - Payment/premium, ads.
 - Strong anti-spoofing beyond basic server checks. Honest hiker threat model only for v1.
 - Global data import.
@@ -357,12 +357,12 @@ Web and mobile share a monorepo via `pnpm` workspaces. Shared code lives in `pac
 
 Shared tokens (colors per category, radius, icon sets) in `packages/shared`. Web and mobile consume via `tailwind` (web) + `nativewind` (mobile) or style objects. Keep icons consistent: soutok = merging arrows, pramen = droplet.
 
-### 9.5 Offline (Designed, Not Shipped)
+### 9.5 Offline
 
-- **Tiles:** PMTiles CZ (~300MB). Future: download packs via `protomaps` offline manager.
-- **Visits:** queue in `AsyncStorage` / SQLite with `client_uuid`, sync when online; server idempotency guarantees safety.
-- **Reads:** cache last `GET /pois?bbox=` in SQLite.
-- Keep API idempotent from day one so offline is additive.
+- **Tiles:** PMTiles CZ (~300MB). Designed, not shipped. Future: download packs via `protomaps` offline manager.
+- **Visits:** shipped. Mobile queues full visit payloads in encrypted SecureStore (`pending_visits_v1`, Android Keystore-backed); web queues in localStorage. Each entry keeps its original capture timestamp, `client_uuid`, `is_mock` and `speed_mps`. Replay sends `offline: true`, preserves the original visit timestamp server-side, and retries automatically on network restoration, foreground/visibility, route changes and a periodic timer. Server idempotency guarantees safe retries.
+- **Reads:** cache last `GET /pois?bbox=` in SQLite. Designed, not shipped.
+- Offline replays use `offline_max_age_seconds` (default 7 days, per-category configurable) instead of the 300s online stale check; future timestamps remain bounded and the `offline` flag is client-asserted.
 
 ---
 
@@ -393,6 +393,7 @@ SELECT ST_Distance(poi.geom, ST_MakePoint(:lon,:lat)::geography) AS dist
 - `default_radius_m`: soutok 50m, pramen 30m (springs are precise). Configurable per category.
 - `max_accuracy_m`: 50m (reject fixes reporting 200m accuracy - user is indoors). Show "poor GPS" message.
 - `max_age_seconds`: 300 (reject cached fixes).
+- `offline_max_age_seconds`: 604800 (7 days) for explicit offline replays (`offline: true` with `client_uuid`), which keep their original `timestamp` as `visited_at`.
 - Store `fix.accuracy`, `dist`, `validation_code` on `visits` (even failures in separate `visit_attempts` if you want analytics).
 
 ### 11.2 UX for Poor GPS
@@ -893,6 +894,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-28 | Dependabot version updates cover npm and uv daily with a 7-day cooldown, grouped minor/patch and separate major PRs; auto-merge is enabled for Dependabot PRs and waits for all required checks. Security-update PRs stay disabled | Dependabot cooldown only applies to version updates; security updates ignore it and would open red PRs until fixes pass the 7-day age gate. Version updates avoid that deadlock, and auto-merge keeps routine maintenance hands-off without weakening branch protection or tests | Yes - enable security-update PRs if GitHub adds age-gate control, or add more ecosystems |
 | 2026-12-29 | CI runs `knip --dependencies` on every PR to reject unused npm dependencies; unused direct web/mobile deps were removed and GitHub Actions are pinned to commit SHAs | Prevents the Expo/React graph from accumulating stale packages and closes mutable-tag risk for CI actions; knip is pinned to a 7-day-age-compliant release | Yes - add the same unused-dependency check for Python/uv later if needed |
 | 2026-12-29 | A `dependabot-refresh` workflow updates open Dependabot PR branches on main pushes, schedule, and manual runs, approves the resulting `action_required` workflow runs, then re-arms auto-merge when missing | Strict branch protection leaves Dependabot PRs behind after any other merge, so auto-merge alone can stall; branch updates made with `GITHUB_TOKEN` start CI in `action_required`, so the refresh job approves only these trusted Dependabot heads | Yes - disable or narrow if branch churn becomes noisy |
+| 2026-12-29 | Offline POI collections persist full visit payloads with original captured timestamp and client_uuid in SecureStore (Android Keystore-backed encrypted storage) on mobile and localStorage on web; replay sends `offline: true`, is accepted by the API with a 7-day configurable `offline_max_age_seconds` window instead of the 300s online stale check, and retries automatically on network restoration, app foreground, visibility change, route changes, and periodic timers while retaining 401/403/429/5xx/network failures | Makes offline collection survive app restarts and sync when connectivity returns; storing the capture timestamp as `visited_at` and keeping idempotent `client_uuid` keeps visit history and cooldowns accurate while server validation remains bounded to 7 days for offline replays (client-asserted offline flag is documented as the trust tradeoff) | Yes - tune `offline_max_age_seconds` or add stronger offline attestation later |
 Append new rows when future sessions change direction - do not edit history.
 
 ---

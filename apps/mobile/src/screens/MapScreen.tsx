@@ -47,11 +47,9 @@ import {
   type RiverSpring,
   type VisitSuccess,
 } from "../lib/api";
-import {
-  enqueuePendingVisit,
-  loadPendingVisits,
-  removePendingVisit,
-} from "../lib/pendingVisits";
+import { enqueuePendingVisit, syncPendingVisits } from "../lib/pendingVisits";
+
+export { loadPendingVisits, removePendingVisit } from "../lib/pendingVisits";
 import {
   clusterPois,
   nextRegionForCluster,
@@ -158,43 +156,9 @@ export function markerColorFor(categorySlug: string, fallback?: string): string 
  * Removes entries on success or on non-retryable 4xx, keeps entries on
  * 429, 5xx or network failure for a later attempt.
  */
-export async function flushPendingQueue(): Promise<void> {
-  let queued: PostVisitInput[] = [];
-  try {
-    queued = await loadPendingVisits();
-  } catch {
-    return;
-  }
-  for (const item of queued) {
-    try {
-      await postVisit(item);
-      try {
-        await removePendingVisit(item.client_uuid);
-      } catch {
-        // ignore clear failure
-      }
-    } catch (e) {
-      if (e instanceof VisitApiError) {
-        if (e.status === 429) {
-          continue;
-        }
-        if (e.status >= 500) {
-          continue;
-        }
-        if (e.status >= 400 && e.status < 500) {
-          try {
-            await removePendingVisit(item.client_uuid);
-          } catch {
-            // ignore clear failure
-          }
-          continue;
-        }
-        continue;
-      }
-      // Network-level failure keeps the entry for later.
-      continue;
-    }
-  }
+export async function flushPendingQueue(): Promise<VisitSuccess[]> {
+  const result = await syncPendingVisits();
+  return result.synced;
 }
 
 export type MapScreenProps = {

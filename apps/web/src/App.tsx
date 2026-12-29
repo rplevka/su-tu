@@ -8,12 +8,14 @@ import { LeaderboardPage } from "./routes/LeaderboardPage";
 import { RulesPage } from "./routes/RulesPage";
 import { AboutPage } from "./routes/AboutPage";
 import { LandingPage } from "./routes/LandingPage";
+import { usePendingVisitSync } from "./hooks/usePendingVisitSync";
 
 function HomeRoute() {
   return isAuthenticated() ? <MapPage /> : <LandingPage />;
 }
 
 export default function App() {
+  usePendingVisitSync();
   return (
     <Routes>
       <Route path="/" element={<HomeRoute />} />

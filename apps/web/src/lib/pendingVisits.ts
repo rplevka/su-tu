@@ -1,15 +1,66 @@
-import { VisitApiError, postVisit, type PostVisitInput } from "./api";
+import { postVisit, type PostVisitInput, type VisitSuccess } from "./api";
 
 /**
  * Offline collect queue for web per §9.5.
  *
  * Backed by localStorage under pending_visits_v1. Stores full
- * PostVisitInput payloads including client_uuid, is_mock and speed_mps
- * so replay re-sends the identical payload with its original client_uuid.
+ * PostVisitInput payloads including client_uuid, captured timestamp, is_mock
+ * and speed_mps so replay re-sends the original visit later with offline: true.
  * All helpers tolerate missing or corrupt storage without throwing.
  */
 
 export const PENDING_VISITS_KEY = "pending_visits_v1";
+
+export type PendingSyncResult = {
+  synced: VisitSuccess[];
+  dropped: PostVisitInput[];
+  remaining: PostVisitInput[];
+};
+
+type SyncedVisitsListener = (visits: VisitSuccess[]) => void;
+type PendingChangedListener = () => void;
+
+const syncedListeners = new Set<SyncedVisitsListener>();
+const changedListeners = new Set<PendingChangedListener>();
+let syncPromise: Promise<PendingSyncResult> | null = null;
+
+function emitSynced(visits: VisitSuccess[]): void {
+  for (const listener of Array.from(syncedListeners)) {
+    try {
+      listener([...visits]);
+    } catch {
+      // listener errors must not break queue sync
+    }
+  }
+}
+
+function emitChanged(): void {
+  for (const listener of Array.from(changedListeners)) {
+    try {
+      listener();
+    } catch {
+      // listener errors must not break queue persistence
+    }
+  }
+}
+
+/** Subscribe to successfully synced queued visits. Returns unsubscribe. */
+export function subscribeSyncedVisits(listener: SyncedVisitsListener): () => void {
+  syncedListeners.add(listener);
+  return () => {
+    syncedListeners.delete(listener);
+  };
+}
+
+/** Subscribe to enqueue/save changes so the sync hook can retry promptly. */
+export function subscribePendingVisitsChanged(
+  listener: PendingChangedListener,
+): () => void {
+  changedListeners.add(listener);
+  return () => {
+    changedListeners.delete(listener);
+  };
+}
 
 function getStorage(): Storage | null {
   try {
@@ -58,19 +109,25 @@ export function loadPendingVisits(): PostVisitInput[] {
   }
 }
 
-/** Persist the queue, ignoring storage failures without throwing. */
-export function savePendingVisits(items: PostVisitInput[]): void {
+function writePendingVisits(items: PostVisitInput[]): boolean {
   try {
     const storage = getStorage();
-    if (!storage) return;
+    if (!storage) return false;
     try {
       storage.setItem(PENDING_VISITS_KEY, JSON.stringify(items));
+      return true;
     } catch {
       // ignore quota or unavailable storage
+      return false;
     }
   } catch {
-    // never throw from queue persistence
+    return false;
   }
+}
+
+/** Persist the queue, ignoring storage failures without throwing. */
+export function savePendingVisits(items: PostVisitInput[]): void {
+  if (writePendingVisits(items)) emitChanged();
 }
 
 /**
@@ -88,7 +145,7 @@ export function enqueuePendingVisit(item: PostVisitInput): PostVisitInput[] {
     } else {
       next = [...current, item];
     }
-    savePendingVisits(next);
+    if (writePendingVisits(next)) emitChanged();
     return next;
   } catch {
     return [];
@@ -113,7 +170,7 @@ export function removePendingVisit(
     const current = loadPendingVisits();
     const next = current.filter((v) => v.client_uuid !== uuid);
     if (next.length !== current.length) {
-      savePendingVisits(next);
+      writePendingVisits(next);
     }
     return next;
   } catch {
@@ -121,73 +178,87 @@ export function removePendingVisit(
   }
 }
 
-/** True for non-retryable 4xx that should drop the queued entry. */
-export function isNonRetryableVisitError(error: unknown): boolean {
-  if (error instanceof VisitApiError) {
-    if (error.status === 429) return false;
-    if (error.status >= 500) return false;
-    if (error.status >= 400 && error.status < 500) return true;
-    return false;
+function getVisitErrorStatus(error: unknown): number | null {
+  try {
+    const e = error as { status?: unknown };
+    if (e && typeof e.status === "number" && Number.isFinite(e.status)) {
+      return e.status;
+    }
+  } catch {
+    // ignore
   }
+  return null;
+}
+
+/**
+ * True for non-retryable 4xx errors that should drop the entry.
+ * 401/403/408/429, 5xx and network failures stay queued for retry.
+ */
+export function isNonRetryableVisitError(error: unknown): boolean {
+  const status = getVisitErrorStatus(error);
+  if (status == null) return false;
+  if ([401, 403, 408, 429].includes(status)) return false;
+  if (status >= 500) return false;
+  if (status >= 400 && status < 500) return true;
   return false;
 }
 
-/** True for errors that should keep the queued entry for later. */
+/**
+ * True for 401/403/408/429, 5xx and any network-level failure.
+ */
 export function isRetryableVisitError(error: unknown): boolean {
-  if (error instanceof VisitApiError) {
-    if (error.status === 429) return true;
-    if (error.status >= 500) return true;
-    return false;
-  }
-  // Network-level failure (anything that is not VisitApiError) is retryable.
-  return true;
+  const status = getVisitErrorStatus(error);
+  if (status == null) return true;
+  if ([401, 403, 408, 429].includes(status)) return true;
+  if (status >= 500) return true;
+  return false;
 }
 
 export type ReplayPostFn = (input: PostVisitInput) => Promise<unknown>;
 
 /**
- * Replay the queue once per queued item with its original client_uuid.
- * Removes entries on success or on non-retryable 4xx, keeps entries on
- * 429, 5xx or network failure. Returns the remaining queue.
+ * Replay queued items once with their original client_uuid and timestamp plus
+ * offline: true. Removes entries on success or non-retryable 4xx; keeps 401,
+ * 403, 408, 429, 5xx and network failures. Returns synced/dropped/remaining.
  */
+export async function syncPendingVisits(
+  postFn: ReplayPostFn = postVisit,
+): Promise<PendingSyncResult> {
+  if (syncPromise) return syncPromise;
+  const run = (async (): Promise<PendingSyncResult> => {
+    const queued = loadPendingVisits();
+    const synced: VisitSuccess[] = [];
+    const dropped: PostVisitInput[] = [];
+    for (const item of queued) {
+      try {
+        const result = await postFn({ ...item, offline: true });
+        removePendingVisit(item.client_uuid);
+        if (result && typeof result === "object" && "poi_id" in result) {
+          synced.push(result as VisitSuccess);
+        }
+      } catch (error) {
+        if (isNonRetryableVisitError(error)) {
+          removePendingVisit(item.client_uuid);
+          dropped.push(item);
+        }
+      }
+    }
+    const remaining = loadPendingVisits();
+    if (synced.length > 0) emitSynced(synced);
+    return { synced, dropped, remaining };
+  })();
+  syncPromise = run;
+  try {
+    return await run;
+  } finally {
+    if (syncPromise === run) syncPromise = null;
+  }
+}
+
+/** Backward-compatible replay helper returning the remaining queue. */
 export async function replayPendingVisits(
   postFn: ReplayPostFn = postVisit,
 ): Promise<PostVisitInput[]> {
-  let queued: PostVisitInput[] = [];
-  try {
-    queued = loadPendingVisits();
-  } catch {
-    return [];
-  }
-  for (const item of queued) {
-    try {
-      await postFn(item);
-      removePendingVisit(item.client_uuid);
-    } catch (error) {
-      if (error instanceof VisitApiError) {
-        if (error.status === 429) {
-          continue;
-        }
-        if (error.status >= 500) {
-          continue;
-        }
-        if (error.status >= 400 && error.status < 500) {
-          try {
-            removePendingVisit(item.client_uuid);
-          } catch {
-            // ignore
-          }
-          continue;
-        }
-        continue;
-      }
-      // Network-level failure keeps the entry for later.
-      continue;
-    }
-  }
-  try {
-    return loadPendingVisits();
-  } catch {
-    return [];
-  }
+  const result = await syncPendingVisits(postFn);
+  return result.remaining;
 }

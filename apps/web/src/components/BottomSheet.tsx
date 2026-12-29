@@ -24,11 +24,9 @@ import { useI18n } from "../i18n/LanguageContext";
 import { visitErrorMessageKey } from "../lib/errors";
 import { buildPoiShareUrl } from "../lib/share";
 import { MAX_VISIT_PHOTOS, fileToVisitPhoto, type VisitPhotoDraft } from "../lib/visitPhotos";
-import {
-  enqueuePendingVisit,
-  loadPendingVisits,
-  removePendingVisit,
-} from "../lib/pendingVisits";
+import { enqueuePendingVisit, syncPendingVisits } from "../lib/pendingVisits";
+
+export { loadPendingVisits, removePendingVisit } from "../lib/pendingVisits";
 import { Icon } from "./Icon";
 import { RiverSpringLinks } from "./RiverSpringLinks";
 import { Sheet } from "./Sheet";
@@ -924,28 +922,7 @@ export function BottomSheet({
  * Removes entries on success or on non-retryable 4xx, keeps entries on
  * 429, 5xx or network failure for a later attempt.
  */
-export async function flushPendingQueue(): Promise<void> {
-  const queued = loadPendingVisits();
-  for (const item of queued) {
-    try {
-      await postVisit(item);
-      removePendingVisit(item.client_uuid);
-    } catch (e) {
-      if (e instanceof VisitApiError) {
-        if (e.status === 429) {
-          continue;
-        }
-        if (e.status >= 500) {
-          continue;
-        }
-        if (e.status >= 400 && e.status < 500) {
-          removePendingVisit(item.client_uuid);
-          continue;
-        }
-        continue;
-      }
-      // Network-level failure keeps the entry for later.
-      continue;
-    }
-  }
+export async function flushPendingQueue(): Promise<VisitSuccess[]> {
+  const result = await syncPendingVisits();
+  return result.synced;
 }
