@@ -16,11 +16,13 @@
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "check:age": "node scripts/check-age.mjs",
+    "check:unused": "knip --no-progress --dependencies --no-config-hints --reporter compact",
     "docker:up": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
     "docker:down": "docker compose down",
     "format": "prettier --write ."
   },
   "devDependencies": {
+    "knip": "6.57.0",
     "prettier": "^3.10.3",
     "typescript": "^7.0.2"
   },
