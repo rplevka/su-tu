@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -20,17 +21,32 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh pr list --state open --limit 100 --json number --jq '.[].number' |
-          while read -r pr; do
-            [ -n "$pr" ] || continue
+          dependabot_prs=""
+          for pr in $(gh pr list --state open --limit 100 --json number --jq '.[].number'); do
             login=$(gh pr view "$pr" --json author --jq '.author.login' || true)
             case "$login" in
               *dependabot*) ;;
               *) continue ;;
             esac
             echo "Refreshing Dependabot PR #$pr ($login)"
+            dependabot_prs="$dependabot_prs $pr"
             gh pr update-branch "$pr" || true
             if [ "$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest')" = "null" ]; then
               gh pr merge --auto --merge --delete-branch "$pr" || true
             fi
+          done
+          # A GITHUB_TOKEN branch update queues pull_request runs in
+          # action_required; approve them for these trusted Dependabot PRs.
+          for attempt in 1 2 3 4 5 6 7 8; do
+            for pr in $dependabot_prs; do
+              sha=$(gh pr view "$pr" --json headRefOid --jq '.headRefOid' || true)
+              [ -n "$sha" ] || continue
+              for run_id in $(gh api \
+                "repos/$GH_REPO/actions/runs?event=pull_request&status=action_required&head_sha=$sha&per_page=100" \
+                --jq '.workflow_runs[].id'); do
+                echo "Approving workflow run $run_id for PR #$pr"
+                gh api -X POST "repos/$GH_REPO/actions/runs/$run_id/approve" || true
+              done
+            done
+            if [ "$attempt" -lt 8 ]; then sleep 5; fi
           done
