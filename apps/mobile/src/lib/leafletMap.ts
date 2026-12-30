@@ -94,6 +94,7 @@ export function leafletHtml(
   .zoom-btn { width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; background: #fff; color: #1e293b; font: 600 24px/1 system-ui, sans-serif; box-shadow: 0 1px 2px rgba(0,0,0,0.18); touch-action: manipulation; }
   .zoom-btn:active { background: #e2e8f0; }
   .zoom-btn:disabled { opacity: 0.35; }
+  .compass-lock-btn { display: flex; align-items: center; justify-content: center; padding: 0; }
   .compass-lock-btn svg { width: 20px; height: 20px; display: block; }
   .compass-lock-btn.active { background: #dbeafe; color: #1e40af; }
   .zoom-slider { writing-mode: vertical-lr; direction: rtl; width: 28px; height: 112px; margin: 0; accent-color: #1e40af; touch-action: none; }
@@ -139,8 +140,8 @@ export function leafletHtml(
     fadeAnimation: true,
     rotate: true,
     rotateControl: false,
-    dragRotate: false,
-    touchRotate: false,
+    dragRotate: true,
+    touchRotate: true,
     shiftKeyRotate: false,
     preventPageGestures: false
   }).setView([${center.latitude},${center.longitude}], ${zoom});
@@ -341,6 +342,7 @@ export function leafletHtml(
   var measureHoldTimer = null;
   var measurePending = null;
   var measureTouchZoomWasEnabled = false;
+  var measureTouchGesturesWasEnabled = false;
 
   function clearMeasureTimers() {
     if (measureHideTimer) { clearTimeout(measureHideTimer); measureHideTimer = null; }
@@ -354,6 +356,10 @@ export function leafletHtml(
     if (measureTouchZoomWasEnabled) {
       map.touchZoom.enable();
       measureTouchZoomWasEnabled = false;
+    }
+    if (measureTouchGesturesWasEnabled && map.touchGestures) {
+      map.touchGestures.enable();
+      measureTouchGesturesWasEnabled = false;
     }
   }
   function trimMeasureZero(value) {
@@ -408,8 +414,10 @@ export function leafletHtml(
     measureOverlay.classList.remove("fading");
     measureOverlay.classList.add("active");
     if (!measureActive) {
-      measureTouchZoomWasEnabled = map.touchZoom.enabled();
+      measureTouchZoomWasEnabled = !!(map.touchZoom && map.touchZoom.enabled());
       if (measureTouchZoomWasEnabled) map.touchZoom.disable();
+      measureTouchGesturesWasEnabled = !!(map.touchGestures && map.touchGestures.enabled());
+      if (measureTouchGesturesWasEnabled) map.touchGestures.disable();
     }
     measureActive = true;
   }
@@ -727,6 +735,11 @@ export function leafletHtml(
 
   window.setRotationLock = function (locked, label) {
     rotationLocked = !!locked;
+    map.options.touchRotate = !rotationLocked;
+    if (map.dragRotate) {
+      if (rotationLocked) map.dragRotate.disable();
+      else if (map.options.dragRotate) map.dragRotate.enable();
+    }
     if (rotationLockBtn) {
       rotationLockBtn.classList.toggle("active", rotationLocked);
       rotationLockBtn.setAttribute("aria-pressed", rotationLocked ? "true" : "false");
