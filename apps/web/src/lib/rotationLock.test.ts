@@ -4,7 +4,7 @@ import {
   toggleHeadingUp,
   toggleRotationLock,
   type RotationLockState,
-} from "./rotationLock";
+} from "@su-tu/shared";
 
 const unlocked: RotationLockState = {
   rotationLocked: false,

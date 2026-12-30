@@ -45,6 +45,7 @@ import {
 import { SvgUri } from "react-native-svg";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
 import { StartupTipsModal } from "./components/StartupTipsModal";
+import { ChangelogModal } from "./components/ChangelogModal";
 import { FunnelIcon, GearIcon } from "./components/MapIcons";
 import { useLocation } from "./hooks/useLocation";
 import { usePendingVisitSync } from "./hooks/usePendingVisitSync";
@@ -147,6 +148,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>("map");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [showTipsOnStartup, setShowTipsOnStartupState] = useState(true);
   const [tipsOpen, setTipsOpen] = useState(false);
   const [tipsPrefSaving, setTipsPrefSaving] = useState(false);
@@ -2256,6 +2258,18 @@ export default function App() {
               style={styles.sheetRow}
               onPress={() => {
                 setSettingsOpen(false);
+                setChangelogOpen(true);
+              }}
+              accessibilityRole="button"
+              testID="settings-changelog"
+            >
+              <Text style={styles.sheetRowText}>{t("settings.changelog")}</Text>
+              <Text style={styles.sheetChevron}>{">"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.sheetRow}
+              onPress={() => {
+                setSettingsOpen(false);
                 setActiveTab("profile");
               }}
               accessibilityRole="button"
@@ -2264,6 +2278,9 @@ export default function App() {
               <Text style={styles.sheetRowText}>{t("settings.profile")}</Text>
               <Text style={styles.sheetChevron}>{">"}</Text>
             </TouchableOpacity>
+            <Text style={styles.sheetNote} testID="settings-version">
+              {t("settings.version")} 0.1.0
+            </Text>
             <Text style={styles.sheetNote}>{t("settings.attribution")}</Text>
             <TouchableOpacity
               style={styles.sheetDone}
@@ -2276,6 +2293,14 @@ export default function App() {
           </View>
         </View>
       </Modal>
+      <ChangelogModal
+        visible={changelogOpen}
+        onClose={() => {
+          setChangelogOpen(false);
+          setSettingsOpen(true);
+        }}
+        locale={locale}
+      />
       <StartupTipsModal
         visible={tipsOpen}
         onClose={() => setTipsOpen(false)}

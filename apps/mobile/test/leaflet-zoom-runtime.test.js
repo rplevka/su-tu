@@ -116,6 +116,7 @@ function harness() {
     "zoom-in",
     "zoom-out",
     "zoom-slider",
+    "rotation-lock",
     "measure-overlay",
     "measure-line",
     "measure-point-1",
@@ -584,6 +585,12 @@ describe("leaflet zoom runtime behavior", () => {
     h.map._zoom = 1;
     h.map.fire("zoom");
     assert.equal(h.elements.get("zoom-out").disabled, true);
+  });
+
+  it("posts rotation lock taps from grouped compass control", () => {
+    const h = harness();
+    h.click("rotation-lock");
+    assert.equal(h.messages.at(-1).type, "rotationlock");
   });
 
   it("locks pinch during two-finger measure and restores it on release", () => {

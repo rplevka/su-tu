@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/LanguageContext";
 import { SOUTOK_LOGO_SVG } from "../assets/soutokLogo";
 import { Sheet } from "./Sheet";
+import { ChangelogDialog } from "./ChangelogDialog";
 
 type SettingsSheetProps = {
   open: boolean;
@@ -30,15 +32,20 @@ export function SettingsSheet({
   onShowTipsOnStartupChange,
 }: SettingsSheetProps) {
   const { t } = useI18n();
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  useEffect(() => {
+    if (!open) setChangelogOpen(false);
+  }, [open]);
 
   return (
-    <Sheet
-      title={t("settings.title")}
-      open={open}
-      onClose={onClose}
-      side="bottom"
-      className="sheet--narrow"
-    >
+    <>
+      <Sheet
+        title={t("settings.title")}
+        open={open && !changelogOpen}
+        onClose={onClose}
+        side="bottom"
+        className="sheet--narrow"
+      >
       <div className="settings-sheet" data-testid="settings-sheet">
         <div
           className="settings-sheet__brand"
@@ -109,11 +116,25 @@ export function SettingsSheet({
           )}
         </nav>
 
+        <button
+          type="button"
+          className="settings-sheet__link settings-sheet__changelog"
+          onClick={() => setChangelogOpen(true)}
+          data-testid="settings-changelog"
+        >
+          {t("settings.changelog")}
+        </button>
+
         <p className="settings-sheet__meta">{t("settings.attribution")}</p>
-        <p className="settings-sheet__version">
+        <p className="settings-sheet__version" data-testid="settings-version">
           {t("settings.version")} 0.1.0
         </p>
       </div>
-    </Sheet>
+      </Sheet>
+      <ChangelogDialog
+        open={open && changelogOpen}
+        onClose={() => setChangelogOpen(false)}
+      />
+    </>
   );
 }
