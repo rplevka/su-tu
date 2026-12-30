@@ -425,6 +425,12 @@ export async function fetchMyVisits(): Promise<
   return [];
 }
 
+export type UserPreferences = {
+  show_tips_on_startup?: boolean;
+};
+
+export type UserPreferencesPatch = Partial<UserPreferences>;
+
 export type MeResponse = {
   id: number;
   email: string;
@@ -432,6 +438,7 @@ export type MeResponse = {
   role: string;
   created_at: string | null;
   is_active: boolean;
+  preferences?: UserPreferences;
 };
 
 export async function fetchMe(): Promise<MeResponse> {
@@ -446,6 +453,17 @@ export async function patchMe(display_name: string): Promise<MeResponse> {
     body: JSON.stringify({ display_name }),
   });
   if (!res.ok) return apiFailure(res, "PATCH /me failed");
+  return (await res.json()) as MeResponse;
+}
+
+export async function patchPreferences(
+  preferences: UserPreferencesPatch,
+): Promise<MeResponse> {
+  const res = await apiFetch("/me/preferences", {
+    method: "PATCH",
+    body: JSON.stringify(preferences),
+  });
+  if (!res.ok) return apiFailure(res, "PATCH /me/preferences failed");
   return (await res.json()) as MeResponse;
 }
 

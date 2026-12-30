@@ -302,6 +302,12 @@ export function assetUrl(path: string): string {
   return `${root}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+export type UserPreferences = {
+  show_tips_on_startup?: boolean;
+};
+
+export type UserPreferencesPatch = Partial<UserPreferences>;
+
 export type MeResponse = {
   id: number;
   email: string;
@@ -310,6 +316,7 @@ export type MeResponse = {
   created_at: string | null;
   is_active: boolean;
   avatar_updated_at?: string | null;
+  preferences?: UserPreferences;
 };
 
 export type ProfileResponse = MeResponse;
@@ -373,6 +380,24 @@ export async function updateProfile(display_name: string): Promise<ProfileRespon
     throw new Error(`PATCH /me failed ${res.status} ${t.slice(0, 300)}`);
   }
   return (await res.json()) as ProfileResponse;
+}
+
+/** PATCH /me/preferences - merge validated account preference keys. */
+export async function patchPreferences(
+  preferences: UserPreferencesPatch,
+): Promise<MeResponse> {
+  const res = await apiFetch("/me/preferences", {
+    method: "PATCH",
+    body: JSON.stringify(preferences),
+  });
+  if (res.status === 401) {
+    throw new Error("unauthorized");
+  }
+  if (!res.ok) {
+    const t = await res.text().catch(() => "");
+    throw new Error(`PATCH /me/preferences failed ${res.status} ${t.slice(0, 300)}`);
+  }
+  return (await res.json()) as MeResponse;
 }
 
 /** PUT /me/avatar - upload a base64 image, max 512 KB server-side. */
