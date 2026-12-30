@@ -16,6 +16,7 @@ import {
   isAuthenticated,
 } from "../lib/api";
 import { userMessage } from "../lib/errors";
+import { useTipsPreference } from "../hooks/useTipsPreference";
 import { useStats } from "../hooks/useStats";
 import { useAuthConfig } from "../hooks/useAuthConfig";
 import { registrationGate } from "../lib/registrationMode";
@@ -32,6 +33,40 @@ import { sortAchievementsByCompletion } from "@su-tu/shared";
 import type { ActivityAchievement } from "../lib/api";
 import { LanguageToggle, useI18n } from "../i18n/LanguageContext";
 import { LoginForm } from "../components/LoginForm";
+
+function PreferencesCard({
+  showTips,
+  saving,
+  error,
+  onChange,
+}: {
+  showTips: boolean;
+  saving: boolean;
+  error: boolean;
+  onChange: (enabled: boolean) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="profile-card" data-testid="profile-preferences">
+      <h2>{t("profile.preferences")}</h2>
+      <label className="profile-preference">
+        <input
+          type="checkbox"
+          checked={showTips}
+          disabled={saving}
+          onChange={(event) => void onChange(event.target.checked)}
+          data-testid="profile-show-tips"
+        />
+        <span>{t("profile.showTips")}</span>
+      </label>
+      {error && (
+        <div className="profile-error" data-testid="profile-preference-error" role="alert">
+          {t("error.saveFailed")}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function RegisterForm({ onSuccess }: { onSuccess: () => void }) {
   const { t } = useI18n();
@@ -139,6 +174,7 @@ export function ProfilePage() {
     enabled: authed,
     retry: false,
   });
+  const tipsPref = useTipsPreference({ authed, me: meQ.data, meLoading: meQ.isLoading });
 
   const statsQ = useStats();
 
@@ -318,6 +354,12 @@ export function ProfilePage() {
               <RegisterForm onSuccess={() => qc.invalidateQueries()} />
             )}
           </div>
+          <PreferencesCard
+            showTips={tipsPref.showTips}
+            saving={tipsPref.saving}
+            error={tipsPref.error}
+            onChange={tipsPref.setShowTips}
+          />
           <div className="profile-card" data-testid="history-card">
             <div data-testid="history-section">
               <h2>{t("profile.history")}</h2>
@@ -420,6 +462,13 @@ export function ProfilePage() {
             </div>
           </div>
         )}
+
+        <PreferencesCard
+          showTips={tipsPref.showTips}
+          saving={tipsPref.saving}
+          error={tipsPref.error}
+          onChange={tipsPref.setShowTips}
+        />
 
         <div className="profile-card" data-testid="profile-points-card">
           <h2>{t("profile.points")}</h2>
