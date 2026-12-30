@@ -10,6 +10,15 @@ export function achievementCompletionRatio(value: number, target: number): numbe
 }
 
 /**
+ * Cap a pre-sorted achievement list for the collapsed profile view while
+ * preserving order and supporting an explicit Show more expansion.
+ */
+export function topAchievements<T>(items: readonly T[], limit = 10): T[] {
+  const count = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : 0;
+  return items.slice(0, count);
+}
+
+/**
  * Shared profile ordering for river and activity badges: highest completion
  * ratio first, earned badges ahead of unfinished ones on ties, then higher
  * earner percentage, preserving server order for exact ties.

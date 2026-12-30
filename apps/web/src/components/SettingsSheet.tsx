@@ -8,13 +8,27 @@ type SettingsSheetProps = {
   onClose: () => void;
   authed: boolean;
   isAdmin: boolean;
+  showTipsOnStartup: boolean;
+  tipsSaving?: boolean;
+  tipsError?: boolean;
+  onShowTipsOnStartupChange: (enabled: boolean) => void;
 };
 
 /**
  * Settings sheet: account and about links, admin link for admins,
- * attribution and the app version. Language lives on the profile page.
+ * startup tips preference, attribution and the app version.
+ * Language lives on the profile page.
  */
-export function SettingsSheet({ open, onClose, authed, isAdmin }: SettingsSheetProps) {
+export function SettingsSheet({
+  open,
+  onClose,
+  authed,
+  isAdmin,
+  showTipsOnStartup,
+  tipsSaving = false,
+  tipsError = false,
+  onShowTipsOnStartupChange,
+}: SettingsSheetProps) {
   const { t } = useI18n();
 
   return (
@@ -31,6 +45,29 @@ export function SettingsSheet({ open, onClose, authed, isAdmin }: SettingsSheetP
           aria-hidden="true"
           dangerouslySetInnerHTML={{ __html: SOUTOK_LOGO_SVG }}
         />
+
+        <div className="settings-sheet__section">
+          <p className="settings-sheet__label">{t("settings.preferences")}</p>
+          <label className="settings-preference">
+            <input
+              type="checkbox"
+              checked={showTipsOnStartup}
+              disabled={tipsSaving}
+              onChange={(event) => onShowTipsOnStartupChange(event.target.checked)}
+              data-testid="settings-show-tips"
+            />
+            <span>{t("settings.showTips")}</span>
+          </label>
+          {tipsError && (
+            <div
+              className="profile-error"
+              data-testid="settings-preference-error"
+              role="alert"
+            >
+              {t("error.saveFailed")}
+            </div>
+          )}
+        </div>
 
         <nav className="settings-sheet__links" aria-label={t("settings.title")}>
           <Link

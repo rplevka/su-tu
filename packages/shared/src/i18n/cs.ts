@@ -47,6 +47,8 @@ export const cs: Record<keyof typeof en, string> = {
   "settings.language": "Jazyk",
   "settings.attribution": "Mapova data",
   "settings.version": "Verze",
+  "settings.preferences": "Předvolby",
+  "settings.showTips": "Zobrazovat tipy při spuštění",
 
   "tips.title": "Tipy",
   "tips.close": "Rozumím",
@@ -227,8 +229,6 @@ export const cs: Record<keyof typeof en, string> = {
   "register.inviteCodeSubmit": "Pouzit kod",
 
   "profile.title": "Profil",
-  "profile.preferences": "Předvolby",
-  "profile.showTips": "Zobrazovat tipy při spuštění",
   "profile.loading": "Nacitam profil...",
   "profile.loadFailed": "Nepodarilo se nacist profil. Zkuste to za chvili znovu.",
   "profile.stats": "Statistiky",

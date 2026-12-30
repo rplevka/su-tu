@@ -736,19 +736,3 @@
 .achievement-river--earned .achievement-river__progress {
   color: var(--color-primary);
 }
-
-.profile-preference {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--control-size);
-  color: var(--color-ink);
-  font-size: var(--text-14);
-  cursor: pointer;
-}
-
-.profile-preference input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--color-primary);
-}

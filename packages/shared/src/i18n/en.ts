@@ -45,6 +45,8 @@ export const en = {
   "settings.language": "Language",
   "settings.attribution": "Map data",
   "settings.version": "Version",
+  "settings.preferences": "Preferences",
+  "settings.showTips": "Show tips on startup",
 
   "tips.title": "Tips",
   "tips.close": "Got it",
@@ -225,8 +227,6 @@ export const en = {
   "register.inviteCodeSubmit": "Use code",
 
   "profile.title": "Profile",
-  "profile.preferences": "Preferences",
-  "profile.showTips": "Show tips on startup",
   "profile.loading": "Loading profile...",
   "profile.loadFailed": "Could not load your profile. Try again in a moment.",
   "profile.stats": "Stats",
