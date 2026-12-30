@@ -65,6 +65,8 @@ export function MapPage() {
   const [fixSuccess, setFixSuccess] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [rotateMap, setRotateMap] = useState(false);
+  const [rotationLocked, setRotationLocked] = useState(false);
+  const resumeHeadingUpRef = useRef(false);
   const queryClient = useQueryClient();
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
@@ -203,10 +205,32 @@ export function MapPage() {
   }, [locate]);
 
   const handleRotatePress = useCallback(() => {
+    if (rotationLocked) {
+      resumeHeadingUpRef.current = false;
+      setRotationLocked(false);
+      setRotateMap(true);
+      void requestPermission();
+      return;
+    }
     const next = !rotateMap;
     setRotateMap(next);
     if (next) void requestPermission();
-  }, [requestPermission, rotateMap]);
+  }, [requestPermission, rotateMap, rotationLocked]);
+
+  const handleRotationLockToggle = useCallback(() => {
+    if (!rotationLocked) {
+      resumeHeadingUpRef.current = rotateMap;
+      setRotateMap(false);
+      setRotationLocked(true);
+      return;
+    }
+    setRotationLocked(false);
+    if (resumeHeadingUpRef.current) {
+      resumeHeadingUpRef.current = false;
+      setRotateMap(true);
+      void requestPermission();
+    }
+  }, [requestPermission, rotateMap, rotationLocked]);
 
   const focusOnPoi = useCallback((poi: PoiFeature) => {
     setFollowing(false);
@@ -473,7 +497,9 @@ export function MapPage() {
         following={following}
         heading={heading}
         rotateMap={rotateMap}
-        onCompassToggle={handleRotatePress}
+        rotationLocked={rotationLocked}
+        compassLabel={rotationLocked ? t("map.unlockRotation") : t("map.lockRotation")}
+        onCompassToggle={handleRotationLockToggle}
         onUserDragStart={stopFollowing}
         onBoundsChange={handleBoundsChange}
         visitedIds={visitedIds}

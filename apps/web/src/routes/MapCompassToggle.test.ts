@@ -14,7 +14,7 @@ const mapCss = fs.readFileSync(path.join(webRoot, "src", "styles", "map.css"), "
 
 describe("web MapLibre compass toggle", () => {
   it("routes the top-right compass click through the shared rotate state", () => {
-    expect(mapPage).toContain("onCompassToggle={handleRotatePress}");
+    expect(mapPage).toContain("onCompassToggle={handleRotationLockToggle}");
     expect(mapView).toContain("onCompassToggle");
     expect(mapView).toContain("onCompassToggleRef");
   });
@@ -37,7 +37,9 @@ describe("web MapLibre compass toggle", () => {
   });
 
   it("keeps the native compass button visually synced to rotate state", () => {
-    expect(mapView).toContain('button.setAttribute("aria-pressed", rotateMap ? "true" : "false")');
+    expect(mapView).toContain(
+      'button.setAttribute("aria-pressed", rotationLocked ? "true" : "false")',
+    );
     expect(mapView).toContain("maplibregl-ctrl-compass--active");
     expect(mapCss).toContain(".maplibregl-ctrl-group button.maplibregl-ctrl-compass--active");
   });

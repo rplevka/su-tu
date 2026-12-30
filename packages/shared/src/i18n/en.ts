@@ -66,6 +66,8 @@ export const en = {
   "map.locating": "Locating...",
   "map.locateMe": "Locate me",
   "map.rotateMap": "Rotate map",
+  "map.lockRotation": "Lock rotation",
+  "map.unlockRotation": "Unlock rotation",
   "map.azimuth": "Azimuth {deg}°",
   "map.loadingPois": "Loading POIs...",
   "map.loadFailed": "Could not load places. Try again in a moment.",

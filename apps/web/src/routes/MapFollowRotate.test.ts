@@ -74,7 +74,7 @@ describe("web rotate-map mode", () => {
     expect(mapView).toContain("userMarkerArrowRef");
     expect(mapView).toContain("userPointerRotation");
     expect(mapView).toContain(
-      "const rotation = userPointerRotation(heading, rotateMap) ?? 0;",
+      "const rotation = userPointerRotation(heading, rotateMap && !rotationLocked) ?? 0;",
     );
     expect(mapView).not.toContain('arrow.style.display = "none"');
     expect(mapView).toContain("user-heading-pointer");

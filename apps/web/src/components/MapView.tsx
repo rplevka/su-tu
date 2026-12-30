@@ -43,6 +43,8 @@ type MapViewProps = {
   following?: boolean;
   heading?: number | null;
   rotateMap?: boolean;
+  rotationLocked?: boolean;
+  compassLabel?: string;
   onCompassToggle?: () => void;
   onUserDragStart?: () => void;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
@@ -122,6 +124,8 @@ export function MapView({
   following = false,
   heading = null,
   rotateMap = false,
+  rotationLocked = false,
+  compassLabel,
   onCompassToggle,
   onUserDragStart,
   onBoundsChange,
@@ -159,6 +163,7 @@ export function MapView({
   const zoomOnNextFollowRef = useRef(false);
   const autoCenteredRef = useRef(false);
   const autoCenterBlockedRef = useRef(false);
+  const rotationLockedRef = useRef(rotationLocked);
   const fixOriginalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const fixTargetMarkerRef = useRef<maplibregl.Marker | null>(null);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
@@ -195,6 +200,9 @@ export function MapView({
   useEffect(() => {
     onCompassToggleRef.current = onCompassToggle;
   }, [onCompassToggle]);
+  useEffect(() => {
+    rotationLockedRef.current = rotationLocked;
+  }, [rotationLocked]);
 
   // Init map
   useEffect(() => {
@@ -309,10 +317,16 @@ export function MapView({
       if (measureDragRotateWasEnabled) map.dragRotate.disable();
     }
     function restoreMeasureHandlers() {
-      if (measureTouchZoomWasEnabled) map.touchZoomRotate.enable();
+      if (measureTouchZoomWasEnabled) {
+        map.touchZoomRotate.enable();
+        if (rotationLockedRef.current) map.touchZoomRotate.disableRotation();
+      }
       if (measureTouchPitchWasEnabled) map.touchPitch.enable();
       if (measureDragPanWasEnabled) map.dragPan.enable();
-      if (measureDragRotateWasEnabled) map.dragRotate.enable();
+      if (measureDragRotateWasEnabled) {
+        map.dragRotate.enable();
+        if (rotationLockedRef.current) map.dragRotate.disable();
+      }
       measureTouchZoomWasEnabled = false;
       measureTouchPitchWasEnabled = false;
       measureDragPanWasEnabled = false;
@@ -753,9 +767,9 @@ export function MapView({
   useEffect(() => {
     const arrow = userMarkerArrowRef.current;
     if (!arrow) return;
-    const rotation = userPointerRotation(heading, rotateMap) ?? 0;
+    const rotation = userPointerRotation(heading, rotateMap && !rotationLocked) ?? 0;
     arrow.style.transform = `rotate(${rotation}deg)`;
-  }, [heading, rotateMap, userPosition, styleReady]);
+  }, [heading, rotateMap, rotationLocked, userPosition, styleReady]);
 
   // Collection target circle for the selected POI.
   // Resolves the selected POI from the already-loaded pois array in memory
@@ -917,18 +931,36 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady) return;
-    map.setBearing(rotateMap && heading != null ? heading : 0);
-  }, [heading, rotateMap, styleReady]);
+    map.setBearing(rotateMap && !rotationLocked && heading != null ? heading : 0);
+  }, [heading, rotateMap, rotationLocked, styleReady]);
 
-  // Keep the native MapLibre compass button synced with the rotate toggle.
+  // Compass rotation lock: snap north, block manual rotate/twist, keep zoom.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady) return;
+    if (rotationLocked) {
+      map.setBearing(0);
+      map.dragRotate.disable();
+      map.touchZoomRotate.disableRotation();
+      return;
+    }
+    map.dragRotate.enable();
+    map.touchZoomRotate.enableRotation();
+  }, [rotationLocked, styleReady]);
+
+  // Keep the native MapLibre compass button synced with the rotation lock.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const button = container.querySelector<HTMLButtonElement>(".maplibregl-ctrl-compass");
     if (!button) return;
-    button.setAttribute("aria-pressed", rotateMap ? "true" : "false");
-    button.classList.toggle("maplibregl-ctrl-compass--active", rotateMap);
-  }, [rotateMap, styleReady]);
+    button.setAttribute("aria-pressed", rotationLocked ? "true" : "false");
+    button.classList.toggle("maplibregl-ctrl-compass--active", rotationLocked);
+    if (compassLabel) {
+      button.setAttribute("aria-label", compassLabel);
+      button.setAttribute("title", compassLabel);
+    }
+  }, [rotationLocked, compassLabel, styleReady]);
 
   // Follow mode centers on live fixes. The first fix may zoom in, then pan
   // without changing the user's zoom while the lock remains active.
