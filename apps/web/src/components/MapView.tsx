@@ -43,6 +43,7 @@ type MapViewProps = {
   following?: boolean;
   heading?: number | null;
   rotateMap?: boolean;
+  onCompassToggle?: () => void;
   onUserDragStart?: () => void;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
   initialCenter?: [number, number];
@@ -121,6 +122,7 @@ export function MapView({
   following = false,
   heading = null,
   rotateMap = false,
+  onCompassToggle,
   onUserDragStart,
   onBoundsChange,
   initialCenter = CZ_CENTER,
@@ -152,6 +154,7 @@ export function MapView({
   const fixPositionRef = useRef<FixPositionOverlay | null>(fixPosition ?? null);
   const onFixPickRef = useRef(onFixPick);
   const onUserDragStartRef = useRef(onUserDragStart);
+  const onCompassToggleRef = useRef(onCompassToggle);
   const prevFollowingRef = useRef(false);
   const zoomOnNextFollowRef = useRef(false);
   const fixOriginalMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -187,6 +190,9 @@ export function MapView({
   useEffect(() => {
     onUserDragStartRef.current = onUserDragStart;
   }, [onUserDragStart]);
+  useEffect(() => {
+    onCompassToggleRef.current = onCompassToggle;
+  }, [onCompassToggle]);
 
   // Init map
   useEffect(() => {
@@ -208,6 +214,19 @@ export function MapView({
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+
+    // MapLibre's native compass resets bearing to zero without updating React
+    // rotate state. Intercept it in capture phase and use the shared toggle.
+    function handleCompassClick(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest(".maplibregl-ctrl-compass")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      onCompassToggleRef.current?.();
+    }
+    container.addEventListener("click", handleCompassClick, true);
 
     // Two-finger hold distance measure overlay and touch handlers.
     const measureOverlay = document.createElement("div");
@@ -429,6 +448,7 @@ export function MapView({
       cancelMeasureHold();
       restoreMeasureHandlers();
       measureActive = false;
+      container.removeEventListener("click", handleCompassClick, true);
       container.removeEventListener("touchstart", handleMeasureTouchStart, true);
       container.removeEventListener("touchmove", handleMeasureTouchMove, true);
       container.removeEventListener("touchend", handleMeasureTouchEnd, true);
@@ -885,6 +905,16 @@ export function MapView({
     if (!map || !styleReady) return;
     map.setBearing(rotateMap && heading != null ? heading : 0);
   }, [heading, rotateMap, styleReady]);
+
+  // Keep the native MapLibre compass button synced with the rotate toggle.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const button = container.querySelector<HTMLButtonElement>(".maplibregl-ctrl-compass");
+    if (!button) return;
+    button.setAttribute("aria-pressed", rotateMap ? "true" : "false");
+    button.classList.toggle("maplibregl-ctrl-compass--active", rotateMap);
+  }, [rotateMap, styleReady]);
 
   // Follow mode centers on live fixes. The first fix may zoom in, then pan
   // without changing the user's zoom while the lock remains active.

@@ -454,6 +454,7 @@ export function MapPage() {
         following={following}
         heading={heading}
         rotateMap={rotateMap}
+        onCompassToggle={handleRotatePress}
         onUserDragStart={stopFollowing}
         onBoundsChange={handleBoundsChange}
         visitedIds={visitedIds}
