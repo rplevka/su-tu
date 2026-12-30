@@ -5,4 +5,5 @@ export * from "./tokens";
 export * from "./icons";
 export * from "./api";
 export * from "./i18n";
+export * from "./tips";
 export * from "./visit";

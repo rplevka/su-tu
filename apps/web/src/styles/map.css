@@ -1174,6 +1174,41 @@
   line-height: 1.45;
 }
 
+.tips-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.tips-nav__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tips-nav__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tips-nav__counter {
+  min-width: 44px;
+  color: var(--color-muted);
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  text-align: center;
+}
+
 .tips-check {
   display: flex;
   align-items: center;
