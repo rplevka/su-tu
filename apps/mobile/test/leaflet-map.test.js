@@ -268,6 +268,25 @@ describe("leaflet rotation and follow mode", () => {
     );
   });
 
+  it("smooths follow pans and reuses user and marker layers", () => {
+    const html = leafletHtml({
+      latitude: 49.8,
+      longitude: 15.5,
+      latitudeDelta: 3.5,
+      longitudeDelta: 6.0,
+    });
+
+    assert.ok(html.includes("duration: 0.9"), "follow pan must span the GPS interval");
+    assert.ok(html.includes("easeLinearity: 1"), "follow pan should be linear");
+    assert.ok(html.includes("if (!userAccuracyCircle)"), "accuracy circle should be reused");
+    assert.ok(html.includes("userMarker.setLatLng"), "user marker should be moved in place");
+    assert.ok(html.includes("markerObjects"), "map markers should be diffed by key");
+    assert.ok(
+      html.includes("markerLayer.removeLayer(markerObjects[key].marker)"),
+      "stale markers must be removed individually",
+    );
+  });
+
   it("draws and clears the in-app line-of-sight navigation line", () => {
     const html = leafletHtml({
       latitude: 49.8,
