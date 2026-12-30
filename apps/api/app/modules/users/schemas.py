@@ -1,8 +1,9 @@
 """Users schemas - §13.1 GET/PATCH /me + §4 stats."""
 
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 
 class UserMeResponse(BaseModel):
@@ -13,8 +14,14 @@ class UserMeResponse(BaseModel):
     created_at: datetime | None
     is_active: bool
     avatar_updated_at: datetime | None = None
+    preferences: dict[str, Any] = Field(default_factory=dict)
 
     model_config = {"from_attributes": True}
+
+    @field_validator("preferences", mode="before")
+    @classmethod
+    def normalize_preferences(cls, value: Any) -> dict[str, Any]:
+        return value if isinstance(value, dict) else {}
 
 
 class AvatarUploadRequest(BaseModel):
@@ -27,6 +34,14 @@ class PatchMeRequest(BaseModel):
 
     # strip whitespace
     model_config = {"str_strip_whitespace": True}
+
+
+class PatchPreferencesRequest(BaseModel):
+    """Known user preference keys; unknown keys are rejected until designed."""
+
+    show_tips_on_startup: StrictBool
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class ByCategoryStat(BaseModel):

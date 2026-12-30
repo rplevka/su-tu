@@ -19,6 +19,7 @@ from app.modules.users.schemas import (
     ByCategoryStat,
     MeStatsResponse,
     PatchMeRequest,
+    PatchPreferencesRequest,
     UserMeResponse,
 )
 from app.modules.users.service import get_user_stats
@@ -79,6 +80,7 @@ async def export_me(
             "display_name": current_user.display_name,
             "role": current_user.role,
             "created_at": current_user.created_at.isoformat() if current_user.created_at else None,
+            "preferences": current_user.preferences or {},
         },
         "visits": visits_payload,
         "stats": stats,
@@ -118,6 +120,19 @@ async def patch_me(
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> Any:
     current_user.display_name = payload.display_name.strip()
+    await session.commit()
+    await session.refresh(current_user)
+    return current_user
+
+
+@router.patch("/me/preferences", response_model=UserMeResponse)
+async def patch_preferences(
+    payload: PatchPreferencesRequest,
+    current_user: User = Depends(get_current_user),  # noqa: B008
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> Any:
+    existing = current_user.preferences if isinstance(current_user.preferences, dict) else {}
+    current_user.preferences = {**existing, **payload.model_dump()}
     await session.commit()
     await session.refresh(current_user)
     return current_user

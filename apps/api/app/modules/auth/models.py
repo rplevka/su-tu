@@ -1,9 +1,11 @@
 """Auth domain models - users + refresh tokens (§14 DDL)."""
 
 from datetime import datetime
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy import CheckConstraint, Index, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -44,6 +46,9 @@ class User(Base):
     avatar_mime: Mapped[str | None] = mapped_column(Text, nullable=True)
     avatar_updated_at: Mapped[datetime | None] = mapped_column(
         sa.DateTime(timezone=True), nullable=True
+    )
+    preferences: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=sa.text("'{}'::jsonb"), default=dict
     )
 
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
