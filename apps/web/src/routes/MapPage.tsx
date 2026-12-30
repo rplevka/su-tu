@@ -70,6 +70,7 @@ export function MapPage() {
   const [fixSaving, setFixSaving] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
   const [fixSuccess, setFixSuccess] = useState<string | null>(null);
+  const [stickyPoiError, setStickyPoiError] = useState<Error | null>(null);
   const [following, setFollowing] = useState(false);
   const [rotation, setRotation] = useState<RotationLockState>(INITIAL_ROTATION_STATE);
   const { rotationLocked, rotateMap } = rotation;
@@ -82,12 +83,23 @@ export function MapPage() {
   // In-memory only: search keystrokes never trigger a network load.
   // The loader depends only on bbox plus category, so typing stays
   // network-free with no extra network request per keystroke.
-  const { data: poisData, isLoading, error } = usePois({
+  const { data: poisData, isLoading, isFetching, error } = usePois({
     bbox,
     category: category ?? undefined,
     limit: 100,
     status: "published",
   });
+
+  // Keep the last POI load error visible while the next viewport request is
+  // pending and clear it only after a settled successful response. This
+  // prevents the error pill from flashing on every pan or filter change.
+  useEffect(() => {
+    if (error) {
+      setStickyPoiError(error);
+    } else if (!isFetching && poisData) {
+      setStickyPoiError(null);
+    }
+  }, [error, isFetching, poisData]);
 
   // Data-driven categories: chips, labels, and marker colors all come from
   // the API. An unknown slug still gets a chip and a generic marker fallback.
@@ -545,13 +557,13 @@ export function MapPage() {
       )}
 
       {(isLoading ||
-        error ||
+        stickyPoiError ||
         geoError ||
         userPos ||
         !rotateMap ||
         candidatePointsQuery.error ||
         fixSuccess ||
-        (!isLoading && !error && zoom <= 8 && total > 0)) && (
+        (!isLoading && !stickyPoiError && zoom <= 8 && total > 0)) && (
         <div className="map-pills">
           {fixSuccess && (
             <div
@@ -567,9 +579,9 @@ export function MapPage() {
               {t("map.loadingPois")}
             </div>
           )}
-          {error && (
-            <div className="map-pill map-pill--error" data-testid="map-error">
-              {userMessage(error, t, "map.loadFailed")}
+          {stickyPoiError && (
+            <div className="map-pill map-pill--error" data-testid="map-error" role="alert">
+              {userMessage(stickyPoiError, t, "map.loadFailed")}
             </div>
           )}
           {candidatePointsQuery.error && (
@@ -592,7 +604,7 @@ export function MapPage() {
               {t("map.azimuth", { deg: azimuth == null ? "--" : azimuth })}
             </div>
           )}
-          {!isLoading && !error && zoom <= 8 && total > 0 && (
+          {!isLoading && !stickyPoiError && zoom <= 8 && total > 0 && (
             <div className="map-pill" data-testid="cluster-hint">
               {t("map.clusterHint", { count: total })}
             </div>

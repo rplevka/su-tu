@@ -297,7 +297,8 @@ export default function App() {
     const requestId = ++requestSeq.current;
     const detailed = isDetailedViewport(bbox);
     setLoading(true);
-    setError(null);
+    // Keep the previous error visible while the next viewport loads so the
+    // banner does not flash on every viewport change.
 
     const timer = setTimeout(() => {
       async function load() {
@@ -320,6 +321,7 @@ export default function App() {
             const total = data.total ?? features.length;
             setPois(features);
             setTruncated(total > features.length);
+            setError(null);
           }
         } catch (e) {
           if (!cancelled && requestId === requestSeq.current) {
@@ -1117,11 +1119,6 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      {error && (
-        <Text style={styles.loadError} testID="load-error">
-          {error}
-        </Text>
-      )}
       <View style={styles.content}>
         {truncated && activeTab === "map" && (
           <View
@@ -1183,7 +1180,7 @@ export default function App() {
               {loading
                 ? t("map.loading")
                 : t("map.places", { count: sortedPois.length })}
-              {error ? ` - ${error}` : ""}
+              {error ? ` - ${t("map.loadFailed")}` : ""}
             </Text>
             {sortedPois.length === 0 && !loading ? (
               <View style={styles.emptyBox} testID="list-empty">
@@ -2311,6 +2308,17 @@ export default function App() {
         }}
         locale={locale}
       />
+      {error && activeTab === "map" && (
+        <View
+          style={styles.loadErrorOverlay}
+          pointerEvents="none"
+          testID="load-error-overlay"
+        >
+          <Text style={styles.loadError} testID="load-error" numberOfLines={2}>
+            {t("map.loadFailed")}
+          </Text>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -2318,12 +2326,30 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#fff" },
   content: { flex: 1 },
+  loadErrorOverlay: {
+    position: "absolute",
+    top: 12,
+    left: 68,
+    right: 68,
+    zIndex: 20,
+    alignItems: "center",
+  },
   loadError: {
     color: "#b91c1c",
-    backgroundColor: "#fef2f2",
-    paddingHorizontal: 12,
+    backgroundColor: "rgba(254,242,242,0.96)",
+    borderColor: "rgba(185,28,28,0.28)",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     fontSize: 12,
+    lineHeight: 15,
+    textAlign: "center",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   zoomHintOverlay: {
     position: "absolute",
