@@ -87,4 +87,60 @@ describe("startup tips helpers and copy", () => {
       assert.ok(!added.includes("\u2014"), "tips copy must not use em dashes");
     }
   });
+
+  it("renders the mobile startup modal with all tips and checkbox", () => {
+    const modalPath = path.join(here, "../src/components/StartupTipsModal.tsx");
+    assert.ok(fs.existsSync(modalPath), "missing StartupTipsModal");
+    const modal = fs.readFileSync(modalPath, "utf8");
+    assert.ok(modal.includes("ScrollView"), "tips modal must scroll");
+    assert.ok(modal.includes('testID="startup-tips-dialog"'));
+    assert.ok(modal.includes('testID="tips-dont-show"'));
+    assert.ok(modal.includes('testID="tips-done"'));
+    assert.ok(modal.includes('accessibilityRole="checkbox"'));
+    assert.ok(modal.includes("onChangeShowOnStartup(!showOnStartup)"));
+    for (const key of [
+      "tips.rotateTitle",
+      "tips.rotateBody",
+      "tips.measureTitle",
+      "tips.measureBody",
+      "tips.locateTitle",
+      "tips.locateBody",
+      "tips.navigateTitle",
+      "tips.navigateBody",
+      "tips.collectTitle",
+      "tips.collectBody",
+    ]) {
+      assert.ok(modal.includes(key), `modal missing ${key}`);
+    }
+  });
+
+  it("loads account preference before opening startup tips and syncs profile toggle", () => {
+    const app = fs.readFileSync(path.join(here, "../src/App.tsx"), "utf8");
+    for (const marker of [
+      "StartupTipsModal",
+      "loadStoredShowTips",
+      "persistShowTips",
+      "getAccessToken",
+      "patchPreferences",
+      "showTipsOnStartup",
+      "tipsStartupHandledRef",
+      "tipsStartupHandledRef.current = true;",
+      "setShowTipsOnStartupState(next);",
+      "if (next) setTipsOpen(true);",
+      "<StartupTipsModal",
+      "visible={tipsOpen}",
+      "showOnStartup={showTipsOnStartup}",
+      "onChangeShowOnStartup",
+      "handleSetShowTips",
+      "patchPreferences({ show_tips_on_startup: enabled })",
+      'testID="profile-preferences"',
+      'testID="profile-show-tips"',
+      'testID="profile-preference-error"',
+    ]) {
+      assert.ok(app.includes(marker), `App missing ${marker}`);
+    }
+    const authIndex = app.indexOf("const token = await getAccessToken();");
+    const openIndex = app.indexOf("if (next) setTipsOpen(true);");
+    assert.ok(authIndex >= 0 && openIndex > authIndex, "startup tips must wait for account load");
+  });
 });
