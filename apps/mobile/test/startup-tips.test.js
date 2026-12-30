@@ -72,9 +72,63 @@ describe("startup tips helpers and copy", () => {
       assert.equal(await helpers.loadStoredShowTips(), false);
       await helpers.persistShowTips(true);
       assert.equal(await helpers.loadStoredShowTips(), true);
+      assert.equal(await helpers.loadStoredShowTipsPendingSync(), false);
+      await helpers.persistShowTipsPendingSync(true);
+      assert.equal(await helpers.loadStoredShowTipsPendingSync(), true);
+      await helpers.persistShowTipsPendingSync(false);
+      assert.equal(await helpers.loadStoredShowTipsPendingSync(), false);
     } finally {
       delete globalThis.expoSecureStoreMock;
     }
+  });
+
+  it("resolves account precedence, missing-account default, and pending local override", async () => {
+    const helpers = await import("../src/lib/tipsPreference.ts");
+    assert.equal(
+      helpers.resolveStartupTipsPreference({
+        pendingSync: false,
+        localValue: false,
+        accountLoaded: true,
+        accountValue: true,
+      }),
+      true,
+    );
+    assert.equal(
+      helpers.resolveStartupTipsPreference({
+        pendingSync: false,
+        localValue: true,
+        accountLoaded: true,
+        accountValue: false,
+      }),
+      false,
+    );
+    assert.equal(
+      helpers.resolveStartupTipsPreference({
+        pendingSync: false,
+        localValue: false,
+        accountLoaded: true,
+        accountValue: undefined,
+      }),
+      true,
+    );
+    assert.equal(
+      helpers.resolveStartupTipsPreference({
+        pendingSync: true,
+        localValue: false,
+        accountLoaded: true,
+        accountValue: true,
+      }),
+      false,
+    );
+    assert.equal(
+      helpers.resolveStartupTipsPreference({
+        pendingSync: false,
+        localValue: false,
+        accountLoaded: false,
+        accountValue: undefined,
+      }),
+      false,
+    );
   });
 
   it("defines all startup tips and profile preference copy in both locales", () => {
@@ -98,6 +152,8 @@ describe("startup tips helpers and copy", () => {
     assert.ok(modal.includes('testID="tips-done"'));
     assert.ok(modal.includes('accessibilityRole="checkbox"'));
     assert.ok(modal.includes("onChangeShowOnStartup(!showOnStartup)"));
+    assert.ok(modal.includes("saving?: boolean"));
+    assert.ok(modal.includes("disabled={saving}"));
     for (const key of [
       "tips.rotateTitle",
       "tips.rotateBody",
@@ -119,10 +175,13 @@ describe("startup tips helpers and copy", () => {
     for (const marker of [
       "StartupTipsModal",
       "loadStoredShowTips",
+      "loadStoredShowTipsPendingSync",
       "persistShowTips",
+      "persistShowTipsPendingSync",
       "getAccessToken",
       "patchPreferences",
       "showTipsOnStartup",
+      "resolveStartupTipsPreference",
       "tipsStartupHandledRef",
       "tipsStartupHandledRef.current = true;",
       "setShowTipsOnStartupState(next);",
@@ -130,9 +189,13 @@ describe("startup tips helpers and copy", () => {
       "<StartupTipsModal",
       "visible={tipsOpen}",
       "showOnStartup={showTipsOnStartup}",
+      "saving={tipsPrefSaving}",
       "onChangeShowOnStartup",
       "handleSetShowTips",
+      "if (tipsPrefSaving) return;",
       "patchPreferences({ show_tips_on_startup: enabled })",
+      "patchPreferences({ show_tips_on_startup: local })",
+      "accountValue !== local",
       'testID="profile-preferences"',
       'testID="profile-show-tips"',
       'testID="profile-preference-error"',

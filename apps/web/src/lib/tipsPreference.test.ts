@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  SHOW_TIPS_PENDING_SYNC_KEY,
   SHOW_TIPS_STORAGE_KEY,
   loadLocalShowTips,
+  loadLocalShowTipsPendingSync,
   parseShowTipsPreference,
   persistLocalShowTips,
+  persistLocalShowTipsPendingSync,
+  resolveShowTipsPreference,
 } from "./tipsPreference";
 
 function makeMemStorage() {
@@ -62,5 +66,65 @@ describe("web local startup tips preference", () => {
     });
     expect(loadLocalShowTips()).toBe(true);
     expect(() => persistLocalShowTips(false)).not.toThrow();
+    expect(loadLocalShowTipsPendingSync()).toBe(false);
+    expect(() => persistLocalShowTipsPendingSync(true)).not.toThrow();
+  });
+
+  it("resolves account precedence, missing-account default, and pending local override", () => {
+    expect(
+      resolveShowTipsPreference({
+        authed: false,
+        meLoaded: false,
+        pendingSync: false,
+        localValue: false,
+      }),
+    ).toBe(false);
+    expect(
+      resolveShowTipsPreference({
+        authed: true,
+        meLoaded: true,
+        accountValue: false,
+        pendingSync: false,
+        localValue: true,
+      }),
+    ).toBe(false);
+    expect(
+      resolveShowTipsPreference({
+        authed: true,
+        meLoaded: true,
+        accountValue: undefined,
+        pendingSync: false,
+        localValue: false,
+      }),
+    ).toBe(true);
+    expect(
+      resolveShowTipsPreference({
+        authed: true,
+        meLoaded: true,
+        accountValue: true,
+        pendingSync: true,
+        localValue: false,
+      }),
+    ).toBe(false);
+    expect(
+      resolveShowTipsPreference({
+        authed: true,
+        meLoaded: false,
+        accountValue: undefined,
+        pendingSync: false,
+        localValue: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("persists the pending sync marker", () => {
+    const storage = makeMemStorage();
+    vi.stubGlobal("localStorage", storage);
+    expect(loadLocalShowTipsPendingSync()).toBe(false);
+    persistLocalShowTipsPendingSync(true);
+    expect(storage.getItem(SHOW_TIPS_PENDING_SYNC_KEY)).toBe("true");
+    expect(loadLocalShowTipsPendingSync()).toBe(true);
+    persistLocalShowTipsPendingSync(false);
+    expect(loadLocalShowTipsPendingSync()).toBe(false);
   });
 });

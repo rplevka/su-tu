@@ -57,9 +57,11 @@ import {
 } from "./lib/units";
 import {
   loadStoredShowTips,
+  loadStoredShowTipsPendingSync,
   persistShowTips,
+  persistShowTipsPendingSync,
+  resolveStartupTipsPreference,
 } from "./lib/tipsPreference";
-import { showTipsOnStartup as resolveShowTipsOnStartup } from "./lib/preferences";
 import {
   bboxFromRegion,
   buildVisitHistory,
@@ -225,6 +227,7 @@ export default function App() {
     let cancelled = false;
     async function loadStartupTips() {
       const local = await loadStoredShowTips();
+      const pendingSync = await loadStoredShowTipsPendingSync();
       let next = local ?? true;
       try {
         const token = await getAccessToken();
@@ -234,9 +237,24 @@ export default function App() {
           setProfile(me);
           const accountPrefs = me.preferences;
           const accountValue = accountPrefs?.show_tips_on_startup;
-          if (typeof accountValue === "boolean") {
-            next = resolveShowTipsOnStartup(accountPrefs);
+          next = resolveStartupTipsPreference({
+            pendingSync,
+            localValue: local,
+            accountLoaded: true,
+            accountValue,
+          });
+          if (pendingSync && local !== null && accountValue !== local) {
+            try {
+              const updated = await patchPreferences({ show_tips_on_startup: local });
+              if (cancelled) return;
+              setProfile(updated);
+              await persistShowTipsPendingSync(false);
+            } catch {
+              // Keep the local override pending until a later sync succeeds.
+            }
+          } else {
             await persistShowTips(next);
+            await persistShowTipsPendingSync(false);
           }
         }
       } catch {
@@ -630,21 +648,27 @@ export default function App() {
 
   const handleSetShowTips = useCallback(
     async (enabled: boolean) => {
+      if (tipsPrefSaving) return;
       setShowTipsOnStartupState(enabled);
       setTipsPrefError(null);
-      void persistShowTips(enabled);
-      if (!profile) return;
+      await persistShowTips(enabled);
+      if (!profile) {
+        await persistShowTipsPendingSync(false);
+        return;
+      }
       setTipsPrefSaving(true);
+      await persistShowTipsPendingSync(true);
       try {
         const updated = await patchPreferences({ show_tips_on_startup: enabled });
         setProfile(updated);
+        await persistShowTipsPendingSync(false);
       } catch {
         setTipsPrefError(t("error.saveFailed"));
       } finally {
         setTipsPrefSaving(false);
       }
     },
-    [profile, t],
+    [profile, t, tipsPrefSaving],
   );
 
   const handlePickAvatar = useCallback(async () => {
@@ -2253,6 +2277,7 @@ export default function App() {
         visible={tipsOpen}
         onClose={() => setTipsOpen(false)}
         showOnStartup={showTipsOnStartup}
+        saving={tipsPrefSaving}
         onChangeShowOnStartup={(enabled) => {
           void handleSetShowTips(enabled);
         }}

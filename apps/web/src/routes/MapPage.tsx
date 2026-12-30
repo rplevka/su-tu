@@ -118,9 +118,10 @@ export function MapPage() {
   const [tipsOpen, setTipsOpen] = useState(false);
   useEffect(() => {
     if (!tipsPref.ready || startupTipsHandled) return;
+    if (poiParam || selected || selectedCandidate || mapSheetsOpen(sheets)) return;
     startupTipsHandled = true;
     if (tipsPref.showTips) setTipsOpen(true);
-  }, [tipsPref.ready, tipsPref.showTips]);
+  }, [tipsPref.ready, tipsPref.showTips, poiParam, selected, selectedCandidate, sheets]);
   const activeProvider = getActiveProvider();
   const candidatePointsQuery = useQuery({
     queryKey: ["admin", "staging", "candidates"],
@@ -701,6 +702,7 @@ export function MapPage() {
         open={tipsOpen}
         onClose={() => setTipsOpen(false)}
         showOnStartup={tipsPref.showTips}
+        saving={tipsPref.saving}
         onShowOnStartupChange={(enabled) => {
           void tipsPref.setShowTips(enabled);
         }}

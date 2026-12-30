@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { StartupTipsDialog } from "../components/StartupTipsDialog";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(here, "..", "..");
@@ -28,42 +31,71 @@ describe("web startup tips", () => {
     );
     expect(mapPage).toContain("startupTipsHandled");
     expect(mapPage).toContain("if (!tipsPref.ready || startupTipsHandled) return;");
+    expect(mapPage).toContain(
+      "if (poiParam || selected || selectedCandidate || mapSheetsOpen(sheets)) return;",
+    );
     expect(mapPage).toContain("if (tipsPref.showTips) setTipsOpen(true);");
     expect(mapPage).toContain("<StartupTipsDialog");
     expect(mapPage).toContain("showOnStartup={tipsPref.showTips}");
     expect(mapPage).toContain("onShowOnStartupChange");
+    expect(mapPage).toContain("saving={tipsPref.saving}");
   });
 
   it("renders all five tips with the persisted do-not-show checkbox", () => {
+    const html = renderToStaticMarkup(
+      createElement(StartupTipsDialog, {
+        open: true,
+        onClose: () => undefined,
+        showOnStartup: true,
+        onShowOnStartupChange: () => undefined,
+      }),
+    );
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('data-testid="startup-tips-dialog"');
+    expect(html).toContain("Kompas a sever");
+    expect(html.split('class="tips-item"').length - 1).toBe(5);
+    expect(html).toContain('data-testid="tips-dont-show"');
+    expect(html).toContain('data-testid="tips-done"');
+    expect(html).not.toContain(" checked");
+    const hideHtml = renderToStaticMarkup(
+      createElement(StartupTipsDialog, {
+        open: true,
+        onClose: () => undefined,
+        showOnStartup: false,
+        onShowOnStartupChange: () => undefined,
+        saving: true,
+      }),
+    );
+    expect(hideHtml).toContain(" checked");
+    expect(hideHtml).toContain("disabled");
+    expect(
+      renderToStaticMarkup(
+        createElement(StartupTipsDialog, {
+          open: false,
+          onClose: () => undefined,
+          showOnStartup: true,
+          onShowOnStartupChange: () => undefined,
+        }),
+      ),
+    ).toBe("");
     expect(dialog).toContain('data-testid="startup-tips-dialog"');
-    for (const key of [
-      "tips.rotateTitle",
-      "tips.rotateBody",
-      "tips.measureTitle",
-      "tips.measureBody",
-      "tips.locateTitle",
-      "tips.locateBody",
-      "tips.navigateTitle",
-      "tips.navigateBody",
-      "tips.collectTitle",
-      "tips.collectBody",
-      "tips.dontShow",
-      "tips.close",
-    ]) {
-      expect(dialog).toContain(key);
-    }
+    expect(dialog).toContain("disabled={saving}");
     expect(dialog).toContain("checked={!showOnStartup}");
-    expect(dialog).toContain('data-testid="tips-dont-show"');
-    expect(dialog).toContain('data-testid="tips-done"');
     expect(mapCss).toContain(".tips-sheet");
     expect(mapCss).toContain(".tips-list");
   });
 
-  it("persists locally and syncs the account preference", () => {
+  it("persists locally, syncs the account preference, and keeps pending local fallback", () => {
     expect(hook).toContain("loadLocalShowTips");
+    expect(hook).toContain("loadLocalShowTipsPendingSync");
     expect(hook).toContain("persistLocalShowTips");
+    expect(hook).toContain("persistLocalShowTipsPendingSync");
+    expect(hook).toContain("resolveShowTipsPreference");
+    expect(hook).toContain("const showTips = resolveShowTipsPreference({");
     expect(hook).toContain("const ready = !authed || !meLoading;");
-    expect(hook).toContain("showTipsOnStartup");
+    expect(hook).toContain("if (saving) return;");
+    expect(hook).toContain("setPendingSync(true);");
+    expect(hook).toContain("setPendingSync(false);");
     expect(hook).toContain("patchPreferences({ show_tips_on_startup: enabled })");
     expect(hook).toContain('qc.setQueryData(["me"], updated)');
     expect(hook).toContain("setError(true)");

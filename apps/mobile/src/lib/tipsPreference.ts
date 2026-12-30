@@ -1,4 +1,12 @@
 export const SHOW_TIPS_STORAGE_KEY = "show_tips_on_startup";
+export const SHOW_TIPS_PENDING_SYNC_KEY = "show_tips_on_startup_pending";
+
+export type StartupTipsResolutionInput = {
+  pendingSync: boolean;
+  localValue: boolean | null;
+  accountLoaded: boolean;
+  accountValue?: boolean;
+};
 
 type StoreLike = {
   getItemAsync?: (key: string) => Promise<string | null>;
@@ -57,4 +65,43 @@ export async function persistShowTips(enabled: boolean): Promise<void> {
   } catch {
     // best-effort only
   }
+}
+
+/** True when a local change still needs to reach the signed-in account. */
+export async function loadStoredShowTipsPendingSync(): Promise<boolean> {
+  try {
+    const store = await getStore();
+    if (!store?.getItemAsync) return false;
+    return (await store.getItemAsync(SHOW_TIPS_PENDING_SYNC_KEY)) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Persist whether a local startup tips change still needs account sync. */
+export async function persistShowTipsPendingSync(pending: boolean): Promise<void> {
+  try {
+    const store = await getStore();
+    await store?.setItemAsync?.(SHOW_TIPS_PENDING_SYNC_KEY, pending ? "true" : "false");
+  } catch {
+    // best-effort only
+  }
+}
+
+/**
+ * Resolve startup tips precedence: pending local override wins until synced,
+ * then loaded account preference wins with missing preference defaulting true,
+ * and guests or failed account loads fall back to device-local state.
+ */
+export function resolveStartupTipsPreference({
+  pendingSync,
+  localValue,
+  accountLoaded,
+  accountValue,
+}: StartupTipsResolutionInput): boolean {
+  if (pendingSync && localValue !== null) return localValue;
+  if (accountLoaded) {
+    return typeof accountValue === "boolean" ? accountValue : true;
+  }
+  return localValue ?? true;
 }

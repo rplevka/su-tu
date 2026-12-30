@@ -6,6 +6,7 @@ export type StartupTipsDialogProps = {
   onClose: () => void;
   showOnStartup: boolean;
   onShowOnStartupChange: (enabled: boolean) => void;
+  saving?: boolean;
 };
 
 const TIP_KEYS = [
@@ -22,6 +23,7 @@ export function StartupTipsDialog({
   onClose,
   showOnStartup,
   onShowOnStartupChange,
+  saving = false,
 }: StartupTipsDialogProps) {
   const { t } = useI18n();
 
@@ -46,6 +48,7 @@ export function StartupTipsDialog({
           <input
             type="checkbox"
             checked={!showOnStartup}
+            disabled={saving}
             onChange={(event) => onShowOnStartupChange(!event.target.checked)}
             data-testid="tips-dont-show"
           />

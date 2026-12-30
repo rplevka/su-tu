@@ -15,6 +15,7 @@ export type StartupTipsModalProps = {
   showOnStartup: boolean;
   onChangeShowOnStartup: (enabled: boolean) => void;
   locale: Locale;
+  saving?: boolean;
 };
 
 /** Scrollable onboarding tips dialog shown once on app startup. */
@@ -24,6 +25,7 @@ export function StartupTipsModal({
   showOnStartup,
   onChangeShowOnStartup,
   locale,
+  saving = false,
 }: StartupTipsModalProps) {
   const t = (key: I18nKey) => tr(locale, key);
   return (
@@ -51,8 +53,9 @@ export function StartupTipsModal({
             <TouchableOpacity
               style={styles.checkRow}
               onPress={() => onChangeShowOnStartup(!showOnStartup)}
+              disabled={saving}
               accessibilityRole="checkbox"
-              accessibilityState={{ checked: !showOnStartup }}
+              accessibilityState={{ checked: !showOnStartup, disabled: saving }}
               testID="tips-dont-show"
             >
               <View style={[styles.checkbox, !showOnStartup && styles.checkboxChecked]}>
