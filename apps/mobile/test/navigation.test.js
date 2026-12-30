@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   bearingDegrees,
+  buildAppleMapsNavigationUrl,
   buildGeoNavigationUrl,
   buildMapyNavigationUrl,
   directionArrow,
@@ -74,6 +75,17 @@ describe("external navigation links", () => {
     assert.equal(
       buildGeoNavigationUrl(50.1234567, 14.9876543, "Soutok (Labe)"),
       "geo:50.123457,14.987654?q=50.123457,14.987654(Soutok%20%28Labe%29)",
+    );
+  });
+
+  it("builds an Apple Maps destination URL for iOS", () => {
+    assert.equal(
+      buildAppleMapsNavigationUrl(50.1234567, 14.9876543),
+      "https://maps.apple.com/?daddr=50.123457,14.987654",
+    );
+    assert.equal(
+      buildAppleMapsNavigationUrl(50.1234567, 14.9876543, "Soutok (Labe)"),
+      "https://maps.apple.com/?daddr=50.123457,14.987654&q=Soutok%20(Labe)",
     );
   });
 
