@@ -28,7 +28,19 @@ describe("web startup auto-locate", () => {
     expect(mapView).toContain("autoCenteredRef");
     expect(mapView).toContain("if (autoCenteredRef.current) return;");
     expect(mapView).toContain("autoCenteredRef.current = true;");
-    expect(mapView).toContain("if (following) return;");
+    expect(mapView).toContain("if (following || autoCenterBlockedRef.current) return;");
     expect(mapView).toContain("center: [userPosition.lon, userPosition.lat]");
+  });
+
+  it("skips auto-center after deep links, selection, fix mode, or user drag", () => {
+    expect(mapView).toContain("autoCenterBlockedRef");
+    expect(mapView).toContain("autoCenterBlockedRef.current = true;");
+    const blocks = mapView.split("autoCenterBlockedRef.current = true;").length - 1;
+    expect(blocks).toBeGreaterThanOrEqual(3);
+    const dragStart = mapView.slice(
+      mapView.indexOf('map.on("dragstart"'),
+      mapView.indexOf('map.on("dragstart"') + 220,
+    );
+    expect(dragStart).toContain("autoCenterBlockedRef.current = true;");
   });
 });

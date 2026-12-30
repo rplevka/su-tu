@@ -30,11 +30,30 @@ describe("mobile startup auto-locate", () => {
       "missing auto-center one-shot guard",
     );
     assert.ok(mapScreen.includes("autoCenteredRef.current = true;"), "missing auto-center mark");
-    assert.ok(mapScreen.includes("if (following) return;"), "auto-center must skip follow mode");
+    assert.ok(
+      mapScreen.includes("if (following || mapTouchedRef.current) return;"),
+      "auto-center must skip follow mode and user interaction",
+    );
     assert.ok(
       mapScreen.includes("latitude: userLocation.lat") &&
         mapScreen.includes("longitude: userLocation.lon"),
       "auto-center must use the live user location",
     );
+  });
+
+  it("marks the map as touched before auto-center when selection or region wins", () => {
+    assert.ok(mapScreen.includes("mapTouchedRef"), "missing map-touched ref");
+    const marks = mapScreen.split("mapTouchedRef.current = true;").length - 1;
+    assert.ok(marks >= 3, `expected selection/spring/cluster touch marks, got ${marks}`);
+    const spring = mapScreen.slice(
+      mapScreen.indexOf("const handleOpenSpring"),
+      mapScreen.indexOf("const handleOpenSpring") + 500,
+    );
+    assert.ok(spring.includes("mapTouchedRef.current = true;"), "spring focus must block auto-center");
+    const cluster = mapScreen.slice(
+      mapScreen.indexOf("const handleClusterPress"),
+      mapScreen.indexOf("const handleClusterPress") + 400,
+    );
+    assert.ok(cluster.includes("mapTouchedRef.current = true;"), "cluster zoom must block auto-center");
   });
 });

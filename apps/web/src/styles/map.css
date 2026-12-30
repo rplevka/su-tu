@@ -1129,6 +1129,6 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
-.maplibregl-ctrl-compass--active {
+.maplibregl-ctrl-group button.maplibregl-ctrl-compass--active {
   background-color: #dbeafe;
 }

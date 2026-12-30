@@ -158,6 +158,7 @@ export function MapView({
   const prevFollowingRef = useRef(false);
   const zoomOnNextFollowRef = useRef(false);
   const autoCenteredRef = useRef(false);
+  const autoCenterBlockedRef = useRef(false);
   const fixOriginalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const fixTargetMarkerRef = useRef<maplibregl.Marker | null>(null);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
@@ -227,7 +228,15 @@ export function MapView({
       event.stopImmediatePropagation();
       onCompassToggleRef.current?.();
     }
+    function handleCompassPointerDown(event: Event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest(".maplibregl-ctrl-compass")) return;
+      event.stopPropagation();
+    }
     container.addEventListener("click", handleCompassClick, true);
+    container.addEventListener("mousedown", handleCompassPointerDown, true);
+    container.addEventListener("touchstart", handleCompassPointerDown, true);
 
     // Two-finger hold distance measure overlay and touch handlers.
     const measureOverlay = document.createElement("div");
@@ -450,6 +459,8 @@ export function MapView({
       restoreMeasureHandlers();
       measureActive = false;
       container.removeEventListener("click", handleCompassClick, true);
+      container.removeEventListener("mousedown", handleCompassPointerDown, true);
+      container.removeEventListener("touchstart", handleCompassPointerDown, true);
       container.removeEventListener("touchstart", handleMeasureTouchStart, true);
       container.removeEventListener("touchmove", handleMeasureTouchMove, true);
       container.removeEventListener("touchend", handleMeasureTouchEnd, true);
@@ -462,6 +473,7 @@ export function MapView({
       onFixPickRef.current?.(event.lngLat.lat, event.lngLat.lng);
     });
     map.on("dragstart", () => {
+      autoCenterBlockedRef.current = true;
       onUserDragStartRef.current?.();
     });
 
@@ -867,6 +879,7 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady || !focusPoi) return;
+    autoCenterBlockedRef.current = true;
     const frame = requestAnimationFrame(() => {
       const currentMap = mapRef.current;
       if (!currentMap) return;
@@ -937,12 +950,19 @@ export function MapView({
     });
   }, [following, userPosition, styleReady]);
 
+  // Selection or fix-position editing takes over the map before first fix.
+  useEffect(() => {
+    if (selectedId != null || fixPosition) {
+      autoCenterBlockedRef.current = true;
+    }
+  }, [selectedId, fixPosition]);
+
   // Startup auto-locate centers once on the first fix without entering follow mode.
   useEffect(() => {
     if (!mapRef.current || !styleReady || !userPosition) return;
     if (autoCenteredRef.current) return;
     autoCenteredRef.current = true;
-    if (following) return;
+    if (following || autoCenterBlockedRef.current) return;
     mapRef.current.easeTo({
       center: [userPosition.lon, userPosition.lat],
       zoom: Math.max(mapRef.current.getZoom(), 14),

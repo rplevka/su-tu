@@ -10,6 +10,7 @@ const mapView = fs.readFileSync(
   path.join(webRoot, "src", "components", "MapView.tsx"),
   "utf8",
 );
+const mapCss = fs.readFileSync(path.join(webRoot, "src", "styles", "map.css"), "utf8");
 
 describe("web MapLibre compass toggle", () => {
   it("routes the top-right compass click through the shared rotate state", () => {
@@ -27,8 +28,17 @@ describe("web MapLibre compass toggle", () => {
     expect(mapView).toContain("event.stopImmediatePropagation()");
   });
 
+  it("blocks native compass drag handlers before they can rotate outside state", () => {
+    expect(mapView).toContain("handleCompassPointerDown");
+    expect(mapView).toContain('addEventListener("mousedown", handleCompassPointerDown, true)');
+    expect(mapView).toContain('addEventListener("touchstart", handleCompassPointerDown, true)');
+    expect(mapView).toContain('removeEventListener("mousedown", handleCompassPointerDown, true)');
+    expect(mapView).toContain('removeEventListener("touchstart", handleCompassPointerDown, true)');
+  });
+
   it("keeps the native compass button visually synced to rotate state", () => {
     expect(mapView).toContain('button.setAttribute("aria-pressed", rotateMap ? "true" : "false")');
     expect(mapView).toContain("maplibregl-ctrl-compass--active");
+    expect(mapCss).toContain(".maplibregl-ctrl-group button.maplibregl-ctrl-compass--active");
   });
 });

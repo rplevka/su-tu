@@ -199,6 +199,7 @@ export default function MapScreen({
   const webRef = useRef<WebView | null>(null);
   const centerOnFix = useRef(false);
   const autoCenteredRef = useRef(false);
+  const mapTouchedRef = useRef(false);
   const lastFollowed = useRef<{ lat: number; lon: number } | null>(null);
   const lastFollowRegionAt = useRef(0);
   const [mapReady, setMapReady] = useState(false);
@@ -288,7 +289,7 @@ export default function MapScreen({
     if (!mapReady || !userLocation) return;
     if (autoCenteredRef.current) return;
     autoCenteredRef.current = true;
-    if (following) return;
+    if (following || mapTouchedRef.current) return;
     animateToRegion(
       {
         latitude: userLocation.lat,
@@ -399,6 +400,7 @@ export default function MapScreen({
   useEffect(() => {
     if (selectedId == null) return;
     setFollowing(false);
+    mapTouchedRef.current = true;
     centerOnFix.current = false;
     sheetAnim.setValue(380);
     Animated.timing(sheetAnim, {
@@ -491,6 +493,7 @@ export default function MapScreen({
   );
 
   const handleOpenSpring = (spring: PoiFeature) => {
+    mapTouchedRef.current = true;
     setFollowing(false);
     centerOnFix.current = false;
     const [lon, lat] = spring.geometry.coordinates;
@@ -507,6 +510,7 @@ export default function MapScreen({
   };
 
   const handleClusterPress = (cluster: ClusterItem) => {
+    mapTouchedRef.current = true;
     setFollowing(false);
     centerOnFix.current = false;
     const next = nextRegionForCluster(cluster, region);
@@ -697,6 +701,7 @@ export default function MapScreen({
       return;
     }
     if (message.type === "usermove") {
+      mapTouchedRef.current = true;
       setFollowing(false);
       centerOnFix.current = false;
       return;
