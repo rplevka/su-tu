@@ -95,7 +95,7 @@ export function leafletHtml(
   .zoom-btn:active { background: #e2e8f0; }
   .zoom-btn:disabled { opacity: 0.35; }
   .compass-lock-btn { display: flex; align-items: center; justify-content: center; padding: 0; }
-  .compass-lock-btn svg { width: 20px; height: 20px; display: block; }
+  .compass-lock-btn svg { width: 15px; height: 15px; display: block; }
   .compass-lock-btn.active { background: #dbeafe; color: #1e40af; }
   .zoom-slider { writing-mode: vertical-lr; direction: rtl; width: 28px; height: 112px; margin: 0; accent-color: #1e40af; touch-action: none; }
   .measure-overlay { position: absolute; inset: 0; z-index: 950; pointer-events: none; opacity: 0; transition: opacity 500ms ease; }

@@ -159,6 +159,10 @@ describe("mobile rotation lock parity", () => {
       ),
       "compass lock icon must be centered in its circular button",
     );
+    assert.ok(
+      leaflet.includes(".compass-lock-btn svg { width: 15px; height: 15px; display: block; }"),
+      "compass lock icon should visually match zoom glyph size",
+    );
     for (const marker of [
       "RotationLockState",
       "INITIAL_ROTATION_STATE",
