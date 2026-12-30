@@ -85,7 +85,7 @@ export function leafletHtml(
   .badge-wrap.collected { filter: grayscale(1) drop-shadow(0 1px 3px rgba(0,0,0,0.35)); opacity: 0.82; }
   .badge-wrap.selected { filter: drop-shadow(0 0 6px #f59e0b) drop-shadow(0 1px 3px rgba(0,0,0,0.4)); }
   .user-heading { line-height: 0; }
-  .user-heading svg { transition: transform 140ms linear; }
+  .user-heading svg { transition: transform 250ms linear; }
   .cluster { display: block; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 600 14px/38px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.45); }
   .leaflet-control-attribution { font-size: 9px; }
   .zoom-panel { position: absolute; right: 10px; bottom: 76px; z-index: 1000; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(255,255,255,0.94); box-shadow: 0 2px 8px rgba(0,0,0,0.28); transition: bottom 160ms ease; }
@@ -157,6 +157,10 @@ export function leafletHtml(
   var compassMode = false;
   var compassHeading = null;
   var lastUser = null;
+  var userAccuracyCircle = null;
+  var userMarker = null;
+  var userMarkerHeadingMode = false;
+  var markerObjects = {};
 
   function syncZoomControls() {
     var z = map.getZoom();
@@ -449,54 +453,92 @@ export function leafletHtml(
 
   window.updateUser = function (user) {
     lastUser = user || null;
-    userLayer.clearLayers();
-    if (!user) return;
-    if (typeof user.accuracy === "number" && user.accuracy > 0) {
-      L.circle([user.lat, user.lon], {
-        radius: user.accuracy,
-        color: "#3b82f6",
-        weight: 1,
-        fillColor: "#3b82f6",
-        fillOpacity: 0.15
-      }).addTo(userLayer);
+    if (!user) {
+      userLayer.clearLayers();
+      userAccuracyCircle = null;
+      userMarker = null;
+      userMarkerHeadingMode = false;
+      return;
     }
-    if (typeof user.heading === "number" && isFinite(user.heading)) {
+    if (typeof user.accuracy === "number" && user.accuracy > 0) {
+      if (!userAccuracyCircle) {
+        userAccuracyCircle = L.circle([user.lat, user.lon], {
+          radius: user.accuracy,
+          color: "#3b82f6",
+          weight: 1,
+          fillColor: "#3b82f6",
+          fillOpacity: 0.15
+        }).addTo(userLayer);
+      } else {
+        userAccuracyCircle.setLatLng([user.lat, user.lon]);
+        userAccuracyCircle.setRadius(user.accuracy);
+      }
+    } else if (userAccuracyCircle) {
+      userLayer.removeLayer(userAccuracyCircle);
+      userAccuracyCircle = null;
+    }
+    var hasHeading = typeof user.heading === "number" && isFinite(user.heading);
+    if (hasHeading) {
       var screenHeading = compassMode ? 0 : user.heading;
-      var arrow =
-        '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" style="transform:rotate(' + screenHeading + 'deg);transform-origin:18px 18px">' +
-        '<path d="M18 1 L23 17 L18 14 L13 17 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' +
-        '<circle cx="18" cy="18" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>' +
-        '</svg>';
-      var headingIcon = L.divIcon({
-        html: '<div class="user-heading">' + arrow + '</div>',
-        className: "",
-        iconSize: [36, 36],
-        iconAnchor: [18, 18]
-      });
-      L.marker([user.lat, user.lon], { icon: headingIcon, interactive: false, keyboard: false })
-        .addTo(userLayer);
+      if (!userMarker || !userMarkerHeadingMode) {
+        if (userMarker) userLayer.removeLayer(userMarker);
+        var arrow =
+          '<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" style="transform:rotate(' + screenHeading + 'deg);transform-origin:18px 18px">' +
+          '<path d="M18 1 L23 17 L18 14 L13 17 Z" fill="#2563eb" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>' +
+          '<circle cx="18" cy="18" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>' +
+          '</svg>';
+        var headingIcon = L.divIcon({
+          html: '<div class="user-heading">' + arrow + '</div>',
+          className: "",
+          iconSize: [36, 36],
+          iconAnchor: [18, 18]
+        });
+        userMarker = L.marker([user.lat, user.lon], { icon: headingIcon, interactive: false, keyboard: false })
+          .addTo(userLayer);
+        userMarkerHeadingMode = true;
+      } else {
+        userMarker.setLatLng([user.lat, user.lon]);
+        var markerElement = userMarker.getElement();
+        var svg = markerElement ? markerElement.querySelector("svg") : null;
+        if (svg) svg.style.transform = "rotate(" + screenHeading + "deg)";
+      }
     } else {
-      L.circleMarker([user.lat, user.lon], {
-        radius: 7,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: "#2563eb",
-        fillOpacity: 1
-      }).addTo(userLayer);
+      if (!userMarker || userMarkerHeadingMode) {
+        if (userMarker) userLayer.removeLayer(userMarker);
+        userMarker = L.circleMarker([user.lat, user.lon], {
+          radius: 7,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: "#2563eb",
+          fillOpacity: 1
+        }).addTo(userLayer);
+        userMarkerHeadingMode = false;
+      } else {
+        userMarker.setLatLng([user.lat, user.lon]);
+      }
     }
   };
 
+  function makeMarkerIcon(m, html) {
+    var size = m.kind === "cluster" ? 42 : 40;
+    var height = m.kind === "cluster" ? 42 : 40;
+    return L.divIcon({
+      html: html,
+      className: "",
+      iconSize: [size, height],
+      iconAnchor: m.kind === "cluster" ? [21, 21] : [20, 20]
+    });
+  }
+
   window.updateMap = function (payload) {
-    markerLayer.clearLayers();
     targetLayer.clearLayers();
-    // User marker updates are sent separately so marker refreshes do not clear
-    // the live pin. updateUser() clears userLayer when a user payload arrives.
     zoomPanel.classList.toggle("raised", !!(payload && payload.selectedId));
     var markers = (payload && payload.markers) || [];
+    var nextKeys = {};
     markers.forEach(function (m) {
+      var key = (m.kind === "cluster" ? "c-" : "p-") + String(m.id);
+      nextKeys[key] = true;
       var selected = payload && String(payload.selectedId) === String(m.id);
-      var size = m.kind === "cluster" ? 42 : 40;
-      var height = m.kind === "cluster" ? 42 : 40;
       var html;
       if (m.kind === "cluster") {
         html = '<div class="cluster" style="width:42px;height:42px;line-height:38px;background:' + m.color + ';opacity:' + m.opacity + '">' + (m.count || "") + '</div>';
@@ -506,18 +548,37 @@ export function leafletHtml(
         var markerLogo = m.categorySlug === "pramen" ? springSvg : logoSvg;
         html = '<div class="badge-wrap' + state + '">' + markerLogo + '</div>';
       }
-      var icon = L.divIcon({
-        html: html,
-        className: "",
-        iconSize: [size, height],
-        iconAnchor: m.kind === "cluster" ? [21, 21] : [20, 20]
-      });
-      var marker = L.marker([m.latitude, m.longitude], { icon: icon, title: m.title || "" })
-        .addTo(markerLayer);
-      marker.on("click", function (event) {
-        if (event) L.DomEvent.stopPropagation(event);
-        post({ type: m.kind === "cluster" ? "cluster" : "select", id: m.id });
-      });
+      var existing = markerObjects[key];
+      if (existing) {
+        existing.marker.setLatLng([m.latitude, m.longitude]);
+        if (existing.html !== html) {
+          existing.marker.setIcon(makeMarkerIcon(m, html));
+          existing.html = html;
+        }
+        var nextTitle = m.title || "";
+        if (existing.title !== nextTitle) {
+          existing.marker.options.title = nextTitle;
+          var el = existing.marker.getElement();
+          if (el) el.title = nextTitle;
+          existing.title = nextTitle;
+        }
+      } else {
+        var marker = L.marker([m.latitude, m.longitude], {
+          icon: makeMarkerIcon(m, html),
+          title: m.title || ""
+        }).addTo(markerLayer);
+        marker.on("click", function (event) {
+          if (event) L.DomEvent.stopPropagation(event);
+          post({ type: m.kind === "cluster" ? "cluster" : "select", id: m.id });
+        });
+        markerObjects[key] = { marker: marker, html: html, title: m.title || "" };
+      }
+    });
+    Object.keys(markerObjects).forEach(function (key) {
+      if (!nextKeys[key]) {
+        markerLayer.removeLayer(markerObjects[key].marker);
+        delete markerObjects[key];
+      }
     });
     if (payload && Object.prototype.hasOwnProperty.call(payload, "user")) {
       window.updateUser(payload.user);
@@ -562,7 +623,7 @@ export function leafletHtml(
   };
 
   window.followUser = function (lat, lon) {
-    map.panTo([lat, lon], { animate: true, duration: 0.25, easeLinearity: 0.25 });
+    map.panTo([lat, lon], { animate: true, duration: 0.9, easeLinearity: 1 });
   };
 
   window.setCompassMode = function (enabled) {
