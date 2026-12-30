@@ -84,6 +84,8 @@ import { formatDistance, type Units } from "../lib/units";
 export type Region = ClusterRegion;
 
 export const MAX_VISIT_PHOTOS = 5;
+export const FOLLOW_REGION_THROTTLE_MS = 2000;
+export const HEADING_UI_INTERVAL_MS = 250;
 
 
 export const CZ_INITIAL_REGION: Region = {
@@ -195,6 +197,7 @@ export default function MapScreen({
   const webRef = useRef<WebView | null>(null);
   const centerOnFix = useRef(false);
   const lastFollowed = useRef<{ lat: number; lon: number } | null>(null);
+  const lastFollowRegionAt = useRef(0);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
@@ -284,7 +287,7 @@ export default function MapScreen({
     const smoother = createHeadingSmoother();
     Location.watchHeadingAsync((value) => {
       const now = Date.now();
-      if (now - lastUpdate < 100) return;
+      if (now - lastUpdate < HEADING_UI_INTERVAL_MS) return;
       lastUpdate = now;
       const raw = value.trueHeading >= 0 ? value.trueHeading : value.magHeading;
       if (!Number.isFinite(raw) || raw < 0) return;
@@ -500,6 +503,7 @@ export default function MapScreen({
     }
     setFollowing(true);
     lastFollowed.current = null;
+    lastFollowRegionAt.current = 0;
     if (userLocation && mapReady) {
       centerOnFix.current = false;
       lastFollowed.current = { lat: userLocation.lat, lon: userLocation.lon };
@@ -674,6 +678,11 @@ export default function MapScreen({
       return;
     }
     if (message.type === "region") {
+      if (following) {
+        const now = Date.now();
+        if (now - lastFollowRegionAt.current < FOLLOW_REGION_THROTTLE_MS) return;
+        lastFollowRegionAt.current = now;
+      }
       setRegion(message.region);
       onRegionChange(bboxFromRegion(message.region));
       return;

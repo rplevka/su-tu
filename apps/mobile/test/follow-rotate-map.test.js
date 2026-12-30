@@ -53,6 +53,13 @@ describe("mobile follow-location toggle", () => {
     );
   });
 
+  it("throttles follow region refreshes and heading rerenders", () => {
+    assert.ok(map.includes("export const FOLLOW_REGION_THROTTLE_MS = 2000;"));
+    assert.ok(map.includes("export const HEADING_UI_INTERVAL_MS = 250;"));
+    assert.ok(map.includes("now - lastFollowRegionAt.current < FOLLOW_REGION_THROTTLE_MS"));
+    assert.ok(map.includes("now - lastUpdate < HEADING_UI_INTERVAL_MS"));
+  });
+
   it("releases follow mode on drags and POI selection", () => {
     assert.ok(map.includes('if (message.type === "usermove")'));
     assert.ok(map.includes("setFollowing(false);\n      centerOnFix.current = false;\n      return;"));
