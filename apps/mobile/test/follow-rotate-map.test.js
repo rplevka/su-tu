@@ -144,9 +144,21 @@ describe("mobile rotation lock parity", () => {
       "map.setHeading(0)",
       "map.setBearing(0)",
       "map.stopHeadingUp",
+      "touchRotate: true",
+      "dragRotate: true",
+      "map.options.touchRotate = !rotationLocked;",
+      "map.dragRotate.disable();",
+      "map.dragRotate.enable();",
+      "measureTouchGesturesWasEnabled",
     ]) {
       assert.ok(leaflet.includes(marker), `leaflet missing ${marker}`);
     }
+    assert.ok(
+      leaflet.includes(
+        ".compass-lock-btn { display: flex; align-items: center; justify-content: center;",
+      ),
+      "compass lock icon must be centered in its circular button",
+    );
     for (const marker of [
       "RotationLockState",
       "INITIAL_ROTATION_STATE",
