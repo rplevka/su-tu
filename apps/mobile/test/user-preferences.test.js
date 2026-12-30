@@ -17,5 +17,16 @@ describe("mobile user preferences API client", () => {
     assert.ok(api.includes("export async function patchPreferences"), "missing patchPreferences");
     assert.ok(api.includes("PATCH /me/preferences failed"), "missing preference error prefix");
     assert.ok(api.includes("t.slice(0, 300)"), "mobile errors keep first 300 chars");
+    assert.ok(api.includes("showTipsOnStartup"), "api should expose default-true resolver");
+  });
+
+  it("defaults startup tips to true when preferences are missing and honors explicit false", async () => {
+    const helpers = await import("../src/lib/preferences.ts");
+    assert.equal(helpers.DEFAULT_USER_PREFERENCES.show_tips_on_startup, true);
+    assert.equal(helpers.showTipsOnStartup(undefined), true);
+    assert.equal(helpers.showTipsOnStartup(null), true);
+    assert.equal(helpers.showTipsOnStartup({}), true);
+    assert.equal(helpers.showTipsOnStartup({ show_tips_on_startup: true }), true);
+    assert.equal(helpers.showTipsOnStartup({ show_tips_on_startup: false }), false);
   });
 });

@@ -431,6 +431,8 @@ export type UserPreferences = {
 
 export type UserPreferencesPatch = Partial<UserPreferences>;
 
+export { DEFAULT_USER_PREFERENCES, showTipsOnStartup } from "./preferences";
+
 export type MeResponse = {
   id: number;
   email: string;

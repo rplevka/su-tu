@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { patchPreferences } from "./api";
+import {
+  DEFAULT_USER_PREFERENCES,
+  showTipsOnStartup,
+} from "./preferences";
 
 function makeMemStorage() {
   const m = new Map<string, string>();
@@ -61,6 +65,15 @@ describe("user preferences API client", () => {
     const headers = (calls[0].init?.headers ?? {}) as Record<string, string>;
     expect(headers.Authorization).toBe("Bearer test-access");
     expect(me.preferences?.show_tips_on_startup).toBe(false);
+  });
+
+  it("defaults startup tips to true when preferences are missing and honors explicit false", () => {
+    expect(DEFAULT_USER_PREFERENCES.show_tips_on_startup).toBe(true);
+    expect(showTipsOnStartup(undefined)).toBe(true);
+    expect(showTipsOnStartup(null)).toBe(true);
+    expect(showTipsOnStartup({})).toBe(true);
+    expect(showTipsOnStartup({ show_tips_on_startup: true })).toBe(true);
+    expect(showTipsOnStartup({ show_tips_on_startup: false })).toBe(false);
   });
 
   it("surfaces preference validation errors", async () => {
