@@ -47,6 +47,17 @@ export const en = {
   "settings.version": "Version",
   "settings.preferences": "Preferences",
   "settings.showTips": "Show tips on startup",
+  "settings.changelog": "Changelog",
+
+  "changelog.title": "Changelog",
+  "changelog.version": "Version {version}",
+  "changelog.releaseDate": "30 December 2026",
+  "changelog.tips": "Startup tips show one card at a time with numbered progress, and the toggle lives in Settings.",
+  "changelog.rotation": "Compass locks and unlocks map rotation on web and mobile.",
+  "changelog.measure": "Two-finger distance measurement directly on the map.",
+  "changelog.locate": "The map locates and centers you on startup.",
+  "changelog.achievements": "Achievement grids show the top 10 items with a Show more button.",
+  "changelog.offline": "Offline collects sync, and visits can carry reviews, transport and photos.",
 
   "tips.title": "Tips",
   "tips.close": "Got it",

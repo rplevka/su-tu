@@ -54,7 +54,8 @@ export type LeafletMessage =
   | { type: "region"; region: LeafletRegion }
   | { type: "select"; id: number }
   | { type: "cluster"; id: string }
-  | { type: "usermove" };
+  | { type: "usermove" }
+  | { type: "rotationlock" };
 
 /** Match a Google-style latitudeDelta to a Leaflet integer zoom. */
 export function zoomForLatitudeDelta(latitudeDelta: number): number {
@@ -93,6 +94,8 @@ export function leafletHtml(
   .zoom-btn { width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; background: #fff; color: #1e293b; font: 600 24px/1 system-ui, sans-serif; box-shadow: 0 1px 2px rgba(0,0,0,0.18); touch-action: manipulation; }
   .zoom-btn:active { background: #e2e8f0; }
   .zoom-btn:disabled { opacity: 0.35; }
+  .compass-lock-btn svg { width: 20px; height: 20px; display: block; }
+  .compass-lock-btn.active { background: #dbeafe; color: #1e40af; }
   .zoom-slider { writing-mode: vertical-lr; direction: rtl; width: 28px; height: 112px; margin: 0; accent-color: #1e40af; touch-action: none; }
   .measure-overlay { position: absolute; inset: 0; z-index: 950; pointer-events: none; opacity: 0; transition: opacity 500ms ease; }
   .measure-overlay.active { opacity: 1; transition: none; }
@@ -108,6 +111,7 @@ export function leafletHtml(
   <button type="button" class="zoom-btn" id="zoom-in" aria-label="Zoom in">+</button>
   <input type="range" class="zoom-slider" id="zoom-slider" min="1" max="19" step="1" aria-label="Zoom">
   <button type="button" class="zoom-btn" id="zoom-out" aria-label="Zoom out">-</button>
+  <button type="button" class="zoom-btn compass-lock-btn" id="rotation-lock" aria-label="Lock rotation" aria-pressed="false" title="Lock rotation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15 9l-2 5-4 1 2-5 4-1z" fill="currentColor" stroke="none"></path></svg></button>
 </div>
 <div id="measure-overlay" class="measure-overlay">
   <svg id="measure-svg"><line id="measure-line" stroke="#f59e0b" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round"></line><circle id="measure-point-1" class="measure-point" r="5"></circle><circle id="measure-point-2" class="measure-point" r="5"></circle></svg>
@@ -156,6 +160,8 @@ export function leafletHtml(
   var zoomInBtn = document.getElementById("zoom-in");
   var zoomOutBtn = document.getElementById("zoom-out");
   var zoomSlider = document.getElementById("zoom-slider");
+  var rotationLockBtn = document.getElementById("rotation-lock");
+  var rotationLocked = false;
   var suppressClickUntil = 0;
   var compassMode = false;
   var compassHeading = null;
@@ -192,6 +198,9 @@ export function leafletHtml(
   zoomSlider.addEventListener("input", function (e) { map.setZoom(Number(e.target.value), { animate: true, duration: 0.18 }); });
   zoomPanel.addEventListener("click", function (e) { e.stopPropagation(); });
   zoomPanel.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
+  rotationLockBtn.addEventListener("click", function () {
+    post({ type: "rotationlock" });
+  });
   map.on("zoom", syncZoomControls);
   map.on("zoomend", syncZoomControls);
   syncZoomControls();
@@ -688,7 +697,7 @@ export function leafletHtml(
   };
 
   window.setCompassMode = function (enabled) {
-    compassMode = !!enabled;
+    compassMode = !rotationLocked && !!enabled;
     if (compassMode) {
       if (
         typeof compassHeading === "number" &&
@@ -708,11 +717,31 @@ export function leafletHtml(
     compassHeading = (typeof heading === "number" && isFinite(heading)) ? heading : null;
     if (
       compassMode &&
+      !rotationLocked &&
       compassHeading != null &&
       typeof map.setHeading === "function"
     ) {
       map.setHeading(compassHeading);
     }
+  };
+
+  window.setRotationLock = function (locked, label) {
+    rotationLocked = !!locked;
+    if (rotationLockBtn) {
+      rotationLockBtn.classList.toggle("active", rotationLocked);
+      rotationLockBtn.setAttribute("aria-pressed", rotationLocked ? "true" : "false");
+      if (label) {
+        rotationLockBtn.setAttribute("aria-label", label);
+        rotationLockBtn.title = label;
+      }
+    }
+    if (rotationLocked) {
+      compassMode = false;
+      if (typeof map.stopHeadingUp === "function") map.stopHeadingUp();
+      if (typeof map.setBearing === "function") map.setBearing(0);
+      if (typeof map.setHeading === "function") map.setHeading(0);
+    }
+    if (lastUser) window.updateUser(lastUser);
   };
 
   post({ type: "ready" });
@@ -753,6 +782,11 @@ export function leafletCompassModeScript(enabled: boolean): string {
   return `window.setCompassMode(${JSON.stringify(enabled)}); true;`;
 }
 
+/** Lock or unlock map rotation with a localized button label. */
+export function leafletRotationLockScript(locked: boolean, label: string): string {
+  return `window.setRotationLock(${JSON.stringify(locked)},${JSON.stringify(label)}); true;`;
+}
+
 /** Feed the current compass heading to the rotated Leaflet map. */
 export function leafletCompassHeadingScript(heading: number | null): string {
   return `window.setCompassHeading(${JSON.stringify(heading)}); true;`;
@@ -779,6 +813,7 @@ export function parseLeafletMessage(raw: string): LeafletMessage | null {
   if (message.type === "ready") return { type: "ready" };
   if (message.type === "dismiss") return { type: "dismiss" };
   if (message.type === "usermove") return { type: "usermove" };
+  if (message.type === "rotationlock") return { type: "rotationlock" };
   if (message.type === "error" && typeof message.message === "string") {
     return { type: "error", message: message.message };
   }

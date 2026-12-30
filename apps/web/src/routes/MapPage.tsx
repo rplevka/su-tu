@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  INITIAL_ROTATION_STATE,
+  needsHeadingPermission,
+  toggleHeadingUp,
+  toggleRotationLock,
+  type RotationLockState,
+} from "@su-tu/shared";
 import { MapView } from "../components/MapView";
 import { BottomSheet } from "../components/BottomSheet";
 import { CandidateSheet } from "../components/CandidateSheet";
@@ -34,13 +41,6 @@ import {
   sortPoisForList,
 } from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
-import {
-  INITIAL_ROTATION_STATE,
-  needsHeadingPermission,
-  toggleHeadingUp,
-  toggleRotationLock,
-  type RotationLockState,
-} from "../lib/rotationLock";
 
 let startupTipsHandled = false;
 

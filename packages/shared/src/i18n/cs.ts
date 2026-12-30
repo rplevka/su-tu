@@ -49,6 +49,17 @@ export const cs: Record<keyof typeof en, string> = {
   "settings.version": "Verze",
   "settings.preferences": "Předvolby",
   "settings.showTips": "Zobrazovat tipy při spuštění",
+  "settings.changelog": "Historie změn",
+
+  "changelog.title": "Historie změn",
+  "changelog.version": "Verze {version}",
+  "changelog.releaseDate": "30. 12. 2026",
+  "changelog.tips": "Tipy po spuštění se zobrazují po jednom s číslovaným postupem a přepínač je v Nastavení.",
+  "changelog.rotation": "Kompas na webu i v mobilu zamyká a odemyká otáčení mapy.",
+  "changelog.measure": "Měření vzdálenosti dvěma prsty přímo na mapě.",
+  "changelog.locate": "Mapa při spuštění vyhledá a vycentruje vaši polohu.",
+  "changelog.achievements": "Přehled odznaků zobrazuje 10 nejlepších položek s tlačítkem Zobrazit více.",
+  "changelog.offline": "Offline sběr se synchronizuje a návštěvy mohou mít hodnocení, dopravu a fotky.",
 
   "tips.title": "Tipy",
   "tips.close": "Rozumím",

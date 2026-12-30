@@ -80,13 +80,12 @@ describe("mobile rotate-map toggle", () => {
   });
 
   it("toggles between compass rotation and north-up azimuth display", () => {
-    assert.ok(map.includes("setRotateMap((enabled) => !enabled)"));
+    assert.ok(map.includes("const [rotation, setRotation] = useState<RotationLockState>(INITIAL_ROTATION_STATE)"));
+    assert.ok(map.includes("const { rotationLocked, rotateMap } = rotation;"));
+    assert.ok(map.includes("const next = toggleHeadingUp(rotation);"));
+    assert.ok(map.includes("setRotation(next);"));
     assert.ok(map.includes("leafletCompassModeScript(rotateMap)"));
     assert.ok(map.includes("leafletCompassHeadingScript(heading)"));
-    assert.ok(
-      map.includes("const [rotateMap, setRotateMap] = useState(false)"),
-      "default mode must be north-up azimuth display",
-    );
     assert.ok(map.includes("if (!Number.isFinite(raw) || raw < 0) return;"));
     assert.ok(
       map.includes("createHeadingSmoother()"),
@@ -109,6 +108,59 @@ describe("mobile rotate-map toggle", () => {
     ]) {
       assert.ok(src.includes('"map.rotateMap"'), `missing map.rotateMap in ${name}`);
       assert.ok(src.includes('"map.azimuth"'), `missing map.azimuth in ${name}`);
+      assert.ok(src.includes('"map.lockRotation"'), `missing map.lockRotation in ${name}`);
+      assert.ok(src.includes('"map.unlockRotation"'), `missing map.unlockRotation in ${name}`);
     }
+  });
+});
+
+describe("mobile rotation lock parity", () => {
+  const leaflet = fs.readFileSync(path.join(mobileRoot, "src", "lib", "leafletMap.ts"), "utf8");
+
+  it("uses the shared rotation lock state machine", async () => {
+    const helpers = await import("../../../packages/shared/src/rotationLock.ts");
+    const unlocked = helpers.INITIAL_ROTATION_STATE;
+    assert.equal(unlocked.rotationLocked, false);
+    assert.equal(unlocked.rotateMap, false);
+    const locked = helpers.toggleRotationLock({ ...unlocked, rotateMap: true });
+    assert.equal(locked.rotationLocked, true);
+    assert.equal(locked.rotateMap, false);
+    assert.equal(locked.resumeHeadingUp, true);
+    const unlockedAgain = helpers.toggleRotationLock(locked);
+    assert.equal(unlockedAgain.rotationLocked, false);
+    assert.equal(unlockedAgain.rotateMap, true);
+    const manualOnly = helpers.toggleHeadingUp(locked);
+    assert.equal(manualOnly.rotationLocked, false);
+    assert.equal(manualOnly.rotateMap, true);
+  });
+
+  it("renders a compass lock control grouped with zoom buttons and bridges taps", () => {
+    for (const marker of [
+      'id="rotation-lock"',
+      "compass-lock-btn",
+      'post({ type: "rotationlock" })',
+      "window.setRotationLock",
+      "rotationLocked = !!locked",
+      "map.setHeading(0)",
+      "map.setBearing(0)",
+      "map.stopHeadingUp",
+    ]) {
+      assert.ok(leaflet.includes(marker), `leaflet missing ${marker}`);
+    }
+    for (const marker of [
+      "RotationLockState",
+      "INITIAL_ROTATION_STATE",
+      "toggleRotationLock",
+      "toggleHeadingUp",
+      "leafletRotationLockScript",
+      'message.type === "rotationlock"',
+      "handleRotationLockPress",
+      "setRotation",
+      '"map.lockRotation"',
+      '"map.unlockRotation"',
+    ]) {
+      assert.ok(map.includes(marker), `MapScreen missing ${marker}`);
+    }
+    assert.ok(!map.includes("setRotateMap"), "old boolean rotate state must be replaced");
   });
 });

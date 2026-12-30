@@ -30,8 +30,18 @@ import * as Haptics from "expo-haptics";
 import * as ImageManipulator from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import { TRANSPORT_MODES, categoryTokens, haversineMeters, t as tr } from "@su-tu/shared";
-import type { Locale, TransportMode } from "@su-tu/shared";
+import {
+  INITIAL_ROTATION_STATE,
+  TRANSPORT_MODES,
+  categoryTokens,
+  haversineMeters,
+  t as tr,
+  toggleHeadingUp,
+  toggleRotationLock,
+  type Locale,
+  type RotationLockState,
+  type TransportMode,
+} from "@su-tu/shared";
 import {
   VisitApiError,
   fetchPoiVisitBook,
@@ -64,6 +74,7 @@ import {
   leafletFollowScript,
   leafletHtml,
   leafletNavigationScript,
+  leafletRotationLockScript,
   leafletUnitsScript,
   leafletUpdateScript,
   leafletUserScript,
@@ -206,7 +217,9 @@ export default function MapScreen({
   const [mapError, setMapError] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
   const [following, setFollowing] = useState(false);
-  const [rotateMap, setRotateMap] = useState(false);
+  const [rotation, setRotation] = useState<RotationLockState>(INITIAL_ROTATION_STATE);
+  const { rotationLocked, rotateMap } = rotation;
+  const rotationLockLabel = t(rotationLocked ? "map.unlockRotation" : "map.lockRotation");
   const [navigationTarget, setNavigationTarget] = useState<NavigationTarget | null>(null);
   const [externalNavError, setExternalNavError] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -331,6 +344,11 @@ export default function MapScreen({
     if (!mapReady) return;
     sendMap(leafletUnitsScript(units));
   }, [mapReady, units]);
+
+  useEffect(() => {
+    if (!mapReady) return;
+    sendMap(leafletRotationLockScript(rotationLocked, rotationLockLabel));
+  }, [mapReady, rotationLocked, rotationLockLabel]);
 
   useEffect(() => {
     if (!mapReady) return;
@@ -547,7 +565,13 @@ export default function MapScreen({
   };
 
   const handleRotatePress = () => {
-    setRotateMap((enabled) => !enabled);
+    const next = toggleHeadingUp(rotation);
+    setRotation(next);
+  };
+
+  const handleRotationLockPress = () => {
+    const next = toggleRotationLock(rotation);
+    setRotation(next);
   };
 
   const handleNavigateInApp = (poi: PoiFeature) => {
@@ -698,6 +722,10 @@ export default function MapScreen({
     }
     if (message.type === "dismiss") {
       closeDetail();
+      return;
+    }
+    if (message.type === "rotationlock") {
+      handleRotationLockPress();
       return;
     }
     if (message.type === "usermove") {
