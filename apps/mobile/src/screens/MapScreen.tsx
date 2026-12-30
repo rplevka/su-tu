@@ -198,6 +198,8 @@ export default function MapScreen({
     tr(locale, key, params);
   const webRef = useRef<WebView | null>(null);
   const centerOnFix = useRef(false);
+  const autoCenteredRef = useRef(false);
+  const mapTouchedRef = useRef(false);
   const lastFollowed = useRef<{ lat: number; lon: number } | null>(null);
   const lastFollowRegionAt = useRef(0);
   const [mapReady, setMapReady] = useState(false);
@@ -281,6 +283,23 @@ export default function MapScreen({
   const animateToRegion = (next: Region, duration = 300) => {
     sendMap(leafletFlyToScript(next, duration));
   };
+
+  // Startup auto-locate centers once on the first fix without entering follow mode.
+  useEffect(() => {
+    if (!mapReady || !userLocation) return;
+    if (autoCenteredRef.current) return;
+    autoCenteredRef.current = true;
+    if (following || mapTouchedRef.current) return;
+    animateToRegion(
+      {
+        latitude: userLocation.lat,
+        longitude: userLocation.lon,
+        latitudeDelta: 0.02,
+        longitudeDelta: 0.02,
+      },
+      400,
+    );
+  }, [mapReady, userLocation, following]);
 
   useEffect(() => {
     let disposed = false;
@@ -381,6 +400,7 @@ export default function MapScreen({
   useEffect(() => {
     if (selectedId == null) return;
     setFollowing(false);
+    mapTouchedRef.current = true;
     centerOnFix.current = false;
     sheetAnim.setValue(380);
     Animated.timing(sheetAnim, {
@@ -473,6 +493,7 @@ export default function MapScreen({
   );
 
   const handleOpenSpring = (spring: PoiFeature) => {
+    mapTouchedRef.current = true;
     setFollowing(false);
     centerOnFix.current = false;
     const [lon, lat] = spring.geometry.coordinates;
@@ -489,6 +510,7 @@ export default function MapScreen({
   };
 
   const handleClusterPress = (cluster: ClusterItem) => {
+    mapTouchedRef.current = true;
     setFollowing(false);
     centerOnFix.current = false;
     const next = nextRegionForCluster(cluster, region);
@@ -679,6 +701,7 @@ export default function MapScreen({
       return;
     }
     if (message.type === "usermove") {
+      mapTouchedRef.current = true;
       setFollowing(false);
       centerOnFix.current = false;
       return;

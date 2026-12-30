@@ -10,10 +10,18 @@ import {
 } from "../lib/clustering";
 import { resolveMapStyle } from "../lib/mapProviders";
 import type { GeoPosition } from "../hooks/useGeolocation";
-import { categoryTokens } from "@su-tu/shared";
+import { categoryTokens, haversineMeters } from "@su-tu/shared";
 import { markerBadge } from "../lib/markerBadge";
 import { unobstructedBottomPadding } from "../lib/mapFocus";
 import { userPointerRotation } from "../lib/heading";
+import {
+  formatMeasureDistance,
+  MEASURE_CLEANUP_MS,
+  MEASURE_FADE_MS,
+  MEASURE_HOLD_MS,
+  MEASURE_MOVE_CANCEL_PX,
+  touchMovedBeyond,
+} from "../lib/touchMeasure";
 
 export type FixPositionOverlay = {
   originalLat: number;
@@ -35,6 +43,7 @@ type MapViewProps = {
   following?: boolean;
   heading?: number | null;
   rotateMap?: boolean;
+  onCompassToggle?: () => void;
   onUserDragStart?: () => void;
   onBoundsChange: (bbox: string, center: [number, number], zoom: number) => void;
   initialCenter?: [number, number];
@@ -113,6 +122,7 @@ export function MapView({
   following = false,
   heading = null,
   rotateMap = false,
+  onCompassToggle,
   onUserDragStart,
   onBoundsChange,
   initialCenter = CZ_CENTER,
@@ -144,8 +154,11 @@ export function MapView({
   const fixPositionRef = useRef<FixPositionOverlay | null>(fixPosition ?? null);
   const onFixPickRef = useRef(onFixPick);
   const onUserDragStartRef = useRef(onUserDragStart);
+  const onCompassToggleRef = useRef(onCompassToggle);
   const prevFollowingRef = useRef(false);
   const zoomOnNextFollowRef = useRef(false);
+  const autoCenteredRef = useRef(false);
+  const autoCenterBlockedRef = useRef(false);
   const fixOriginalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const fixTargetMarkerRef = useRef<maplibregl.Marker | null>(null);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
@@ -179,10 +192,14 @@ export function MapView({
   useEffect(() => {
     onUserDragStartRef.current = onUserDragStart;
   }, [onUserDragStart]);
+  useEffect(() => {
+    onCompassToggleRef.current = onCompassToggle;
+  }, [onCompassToggle]);
 
   // Init map
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
+    const container = containerRef.current;
     styleReadyRef.current = false;
     setStyleReady(false);
 
@@ -192,18 +209,271 @@ export function MapView({
     );
 
     const map = new maplibregl.Map({
-      container: containerRef.current,
+      container,
       style,
       center: initialCenter,
       zoom: initialZoom,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+
+    // MapLibre's native compass resets bearing to zero without updating React
+    // rotate state. Intercept it in capture phase and use the shared toggle.
+    function handleCompassClick(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest(".maplibregl-ctrl-compass")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      onCompassToggleRef.current?.();
+    }
+    function handleCompassPointerDown(event: Event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest(".maplibregl-ctrl-compass")) return;
+      event.stopPropagation();
+    }
+    container.addEventListener("click", handleCompassClick, true);
+    container.addEventListener("mousedown", handleCompassPointerDown, true);
+    container.addEventListener("touchstart", handleCompassPointerDown, true);
+
+    // Two-finger hold distance measure overlay and touch handlers.
+    const measureOverlay = document.createElement("div");
+    measureOverlay.className = "measure-overlay";
+    measureOverlay.setAttribute("aria-hidden", "true");
+    const measureSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const measureLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    measureLine.setAttribute("id", "measure-line");
+    measureLine.setAttribute("class", "measure-line");
+    const measurePoint1 = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    measurePoint1.setAttribute("id", "measure-point-1");
+    measurePoint1.setAttribute("class", "measure-point");
+    measurePoint1.setAttribute("r", "5");
+    const measurePoint2 = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    measurePoint2.setAttribute("id", "measure-point-2");
+    measurePoint2.setAttribute("class", "measure-point");
+    measurePoint2.setAttribute("r", "5");
+    measureSvg.appendChild(measureLine);
+    measureSvg.appendChild(measurePoint1);
+    measureSvg.appendChild(measurePoint2);
+    const measureLabel = document.createElement("div");
+    measureLabel.id = "measure-label";
+    measureLabel.className = "measure-label";
+    measureOverlay.appendChild(measureSvg);
+    measureOverlay.appendChild(measureLabel);
+    container.appendChild(measureOverlay);
+
+    let measureActive = false;
+    let measurePending: {
+      id1: number;
+      id2: number;
+      start1: { x: number; y: number };
+      start2: { x: number; y: number };
+      t1: Touch;
+      t2: Touch;
+    } | null = null;
+    let measureHoldTimer: number | null = null;
+    let measureHideTimer: number | null = null;
+    let measureCleanupTimer: number | null = null;
+    let measureTouchZoomWasEnabled = false;
+    let measureTouchPitchWasEnabled = false;
+    let measureDragPanWasEnabled = false;
+    let measureDragRotateWasEnabled = false;
+
+    function clearMeasureTimers() {
+      if (measureHideTimer != null) {
+        window.clearTimeout(measureHideTimer);
+        measureHideTimer = null;
+      }
+      if (measureCleanupTimer != null) {
+        window.clearTimeout(measureCleanupTimer);
+        measureCleanupTimer = null;
+      }
+    }
+    function cancelMeasureHold() {
+      if (measureHoldTimer != null) {
+        window.clearTimeout(measureHoldTimer);
+        measureHoldTimer = null;
+      }
+      measurePending = null;
+    }
+    function lockMeasureHandlers() {
+      measureTouchZoomWasEnabled = map.touchZoomRotate.isEnabled();
+      if (measureTouchZoomWasEnabled) map.touchZoomRotate.disable();
+      measureTouchPitchWasEnabled = map.touchPitch.isEnabled();
+      if (measureTouchPitchWasEnabled) map.touchPitch.disable();
+      measureDragPanWasEnabled = map.dragPan.isEnabled();
+      if (measureDragPanWasEnabled) map.dragPan.disable();
+      measureDragRotateWasEnabled = map.dragRotate.isEnabled();
+      if (measureDragRotateWasEnabled) map.dragRotate.disable();
+    }
+    function restoreMeasureHandlers() {
+      if (measureTouchZoomWasEnabled) map.touchZoomRotate.enable();
+      if (measureTouchPitchWasEnabled) map.touchPitch.enable();
+      if (measureDragPanWasEnabled) map.dragPan.enable();
+      if (measureDragRotateWasEnabled) map.dragRotate.enable();
+      measureTouchZoomWasEnabled = false;
+      measureTouchPitchWasEnabled = false;
+      measureDragPanWasEnabled = false;
+      measureDragRotateWasEnabled = false;
+    }
+    function findTouch(touches: TouchList, id: number): Touch | null {
+      for (let i = 0; i < touches.length; i++) {
+        if (touches[i].identifier === id) return touches[i];
+      }
+      return null;
+    }
+    function updateMeasurePair(t1: Touch, t2: Touch) {
+      const rect = container.getBoundingClientRect();
+      const x1 = t1.clientX - rect.left;
+      const y1 = t1.clientY - rect.top;
+      const x2 = t2.clientX - rect.left;
+      const y2 = t2.clientY - rect.top;
+      measureLine.setAttribute("x1", String(x1));
+      measureLine.setAttribute("y1", String(y1));
+      measureLine.setAttribute("x2", String(x2));
+      measureLine.setAttribute("y2", String(y2));
+      measurePoint1.setAttribute("cx", String(x1));
+      measurePoint1.setAttribute("cy", String(y1));
+      measurePoint2.setAttribute("cx", String(x2));
+      measurePoint2.setAttribute("cy", String(y2));
+      measureLabel.style.left = `${(x1 + x2) / 2}px`;
+      measureLabel.style.top = `${(y1 + y2) / 2}px`;
+      const p1 = map.unproject([x1, y1]);
+      const p2 = map.unproject([x2, y2]);
+      const meters = haversineMeters(
+        { lat: p1.lat, lon: p1.lng },
+        { lat: p2.lat, lon: p2.lng },
+      );
+      measureLabel.textContent = formatMeasureDistance(meters);
+    }
+    function showMeasure(t1: Touch, t2: Touch) {
+      cancelMeasureHold();
+      clearMeasureTimers();
+      updateMeasurePair(t1, t2);
+      measureOverlay.classList.remove("fading");
+      measureOverlay.classList.add("active");
+      if (!measureActive) lockMeasureHandlers();
+      measureActive = true;
+    }
+    function startMeasureHold(t1: Touch, t2: Touch) {
+      cancelMeasureHold();
+      clearMeasureTimers();
+      if (measureActive) {
+        measureActive = false;
+        restoreMeasureHandlers();
+      }
+      measureOverlay.classList.remove("active", "fading");
+      measurePending = {
+        id1: t1.identifier,
+        id2: t2.identifier,
+        start1: { x: t1.clientX, y: t1.clientY },
+        start2: { x: t2.clientX, y: t2.clientY },
+        t1,
+        t2,
+      };
+      measureHoldTimer = window.setTimeout(() => {
+        measureHoldTimer = null;
+        if (!measurePending) return;
+        const pending = measurePending;
+        measurePending = null;
+        showMeasure(pending.t1, pending.t2);
+      }, MEASURE_HOLD_MS);
+    }
+    function scheduleMeasureFade() {
+      if (!measureActive) return;
+      measureActive = false;
+      restoreMeasureHandlers();
+      if (measureHideTimer != null) window.clearTimeout(measureHideTimer);
+      measureHideTimer = window.setTimeout(() => {
+        measureHideTimer = null;
+        measureOverlay.classList.remove("active");
+        measureOverlay.classList.add("fading");
+        measureCleanupTimer = window.setTimeout(() => {
+          measureCleanupTimer = null;
+          measureOverlay.classList.remove("fading");
+        }, MEASURE_CLEANUP_MS);
+      }, MEASURE_FADE_MS);
+    }
+    function isMapControlTarget(event: TouchEvent): boolean {
+      const target = event.target;
+      return target instanceof Element && Boolean(target.closest(".maplibregl-control-container"));
+    }
+    function handleMeasureTouchStart(event: TouchEvent) {
+      if (isMapControlTarget(event)) return;
+      if (event.touches.length === 2) startMeasureHold(event.touches[0], event.touches[1]);
+    }
+    function handleMeasureTouchMove(event: TouchEvent) {
+      if (event.touches.length !== 2) return;
+      if (measurePending) {
+        const first = findTouch(event.touches, measurePending.id1);
+        const second = findTouch(event.touches, measurePending.id2);
+        if (!first || !second) {
+          cancelMeasureHold();
+          return;
+        }
+        if (
+          touchMovedBeyond(
+            measurePending.start1,
+            measurePending.start2,
+            { x: first.clientX, y: first.clientY },
+            { x: second.clientX, y: second.clientY },
+            MEASURE_MOVE_CANCEL_PX,
+          )
+        ) {
+          cancelMeasureHold();
+          return;
+        }
+        measurePending.t1 = first;
+        measurePending.t2 = second;
+      } else if (measureActive) {
+        event.stopPropagation();
+        event.preventDefault();
+        updateMeasurePair(event.touches[0], event.touches[1]);
+      }
+    }
+    function handleMeasureTouchEnd(event: TouchEvent) {
+      if (measurePending && event.touches.length < 2) cancelMeasureHold();
+      if (event.touches.length === 0) scheduleMeasureFade();
+    }
+    container.addEventListener("touchstart", handleMeasureTouchStart, {
+      passive: true,
+      capture: true,
+    });
+    container.addEventListener("touchmove", handleMeasureTouchMove, {
+      passive: false,
+      capture: true,
+    });
+    container.addEventListener("touchend", handleMeasureTouchEnd, {
+      passive: true,
+      capture: true,
+    });
+    container.addEventListener("touchcancel", handleMeasureTouchEnd, {
+      passive: true,
+      capture: true,
+    });
+    function cleanupMeasure() {
+      clearMeasureTimers();
+      cancelMeasureHold();
+      restoreMeasureHandlers();
+      measureActive = false;
+      container.removeEventListener("click", handleCompassClick, true);
+      container.removeEventListener("mousedown", handleCompassPointerDown, true);
+      container.removeEventListener("touchstart", handleCompassPointerDown, true);
+      container.removeEventListener("touchstart", handleMeasureTouchStart, true);
+      container.removeEventListener("touchmove", handleMeasureTouchMove, true);
+      container.removeEventListener("touchend", handleMeasureTouchEnd, true);
+      container.removeEventListener("touchcancel", handleMeasureTouchEnd, true);
+      measureOverlay.remove();
+    }
+
     map.on("click", (event) => {
       if (!fixPositionRef.current) return;
       onFixPickRef.current?.(event.lngLat.lat, event.lngLat.lng);
     });
     map.on("dragstart", () => {
+      autoCenterBlockedRef.current = true;
       onUserDragStartRef.current?.();
     });
 
@@ -297,6 +567,7 @@ export function MapView({
     map.on("moveend", handleMoveEnd);
 
     return () => {
+      cleanupMeasure();
       // cleanup markers
       for (const m of markersMapRef.current.values()) m.remove();
       markersMapRef.current.clear();
@@ -608,6 +879,7 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady || !focusPoi) return;
+    autoCenterBlockedRef.current = true;
     const frame = requestAnimationFrame(() => {
       const currentMap = mapRef.current;
       if (!currentMap) return;
@@ -648,6 +920,16 @@ export function MapView({
     map.setBearing(rotateMap && heading != null ? heading : 0);
   }, [heading, rotateMap, styleReady]);
 
+  // Keep the native MapLibre compass button synced with the rotate toggle.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const button = container.querySelector<HTMLButtonElement>(".maplibregl-ctrl-compass");
+    if (!button) return;
+    button.setAttribute("aria-pressed", rotateMap ? "true" : "false");
+    button.classList.toggle("maplibregl-ctrl-compass--active", rotateMap);
+  }, [rotateMap, styleReady]);
+
   // Follow mode centers on live fixes. The first fix may zoom in, then pan
   // without changing the user's zoom while the lock remains active.
   useEffect(() => {
@@ -667,6 +949,27 @@ export function MapView({
       essential: true,
     });
   }, [following, userPosition, styleReady]);
+
+  // Selection or fix-position editing takes over the map before first fix.
+  useEffect(() => {
+    if (selectedId != null || fixPosition) {
+      autoCenterBlockedRef.current = true;
+    }
+  }, [selectedId, fixPosition]);
+
+  // Startup auto-locate centers once on the first fix without entering follow mode.
+  useEffect(() => {
+    if (!mapRef.current || !styleReady || !userPosition) return;
+    if (autoCenteredRef.current) return;
+    autoCenteredRef.current = true;
+    if (following || autoCenterBlockedRef.current) return;
+    mapRef.current.easeTo({
+      center: [userPosition.lon, userPosition.lat],
+      zoom: Math.max(mapRef.current.getZoom(), 14),
+      duration: 400,
+      essential: true,
+    });
+  }, [userPosition, following, styleReady]);
 
   function updateClusters(zoom: number) {
     if (!mapRef.current) return;
