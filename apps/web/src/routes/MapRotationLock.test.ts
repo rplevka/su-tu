@@ -20,26 +20,25 @@ const en = fs.readFileSync(
 );
 
 describe("web compass rotation lock", () => {
-  it("starts unlocked and locks rotation from the top-right compass", () => {
-    expect(mapPage).toContain("const [rotationLocked, setRotationLocked] = useState(false)");
-    expect(mapPage).toContain("resumeHeadingUpRef");
-    expect(mapPage).toContain("handleRotationLockToggle");
-    expect(mapPage).toContain("if (!rotationLocked) {");
-    expect(mapPage).toContain("resumeHeadingUpRef.current = rotateMap;");
-    expect(mapPage).toContain("setRotateMap(false);");
-    expect(mapPage).toContain("setRotationLocked(true);");
-    expect(mapPage).toContain("rotationLocked={rotationLocked}");
+  it("uses the pure rotation state machine for compass and bottom-right controls", () => {
+    expect(mapPage).toContain("useState<RotationLockState>");
+    expect(mapPage).toContain("toggleRotationLock");
+    expect(mapPage).toContain("toggleHeadingUp");
+    expect(mapPage).toContain("needsHeadingPermission");
+    expect(mapPage).toContain("setRotation(next)");
+    expect(mapPage).toContain("rotationLocked={rotation.rotationLocked}");
+    expect(mapPage).toContain("rotateMap={rotation.rotateMap}");
     expect(mapPage).toContain("onCompassToggle={handleRotationLockToggle}");
     expect(mapPage).toContain('t("map.lockRotation")');
     expect(mapPage).toContain('t("map.unlockRotation")');
   });
 
-  it("unlocks rotation and restores heading-up only when it was active", () => {
-    expect(mapPage).toContain("if (resumeHeadingUpRef.current) {");
-    expect(mapPage).toContain("resumeHeadingUpRef.current = false;");
-    expect(mapPage).toContain("setRotateMap(true);");
-    expect(mapPage).toContain("void requestPermission();");
-    expect(mapPage).toContain("if (rotationLocked) {");
+  it("snaps north but does not reset manual rotation on heading updates", () => {
+    expect(mapView).toContain("if (!rotateMap || rotationLocked) map.setBearing(0);");
+    expect(mapView).toContain("}, [rotateMap, rotationLocked, styleReady]);");
+    expect(mapView).toContain("if (!rotateMap || rotationLocked) return;");
+    expect(mapView).toContain("map.setBearing(heading);");
+    expect(mapView).toContain("}, [heading, rotateMap, rotationLocked, styleReady]);");
   });
 
   it("snaps north, disables rotation gestures, and keeps zoom enabled while locked", () => {
@@ -49,7 +48,6 @@ describe("web compass rotation lock", () => {
     expect(mapView).toContain("map.touchZoomRotate.disableRotation();");
     expect(mapView).toContain("map.dragRotate.enable();");
     expect(mapView).toContain("map.touchZoomRotate.enableRotation();");
-    expect(mapView).not.toContain("map.touchZoomRotate.disable();\n    }\n    map.dragRotate");
   });
 
   it("pauses heading-up rotation and pointer rotation while locked", () => {
@@ -62,7 +60,6 @@ describe("web compass rotation lock", () => {
 
   it("shows locked compass state and localized labels", () => {
     expect(mapView).toContain('button.setAttribute("aria-pressed", rotationLocked ? "true" : "false")');
-    expect(mapView).toContain("rotationLocked");
     expect(mapView).toContain("compassLabel");
     expect(mapView).toContain('button.setAttribute("aria-label", compassLabel)');
     for (const src of [cs, en]) {

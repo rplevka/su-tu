@@ -927,11 +927,23 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, visitedIds, categoryColors]);
 
-  // Rotate mode follows the compass heading; otherwise stay north-up.
+  // Snap north only when mode/lock changes, not on every heading update.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady) return;
-    map.setBearing(rotateMap && !rotationLocked && heading != null ? heading : 0);
+    if (!rotateMap || rotationLocked) map.setBearing(0);
+  }, [rotateMap, rotationLocked, styleReady]);
+
+  // Heading-up mode follows compass updates without resetting manual rotation.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady) return;
+    if (!rotateMap || rotationLocked) return;
+    if (heading == null) {
+      map.setBearing(0);
+      return;
+    }
+    map.setBearing(heading);
   }, [heading, rotateMap, rotationLocked, styleReady]);
 
   // Compass rotation lock: snap north, block manual rotate/twist, keep zoom.
