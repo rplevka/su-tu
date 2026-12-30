@@ -146,7 +146,7 @@ export function getPagedApiBase(): string {
   if (envUrl && envUrl.length > 0) {
     return envUrl.replace(/\/$/, "");
   }
-  return "http://localhost:8000/api/v1";
+  return "https://su-tu.lan.plevka.cz/api/v1";
 }
 
 /**

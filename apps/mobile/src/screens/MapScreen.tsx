@@ -16,6 +16,7 @@ import {
   Image,
   Linking,
   Modal,
+  Platform,
   ScrollView,
   Share,
   StyleSheet,
@@ -73,6 +74,7 @@ import type { MobilePosition } from "../hooks/useLocation";
 import { useInAppNavigation } from "../hooks/useInAppNavigation";
 import { createHeadingSmoother } from "../lib/heading";
 import {
+  buildAppleMapsNavigationUrl,
   buildGeoNavigationUrl,
   buildMapyNavigationUrl,
   navigationStatus,
@@ -549,7 +551,11 @@ export default function MapScreen({
     const [lon, lat] = poi.geometry.coordinates;
     const name = poi.properties.name;
     try {
-      await Linking.openURL(buildGeoNavigationUrl(lat, lon, name));
+      if (Platform.OS === "ios") {
+        await Linking.openURL(buildAppleMapsNavigationUrl(lat, lon, name));
+      } else {
+        await Linking.openURL(buildGeoNavigationUrl(lat, lon, name));
+      }
     } catch {
       try {
         await Linking.openURL(buildMapyNavigationUrl(lat, lon, name));

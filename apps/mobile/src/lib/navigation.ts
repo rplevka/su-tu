@@ -102,6 +102,18 @@ export function buildGeoNavigationUrl(
   return `geo:${coord}?q=${coord}(${label})`;
 }
 
+/** Apple Maps destination link for external navigation on iOS. */
+export function buildAppleMapsNavigationUrl(
+  lat: number,
+  lon: number,
+  name?: string,
+): string {
+  const coord = `${lat.toFixed(6)},${lon.toFixed(6)}`;
+  const cleanName = name?.trim();
+  const label = cleanName ? `&q=${encodeURIComponent(cleanName)}` : "";
+  return `https://maps.apple.com/?daddr=${coord}${label}`;
+}
+
 /** Web-map fallback when no Android app handles the geo: URI. */
 export function buildMapyNavigationUrl(
   lat: number,
