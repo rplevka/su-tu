@@ -30,8 +30,8 @@ const requiredKeys = [
   "tips.navigateBody",
   "tips.collectTitle",
   "tips.collectBody",
-  "profile.preferences",
-  "profile.showTips",
+  "settings.preferences",
+  "settings.showTips",
 ];
 
 function makeMockStore() {
@@ -193,7 +193,7 @@ describe("startup tips helpers and copy", () => {
     }
   });
 
-  it("loads account preference before opening startup tips and syncs profile toggle", () => {
+  it("loads account preference before opening startup tips and syncs settings toggle", () => {
     const app = fs.readFileSync(path.join(here, "../src/App.tsx"), "utf8");
     for (const marker of [
       "StartupTipsModal",
@@ -219,12 +219,15 @@ describe("startup tips helpers and copy", () => {
       "patchPreferences({ show_tips_on_startup: enabled })",
       "patchPreferences({ show_tips_on_startup: local })",
       "accountValue !== local",
-      'testID="profile-preferences"',
-      'testID="profile-show-tips"',
-      'testID="profile-preference-error"',
+      'testID="settings-show-tips"',
+      'testID="settings-preference-error"',
+      't("settings.preferences")',
+      't("settings.showTips")',
     ]) {
       assert.ok(app.includes(marker), `App missing ${marker}`);
     }
+    assert.ok(!app.includes('testID="profile-preferences"'), "preference must not live on profile");
+    assert.ok(!app.includes('testID="profile-show-tips"'), "profile toggle must be removed");
     const authIndex = app.indexOf("const token = await getAccessToken();");
     const openIndex = app.indexOf("if (next) setTipsOpen(true);");
     assert.ok(authIndex >= 0 && openIndex > authIndex, "startup tips must wait for account load");

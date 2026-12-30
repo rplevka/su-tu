@@ -31,6 +31,9 @@ describe("mobile achievement badges", () => {
       "achievements.showLess",
       "showAllRivers",
       "showAllActivity",
+      "ACHIEVEMENT_COLLAPSED_LIMIT = 10",
+      "topAchievements(activeRivers, ACHIEVEMENT_COLLAPSED_LIMIT)",
+      "topAchievements(activeActivities, ACHIEVEMENT_COLLAPSED_LIMIT)",
       "activityProgressLabel",
       "achievementTitle",
       "achievementDetail",
@@ -54,6 +57,14 @@ describe("mobile achievement badges", () => {
       src.indexOf('testID="profile-achievements-card"') <
         src.indexOf('testID="leaderboard-top"'),
     );
+  });
+
+  it("caps collapsed achievement grids to ten items", async () => {
+    const helpers = await import("../../../packages/shared/src/achievements.ts");
+    assert.deepEqual(helpers.topAchievements([1, 2, 3], 2), [1, 2]);
+    assert.equal(helpers.topAchievements(Array.from({ length: 14 }, (_, i) => i)).length, 10);
+    assert.deepEqual(helpers.topAchievements([1, 2], 10), [1, 2]);
+    assert.deepEqual(helpers.topAchievements([1, 2], 0), []);
   });
 
   it("renders remote badge artwork as SVG, not raster Image", () => {

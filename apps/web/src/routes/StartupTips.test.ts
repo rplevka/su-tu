@@ -21,8 +21,11 @@ const hook = fs.readFileSync(
   path.join(webRoot, "src", "hooks", "useTipsPreference.ts"),
   "utf8",
 );
+const settingsSheet = fs.readFileSync(
+  path.join(webRoot, "src", "components", "SettingsSheet.tsx"),
+  "utf8",
+);
 const mapCss = fs.readFileSync(path.join(webRoot, "src", "styles", "map.css"), "utf8");
-const profileCss = fs.readFileSync(path.join(webRoot, "src", "styles", "profile.css"), "utf8");
 
 describe("web startup tips", () => {
   it("shows the dialog once after the account preference is ready", () => {
@@ -117,15 +120,20 @@ describe("web startup tips", () => {
     expect(hook).toContain("setError(true)");
   });
 
-  it("offers the re-enable preference on the profile page", () => {
-    expect(profilePage).toContain(
-      "useTipsPreference({ authed, me: meQ.data, meLoading: meQ.isLoading })",
-    );
-    expect(profilePage).toContain('data-testid="profile-preferences"');
-    expect(profilePage).toContain('data-testid="profile-show-tips"');
-    expect(profilePage).toContain("profile.preferences");
-    expect(profilePage).toContain("profile.showTips");
-    expect(profilePage).toContain("profile-preference-error");
-    expect(profileCss).toContain(".profile-preference");
+  it("offers the re-enable preference in the settings sheet, not the profile", () => {
+    expect(mapPage).toContain("showTipsOnStartup={tipsPref.showTips}");
+    expect(mapPage).toContain("tipsSaving={tipsPref.saving}");
+    expect(mapPage).toContain("tipsError={tipsPref.error}");
+    expect(mapPage).toContain("onShowTipsOnStartupChange");
+    expect(settingsSheet).toContain('data-testid="settings-show-tips"');
+    expect(settingsSheet).toContain("settings.preferences");
+    expect(settingsSheet).toContain("settings.showTips");
+    expect(settingsSheet).toContain("settings-preference-error");
+    expect(settingsSheet).toContain("disabled={tipsSaving}");
+    expect(mapCss).toContain(".settings-preference");
+    expect(profilePage).not.toContain("useTipsPreference");
+    expect(profilePage).not.toContain("PreferencesCard");
+    expect(profilePage).not.toContain("profile-preferences");
+    expect(profilePage).not.toContain("profile-show-tips");
   });
 });

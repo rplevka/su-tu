@@ -39,6 +39,7 @@ import {
   haversineMeters,
   sortAchievementsByCompletion,
   t as tr,
+  topAchievements,
   type Locale,
 } from "@su-tu/shared";
 import { SvgUri } from "react-native-svg";
@@ -110,6 +111,8 @@ import {
 } from "./lib/api";
 
 type Tab = "map" | "list" | "profile";
+
+const ACHIEVEMENT_COLLAPSED_LIMIT = 10;
 
 const INITIAL_BBOX = bboxFromRegion(CZ_INITIAL_REGION);
 
@@ -1040,8 +1043,9 @@ export default function App() {
     target: river.total,
   }));
   const activeRivers = allRivers.filter((river) => river.earned || river.collected > 0);
-  const visibleRivers = showAllRivers ? allRivers : activeRivers;
-  const hiddenRiverCount = allRivers.length - activeRivers.length;
+  const collapsedRivers = topAchievements(activeRivers, ACHIEVEMENT_COLLAPSED_LIMIT);
+  const visibleRivers = showAllRivers ? allRivers : collapsedRivers;
+  const hiddenRiverCount = allRivers.length - collapsedRivers.length;
   const allActivities = sortAchievementsByCompletion(
     achievements?.activities ?? [],
     (activity) => ({ value: activity.value, target: activity.target }),
@@ -1049,8 +1053,9 @@ export default function App() {
   const activeActivities = allActivities.filter(
     (activity) => activity.earned || activity.value > 0,
   );
-  const visibleActivities = showAllActivity ? allActivities : activeActivities;
-  const hiddenActivityCount = allActivities.length - activeActivities.length;
+  const collapsedActivities = topAchievements(activeActivities, ACHIEVEMENT_COLLAPSED_LIMIT);
+  const visibleActivities = showAllActivity ? allActivities : collapsedActivities;
+  const hiddenActivityCount = allActivities.length - collapsedActivities.length;
 
   const visitHistory = useMemo(() => {
     // In-memory only - joins already fetched visits with the already loaded
@@ -1340,23 +1345,6 @@ export default function App() {
                 ) : null}
               </View>
             ) : null}
-            <View style={styles.statsBox} testID="profile-preferences">
-              <Text style={styles.statsText}>{t("profile.preferences")}</Text>
-              <View style={styles.prefRow}>
-                <Text style={styles.statsText}>{t("profile.showTips")}</Text>
-                <Switch
-                  value={showTipsOnStartup}
-                  onValueChange={(enabled) => void handleSetShowTips(enabled)}
-                  disabled={tipsPrefSaving}
-                  testID="profile-show-tips"
-                />
-              </View>
-              {tipsPrefError ? (
-                <Text style={styles.errorText} testID="profile-preference-error">
-                  {tipsPrefError}
-                </Text>
-              ) : null}
-            </View>
             {statsLoading && !stats ? (
               <View style={styles.statsBox} testID="stats-loading">
                 <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
@@ -2249,6 +2237,21 @@ export default function App() {
                 </Text>
               </TouchableOpacity>
             </View>
+            <Text style={styles.sheetLabel}>{t("settings.preferences")}</Text>
+            <View style={styles.prefRow}>
+              <Text style={styles.sheetRowText}>{t("settings.showTips")}</Text>
+              <Switch
+                value={showTipsOnStartup}
+                onValueChange={(enabled) => void handleSetShowTips(enabled)}
+                disabled={tipsPrefSaving}
+                testID="settings-show-tips"
+              />
+            </View>
+            {tipsPrefError ? (
+              <Text style={styles.errorText} testID="settings-preference-error">
+                {tipsPrefError}
+              </Text>
+            ) : null}
             <TouchableOpacity
               style={styles.sheetRow}
               onPress={() => {

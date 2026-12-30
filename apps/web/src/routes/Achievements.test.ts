@@ -10,7 +10,7 @@ import {
   activityProgressLabel,
   podiumTitle,
 } from "../lib/achievements";
-import { cs, en, type I18nKey } from "@su-tu/shared";
+import { cs, en, topAchievements, type I18nKey } from "@su-tu/shared";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../../..");
@@ -221,6 +221,13 @@ describe("achievements profile surface", () => {
     expect(profile).toContain("achievements-show-more-activity");
     expect(profile).toContain("showAllRivers");
     expect(profile).toContain("showAllActivity");
+    expect(profile).toContain("ACHIEVEMENT_COLLAPSED_LIMIT = 10");
+    expect(profile).toContain("topAchievements(activeRivers, ACHIEVEMENT_COLLAPSED_LIMIT)");
+    expect(profile).toContain("topAchievements(activeActivities, ACHIEVEMENT_COLLAPSED_LIMIT)");
+    expect(profile).toContain("const hiddenRiverCount = rivers.length - collapsedRivers.length;");
+    expect(profile).toContain(
+      "const hiddenActivityCount = activities.length - collapsedActivities.length;",
+    );
     expect(profile).toContain("activityProgressLabel");
     expect(profile).toContain("activity.description");
     expect(profile).toContain("activity.description_en");
@@ -238,6 +245,17 @@ describe("achievements profile surface", () => {
       profile.indexOf("profile-points-card"),
     );
     expect(profile.indexOf("achievements-card")).toBeLessThan(profile.indexOf("stats-card"));
+  });
+
+  it("caps default achievements grids to ten most completed items", () => {
+    expect(topAchievements([1, 2, 3], 2)).toEqual([1, 2]);
+    expect(topAchievements(Array.from({ length: 14 }, (_, i) => i))).toHaveLength(10);
+    expect(topAchievements([1, 2], 10)).toEqual([1, 2]);
+    expect(topAchievements([1, 2], 0)).toEqual([]);
+    const profile = read("routes/ProfilePage.tsx");
+    expect(profile).toContain("ACHIEVEMENT_COLLAPSED_LIMIT = 10");
+    expect(profile).toContain("topAchievements(activeRivers, ACHIEVEMENT_COLLAPSED_LIMIT)");
+    expect(profile).toContain("topAchievements(activeActivities, ACHIEVEMENT_COLLAPSED_LIMIT)");
   });
 
   it("fetches the authenticated achievements endpoint", async () => {

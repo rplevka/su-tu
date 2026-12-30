@@ -673,6 +673,12 @@ export function MapPage() {
         onClose={() => setSheets(closeMapSheets())}
         authed={authed}
         isAdmin={isAdmin}
+        showTipsOnStartup={tipsPref.showTips}
+        tipsSaving={tipsPref.saving}
+        tipsError={tipsPref.error}
+        onShowTipsOnStartupChange={(enabled) => {
+          void tipsPref.setShowTips(enabled);
+        }}
       />
 
       {sheets.list && (
