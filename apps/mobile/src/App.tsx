@@ -200,6 +200,13 @@ export default function App() {
 
   const { position, error: locationError, loading: locating, locate } = useLocation();
 
+  const autoLocatedRef = useRef(false);
+  useEffect(() => {
+    if (autoLocatedRef.current) return;
+    autoLocatedRef.current = true;
+    void locate();
+  }, [locate]);
+
   useEffect(() => {
     let cancelled = false;
     fetchCategories()

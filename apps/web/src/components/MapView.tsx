@@ -157,6 +157,7 @@ export function MapView({
   const onCompassToggleRef = useRef(onCompassToggle);
   const prevFollowingRef = useRef(false);
   const zoomOnNextFollowRef = useRef(false);
+  const autoCenteredRef = useRef(false);
   const fixOriginalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const fixTargetMarkerRef = useRef<maplibregl.Marker | null>(null);
   const updateClustersRef = useRef<(zoom: number) => void>(() => {});
@@ -935,6 +936,20 @@ export function MapView({
       essential: true,
     });
   }, [following, userPosition, styleReady]);
+
+  // Startup auto-locate centers once on the first fix without entering follow mode.
+  useEffect(() => {
+    if (!mapRef.current || !styleReady || !userPosition) return;
+    if (autoCenteredRef.current) return;
+    autoCenteredRef.current = true;
+    if (following) return;
+    mapRef.current.easeTo({
+      center: [userPosition.lon, userPosition.lat],
+      zoom: Math.max(mapRef.current.getZoom(), 14),
+      duration: 400,
+      essential: true,
+    });
+  }, [userPosition, following, styleReady]);
 
   function updateClusters(zoom: number) {
     if (!mapRef.current) return;

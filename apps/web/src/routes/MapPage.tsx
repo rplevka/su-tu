@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MapView } from "../components/MapView";
@@ -182,6 +182,13 @@ export function MapPage() {
     setFollowing(true);
     locate();
   }, [following, locate]);
+
+  const autoLocateRanRef = useRef(false);
+  useEffect(() => {
+    if (autoLocateRanRef.current) return;
+    autoLocateRanRef.current = true;
+    locate();
+  }, [locate]);
 
   const handleRotatePress = useCallback(() => {
     const next = !rotateMap;
