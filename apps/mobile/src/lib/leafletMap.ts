@@ -130,6 +130,9 @@ export function leafletHtml(
     preferCanvas: false,
     minZoom: 1,
     maxZoom: 19,
+    zoomSnap: 0,
+    zoomAnimation: true,
+    fadeAnimation: true,
     rotate: true,
     rotateControl: false,
     dragRotate: false,
@@ -164,14 +167,28 @@ export function leafletHtml(
 
   function syncZoomControls() {
     var z = map.getZoom();
-    zoomSlider.value = String(z);
+    zoomSlider.value = String(Math.round(z));
     zoomInBtn.disabled = z >= map.getMaxZoom();
     zoomOutBtn.disabled = z <= map.getMinZoom();
   }
+  function nextZoomStep(increase) {
+    if (increase) {
+      return Math.min(map.getMaxZoom(), Math.floor(map.getZoom() + 1e-6) + 1);
+    }
+    return Math.max(map.getMinZoom(), Math.ceil(map.getZoom() - 1e-6) - 1);
+  }
   zoomSlider.min = String(map.getMinZoom());
   zoomSlider.max = String(map.getMaxZoom());
-  zoomInBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomIn(1, { animate: true, duration: 0.2 }); });
-  zoomOutBtn.addEventListener("click", function (e) { e.stopPropagation(); map.zoomOut(1, { animate: true, duration: 0.2 }); });
+  zoomInBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var target = nextZoomStep(true);
+    if (target !== map.getZoom()) map.setZoom(target, { animate: true, duration: 0.2 });
+  });
+  zoomOutBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    var target = nextZoomStep(false);
+    if (target !== map.getZoom()) map.setZoom(target, { animate: true, duration: 0.2 });
+  });
   zoomSlider.addEventListener("input", function (e) { map.setZoom(Number(e.target.value), { animate: true, duration: 0.18 }); });
   zoomPanel.addEventListener("click", function (e) { e.stopPropagation(); });
   zoomPanel.addEventListener("touchstart", function (e) { e.stopPropagation(); }, { passive: true });
@@ -192,6 +209,45 @@ export function leafletHtml(
     }
     return null;
   }
+  function clampZoom(value) {
+    return Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), value));
+  }
+  function cancelSlideFrame() {
+    if (slideGesture && slideGesture.frame != null) {
+      cancelAnimationFrame(slideGesture.frame);
+      slideGesture.frame = null;
+    }
+  }
+  function finishSlideZoom() {
+    if (!slideGesture || !slideGesture.zooming) return;
+    cancelSlideFrame();
+    slideGesture.zooming = false;
+    var center = slideGesture.center;
+    var zoom = clampZoom(slideGesture.targetZoom);
+    if (map.options.zoomAnimation) {
+      map._animateZoom(center, zoom, true, map.options.zoomSnap);
+    } else {
+      map._resetView(center, zoom);
+    }
+  }
+  function scheduleSlideZoom(nextZoom) {
+    if (!slideGesture) return;
+    if (!slideGesture.zooming) {
+      slideGesture.zooming = true;
+      map._stop();
+      slideGesture.center = map.getCenter();
+      slideGesture.targetZoom = map.getZoom();
+      map._moveStart(true, false);
+    }
+    slideGesture.targetZoom = nextZoom;
+    if (slideGesture.frame != null) return;
+    slideGesture.frame = requestAnimationFrame(function () {
+      if (!slideGesture) return;
+      slideGesture.frame = null;
+      if (!slideGesture.zooming) return;
+      map._move(slideGesture.center, clampZoom(slideGesture.targetZoom), { pinch: true, round: false });
+    });
+  }
   function endSlideGesture(event) {
     if (!slideGesture) return;
     if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
@@ -200,7 +256,8 @@ export function leafletHtml(
         event.preventDefault();
         event.stopImmediatePropagation();
       }
-      if (slideGesture.draggingWasEnabled) map.dragging.enable();
+      finishSlideZoom();
+      if (slideGesture && slideGesture.draggingWasEnabled) map.dragging.enable();
       suppressClickUntil = Date.now() + 400;
     }
     slideGesture = null;
@@ -218,11 +275,16 @@ export function leafletHtml(
         startY: touch.clientY,
         startZoom: map.getZoom(),
         active: false,
+        zooming: false,
+        center: null,
+        targetZoom: map.getZoom(),
+        frame: null,
         draggingWasEnabled: map.dragging.enabled()
       };
       holdTimer = setTimeout(function () {
         if (!slideGesture) return;
         slideGesture.active = true;
+        map._stop();
         map.dragging.disable();
       }, 220);
     }
@@ -243,11 +305,10 @@ export function leafletHtml(
     if (slideGesture.active) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      var nextZoom = Math.max(
-        map.getMinZoom(),
-        Math.min(map.getMaxZoom(), Math.round(slideGesture.startZoom + dy / 45))
-      );
-      if (nextZoom !== map.getZoom()) map.setZoom(nextZoom, { animate: true, duration: 0.12 });
+      var nextZoom = clampZoom(slideGesture.startZoom + dy / 45);
+      if (Math.abs(nextZoom - slideGesture.targetZoom) > 1e-6) {
+        scheduleSlideZoom(nextZoom);
+      }
     }
   }, { passive: false, capture: true });
   mapContainer.addEventListener("touchend", function (event) {
