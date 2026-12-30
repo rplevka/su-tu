@@ -8,6 +8,8 @@ import { FilterSheet, type CollectedFilter } from "../components/FilterSheet";
 import { SettingsSheet } from "../components/SettingsSheet";
 import { ListPanel } from "../components/ListPanel";
 import { FloatingControl } from "../components/FloatingControl";
+import { StartupTipsDialog } from "../components/StartupTipsDialog";
+import { useTipsPreference } from "../hooks/useTipsPreference";
 import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS, mapSheetsOpen } from "../components/sheetStack";
 import { userMessage } from "../lib/errors";
 import { useI18n } from "../i18n/LanguageContext";
@@ -32,6 +34,8 @@ import {
   sortPoisForList,
 } from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
+
+let startupTipsHandled = false;
 
 export function MapPage() {
   const { t } = useI18n();
@@ -110,6 +114,14 @@ export function MapPage() {
     retry: false,
   });
   const isAdmin = meQuery.data?.role === "admin";
+  const tipsPref = useTipsPreference({ authed, me: meQuery.data, meLoading: meQuery.isLoading });
+  const [tipsOpen, setTipsOpen] = useState(false);
+  useEffect(() => {
+    if (!tipsPref.ready || startupTipsHandled) return;
+    if (poiParam || selected || selectedCandidate || mapSheetsOpen(sheets)) return;
+    startupTipsHandled = true;
+    if (tipsPref.showTips) setTipsOpen(true);
+  }, [tipsPref.ready, tipsPref.showTips, poiParam, selected, selectedCandidate, sheets]);
   const activeProvider = getActiveProvider();
   const candidatePointsQuery = useQuery({
     queryKey: ["admin", "staging", "candidates"],
@@ -684,6 +696,16 @@ export function MapPage() {
         onReject={() => void handleCandidateReview("reject")}
         busy={candidateBusy}
         error={candidateError}
+      />
+
+      <StartupTipsDialog
+        open={tipsOpen}
+        onClose={() => setTipsOpen(false)}
+        showOnStartup={tipsPref.showTips}
+        saving={tipsPref.saving}
+        onShowOnStartupChange={(enabled) => {
+          void tipsPref.setShowTips(enabled);
+        }}
       />
     </div>
   );

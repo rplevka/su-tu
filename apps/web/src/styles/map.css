@@ -1132,3 +1132,65 @@
 .maplibregl-ctrl-group button.maplibregl-ctrl-compass--active {
   background-color: #dbeafe;
 }
+
+.tips-sheet .sheet__content {
+  max-height: min(70dvh, 640px);
+  overflow-y: auto;
+}
+
+.tips-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tips-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tips-item {
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.tips-item__title {
+  margin: 0 0 4px;
+  color: var(--color-ink);
+  font-size: var(--text-14);
+  font-weight: var(--weight-heavy);
+}
+
+.tips-item__body {
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--text-13);
+  line-height: 1.45;
+}
+
+.tips-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control-size);
+  color: var(--color-ink);
+  font-size: var(--text-14);
+  cursor: pointer;
+}
+
+.tips-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-primary);
+}
+
+.tips-done {
+  align-self: stretch;
+  min-height: var(--control-size);
+}

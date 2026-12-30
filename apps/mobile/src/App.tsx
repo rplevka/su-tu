@@ -27,6 +27,7 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -42,6 +43,7 @@ import {
 } from "@su-tu/shared";
 import { SvgUri } from "react-native-svg";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
+import { StartupTipsModal } from "./components/StartupTipsModal";
 import { FunnelIcon, GearIcon } from "./components/MapIcons";
 import { useLocation } from "./hooks/useLocation";
 import { usePendingVisitSync } from "./hooks/usePendingVisitSync";
@@ -53,6 +55,13 @@ import {
   persistUnits,
   type Units,
 } from "./lib/units";
+import {
+  loadStoredShowTips,
+  loadStoredShowTipsPendingSync,
+  persistShowTips,
+  persistShowTipsPendingSync,
+  resolveStartupTipsPreference,
+} from "./lib/tipsPreference";
 import {
   bboxFromRegion,
   buildVisitHistory,
@@ -80,9 +89,11 @@ import {
   assetUrl,
   avatarUrl,
   deleteAvatar,
+  getAccessToken,
   login,
   logout,
   patchMe,
+  patchPreferences,
   register,
   uploadAvatar,
   type Category,
@@ -133,6 +144,11 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>("map");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showTipsOnStartup, setShowTipsOnStartupState] = useState(true);
+  const [tipsOpen, setTipsOpen] = useState(false);
+  const [tipsPrefSaving, setTipsPrefSaving] = useState(false);
+  const [tipsPrefError, setTipsPrefError] = useState<string | null>(null);
+  const tipsStartupHandledRef = useRef(false);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [collectedFilter, setCollectedFilter] = useState<CollectedFilter>("all");
@@ -206,6 +222,56 @@ export default function App() {
     autoLocatedRef.current = true;
     void locate();
   }, [locate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadStartupTips() {
+      const local = await loadStoredShowTips();
+      const pendingSync = await loadStoredShowTipsPendingSync();
+      let next = local ?? true;
+      try {
+        const token = await getAccessToken();
+        if (token) {
+          const me = await fetchMe();
+          if (cancelled) return;
+          setProfile(me);
+          const accountPrefs = me.preferences;
+          const accountValue = accountPrefs?.show_tips_on_startup;
+          next = resolveStartupTipsPreference({
+            pendingSync,
+            localValue: local,
+            accountLoaded: true,
+            accountValue,
+          });
+          if (pendingSync && local !== null && accountValue !== local) {
+            try {
+              const updated = await patchPreferences({ show_tips_on_startup: local });
+              if (cancelled) return;
+              setProfile(updated);
+              await persistShowTipsPendingSync(false);
+            } catch {
+              // Keep the local override pending until a later sync succeeds.
+            }
+          } else {
+            await persistShowTips(next);
+            await persistShowTipsPendingSync(false);
+          }
+        }
+      } catch {
+        // Fall back to the device-local preference when profile sync fails.
+      }
+      if (cancelled) return;
+      setShowTipsOnStartupState(next);
+      if (!tipsStartupHandledRef.current) {
+        tipsStartupHandledRef.current = true;
+        if (next) setTipsOpen(true);
+      }
+    }
+    void loadStartupTips();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -579,6 +645,31 @@ export default function App() {
       setEditBusy(false);
     }
   }, [editName, editBusy, t]);
+
+  const handleSetShowTips = useCallback(
+    async (enabled: boolean) => {
+      if (tipsPrefSaving) return;
+      setShowTipsOnStartupState(enabled);
+      setTipsPrefError(null);
+      await persistShowTips(enabled);
+      if (!profile) {
+        await persistShowTipsPendingSync(false);
+        return;
+      }
+      setTipsPrefSaving(true);
+      await persistShowTipsPendingSync(true);
+      try {
+        const updated = await patchPreferences({ show_tips_on_startup: enabled });
+        setProfile(updated);
+        await persistShowTipsPendingSync(false);
+      } catch {
+        setTipsPrefError(t("error.saveFailed"));
+      } finally {
+        setTipsPrefSaving(false);
+      }
+    },
+    [profile, t, tipsPrefSaving],
+  );
 
   const handlePickAvatar = useCallback(async () => {
     if (avatarBusy) return;
@@ -1249,6 +1340,23 @@ export default function App() {
                 ) : null}
               </View>
             ) : null}
+            <View style={styles.statsBox} testID="profile-preferences">
+              <Text style={styles.statsText}>{t("profile.preferences")}</Text>
+              <View style={styles.prefRow}>
+                <Text style={styles.statsText}>{t("profile.showTips")}</Text>
+                <Switch
+                  value={showTipsOnStartup}
+                  onValueChange={(enabled) => void handleSetShowTips(enabled)}
+                  disabled={tipsPrefSaving}
+                  testID="profile-show-tips"
+                />
+              </View>
+              {tipsPrefError ? (
+                <Text style={styles.errorText} testID="profile-preference-error">
+                  {tipsPrefError}
+                </Text>
+              ) : null}
+            </View>
             {statsLoading && !stats ? (
               <View style={styles.statsBox} testID="stats-loading">
                 <Text style={styles.statsText}>{t("profile.loadingStats")}</Text>
@@ -2165,6 +2273,16 @@ export default function App() {
           </View>
         </View>
       </Modal>
+      <StartupTipsModal
+        visible={tipsOpen}
+        onClose={() => setTipsOpen(false)}
+        showOnStartup={showTipsOnStartup}
+        saving={tipsPrefSaving}
+        onChangeShowOnStartup={(enabled) => {
+          void handleSetShowTips(enabled);
+        }}
+        locale={locale}
+      />
     </SafeAreaView>
   );
 }
@@ -2445,6 +2563,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8fafc",
   },
   statsText: { fontSize: 13, color: "#334155", marginTop: 2 },
+  prefRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    marginTop: 8,
+  },
   achievementsSubhead: {
     fontSize: 13,
     fontWeight: "700",
