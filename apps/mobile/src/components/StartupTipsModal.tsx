@@ -1,5 +1,12 @@
+import { useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { t as tr, type I18nKey, type Locale } from "@su-tu/shared";
+import {
+  moveTipIndex,
+  t as tr,
+  tipCounter,
+  type I18nKey,
+  type Locale,
+} from "@su-tu/shared";
 
 const TIPS: { title: I18nKey; body: I18nKey }[] = [
   { title: "tips.rotateTitle", body: "tips.rotateBody" },
@@ -28,6 +35,11 @@ export function StartupTipsModal({
   saving = false,
 }: StartupTipsModalProps) {
   const t = (key: I18nKey) => tr(locale, key);
+  const [current, setCurrent] = useState(0);
+  useEffect(() => {
+    if (visible) setCurrent(0);
+  }, [visible]);
+  const tip = TIPS[current] ?? TIPS[0];
   return (
     <Modal
       visible={visible}
@@ -44,12 +56,38 @@ export function StartupTipsModal({
             keyboardShouldPersistTaps="handled"
           >
             <Text style={styles.title}>{t("tips.title")}</Text>
-            {TIPS.map((tip) => (
-              <View key={tip.title} style={styles.item}>
-                <Text style={styles.itemTitle}>{t(tip.title)}</Text>
-                <Text style={styles.itemBody}>{t(tip.body)}</Text>
-              </View>
-            ))}
+            <View key={tip.title} style={styles.item}>
+              <Text style={styles.itemTitle}>{t(tip.title)}</Text>
+              <Text style={styles.itemBody}>{t(tip.body)}</Text>
+            </View>
+            <View style={styles.navRow}>
+              <TouchableOpacity
+                style={[styles.navButton, current === 0 && styles.navButtonDisabled]}
+                onPress={() => setCurrent((index) => moveTipIndex(index, -1, TIPS.length))}
+                disabled={current === 0}
+                accessibilityRole="button"
+                accessibilityLabel={t("tips.prev")}
+                testID="tips-prev"
+              >
+                <Text style={styles.navButtonText}>←</Text>
+              </TouchableOpacity>
+              <Text style={styles.counter} testID="tips-counter">
+                {tipCounter(current, TIPS.length)}
+              </Text>
+              <TouchableOpacity
+                style={[
+                  styles.navButton,
+                  current === TIPS.length - 1 && styles.navButtonDisabled,
+                ]}
+                onPress={() => setCurrent((index) => moveTipIndex(index, 1, TIPS.length))}
+                disabled={current === TIPS.length - 1}
+                accessibilityRole="button"
+                accessibilityLabel={t("tips.next")}
+                testID="tips-next"
+              >
+                <Text style={styles.navButtonText}>→</Text>
+              </TouchableOpacity>
+            </View>
             <TouchableOpacity
               style={styles.checkRow}
               onPress={() => onChangeShowOnStartup(!showOnStartup)}
@@ -104,6 +142,27 @@ const styles = StyleSheet.create({
   },
   itemTitle: { fontSize: 14, fontWeight: "700", color: "#0f172a", marginBottom: 3 },
   itemBody: { fontSize: 13, lineHeight: 18, color: "#334155" },
+  navRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  navButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 22,
+    backgroundColor: "#ffffff",
+  },
+  navButtonDisabled: { opacity: 0.35 },
+  navButtonText: { fontSize: 20, lineHeight: 22, color: "#0f172a" },
+  counter: { minWidth: 44, textAlign: "center", fontSize: 13, fontWeight: "700", color: "#64748b" },
   checkRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -34,6 +34,13 @@ import {
   sortPoisForList,
 } from "../lib/clustering";
 import { getActiveProvider } from "../lib/mapProviders";
+import {
+  INITIAL_ROTATION_STATE,
+  needsHeadingPermission,
+  toggleHeadingUp,
+  toggleRotationLock,
+  type RotationLockState,
+} from "../lib/rotationLock";
 
 let startupTipsHandled = false;
 
@@ -64,7 +71,8 @@ export function MapPage() {
   const [fixError, setFixError] = useState<string | null>(null);
   const [fixSuccess, setFixSuccess] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
-  const [rotateMap, setRotateMap] = useState(false);
+  const [rotation, setRotation] = useState<RotationLockState>(INITIAL_ROTATION_STATE);
+  const { rotationLocked, rotateMap } = rotation;
   const queryClient = useQueryClient();
 
   const collected: CollectedFilter = ["all", "collected", "not_collected"].includes(collectedParam)
@@ -203,10 +211,16 @@ export function MapPage() {
   }, [locate]);
 
   const handleRotatePress = useCallback(() => {
-    const next = !rotateMap;
-    setRotateMap(next);
-    if (next) void requestPermission();
-  }, [requestPermission, rotateMap]);
+    const next = toggleHeadingUp(rotation);
+    if (needsHeadingPermission(rotation, next)) void requestPermission();
+    setRotation(next);
+  }, [requestPermission, rotation]);
+
+  const handleRotationLockToggle = useCallback(() => {
+    const next = toggleRotationLock(rotation);
+    if (needsHeadingPermission(rotation, next)) void requestPermission();
+    setRotation(next);
+  }, [requestPermission, rotation]);
 
   const focusOnPoi = useCallback((poi: PoiFeature) => {
     setFollowing(false);
@@ -472,8 +486,10 @@ export function MapPage() {
         userPosition={userPos}
         following={following}
         heading={heading}
-        rotateMap={rotateMap}
-        onCompassToggle={handleRotatePress}
+        rotateMap={rotation.rotateMap}
+        rotationLocked={rotation.rotationLocked}
+        compassLabel={rotationLocked ? t("map.unlockRotation") : t("map.lockRotation")}
+        onCompassToggle={handleRotationLockToggle}
         onUserDragStart={stopFollowing}
         onBoundsChange={handleBoundsChange}
         visitedIds={visitedIds}

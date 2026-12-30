@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { moveTipIndex, tipCounter } from "@su-tu/shared";
 import { useI18n } from "../i18n/LanguageContext";
 import { Sheet } from "./Sheet";
 
@@ -26,6 +28,11 @@ export function StartupTipsDialog({
   saving = false,
 }: StartupTipsDialogProps) {
   const { t } = useI18n();
+  const [current, setCurrent] = useState(0);
+  useEffect(() => {
+    if (open) setCurrent(0);
+  }, [open]);
+  const [titleKey, bodyKey] = TIP_KEYS[current] ?? TIP_KEYS[0];
 
   return (
     <Sheet
@@ -37,13 +44,36 @@ export function StartupTipsDialog({
     >
       <div className="tips-dialog" data-testid="startup-tips-dialog">
         <ul className="tips-list">
-          {TIP_KEYS.map(([titleKey, bodyKey]) => (
-            <li key={titleKey} className="tips-item">
-              <h3 className="tips-item__title">{t(titleKey)}</h3>
-              <p className="tips-item__body">{t(bodyKey)}</p>
-            </li>
-          ))}
+          <li key={titleKey} className="tips-item">
+            <h3 className="tips-item__title">{t(titleKey)}</h3>
+            <p className="tips-item__body">{t(bodyKey)}</p>
+          </li>
         </ul>
+        <div className="tips-nav">
+          <button
+            type="button"
+            className="tips-nav__btn"
+            onClick={() => setCurrent((index) => moveTipIndex(index, -1, TIP_KEYS.length))}
+            disabled={current === 0}
+            aria-label={t("tips.prev")}
+            data-testid="tips-prev"
+          >
+            ←
+          </button>
+          <span className="tips-nav__counter" data-testid="tips-counter">
+            {tipCounter(current, TIP_KEYS.length)}
+          </span>
+          <button
+            type="button"
+            className="tips-nav__btn"
+            onClick={() => setCurrent((index) => moveTipIndex(index, 1, TIP_KEYS.length))}
+            disabled={current === TIP_KEYS.length - 1}
+            aria-label={t("tips.next")}
+            data-testid="tips-next"
+          >
+            →
+          </button>
+        </div>
         <label className="tips-check">
           <input
             type="checkbox"

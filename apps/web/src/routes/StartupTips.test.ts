@@ -41,7 +41,7 @@ describe("web startup tips", () => {
     expect(mapPage).toContain("saving={tipsPref.saving}");
   });
 
-  it("renders all five tips with the persisted do-not-show checkbox", () => {
+  it("renders one tip at a time with numbered arrows", () => {
     const html = renderToStaticMarkup(
       createElement(StartupTipsDialog, {
         open: true,
@@ -53,7 +53,14 @@ describe("web startup tips", () => {
     expect(html).toContain('role="dialog"');
     expect(html).toContain('data-testid="startup-tips-dialog"');
     expect(html).toContain("Kompas a sever");
-    expect(html.split('class="tips-item"').length - 1).toBe(5);
+    expect(html).not.toContain("Měření vzdálenosti");
+    expect(html.split('class="tips-item"').length - 1).toBe(1);
+    expect(html).toContain('data-testid="tips-counter"');
+    expect(html).toContain(">1/5<");
+    expect(html).toContain('data-testid="tips-prev"');
+    expect(html).toContain('data-testid="tips-next"');
+    expect(html).toContain("aria-label=\"Předchozí tip\"");
+    expect(html).toContain("aria-label=\"Další tip\"");
     expect(html).toContain('data-testid="tips-dont-show"');
     expect(html).toContain('data-testid="tips-done"');
     expect(html).not.toContain(" checked");
@@ -78,11 +85,20 @@ describe("web startup tips", () => {
         }),
       ),
     ).toBe("");
-    expect(dialog).toContain('data-testid="startup-tips-dialog"');
+    expect(dialog).toContain("useState(0)");
+    expect(dialog).toContain("moveTipIndex");
+    expect(dialog).toContain("tipCounter");
+    expect(dialog).toContain("TIP_KEYS[current]");
+    expect(dialog).toContain("disabled={current === 0}");
+    expect(dialog).toContain("disabled={current === TIP_KEYS.length - 1}");
+    expect(dialog).toContain('data-testid="tips-prev"');
+    expect(dialog).toContain('data-testid="tips-next"');
+    expect(dialog).toContain('data-testid="tips-counter"');
     expect(dialog).toContain("disabled={saving}");
     expect(dialog).toContain("checked={!showOnStartup}");
     expect(mapCss).toContain(".tips-sheet");
     expect(mapCss).toContain(".tips-list");
+    expect(mapCss).toContain(".tips-nav");
   });
 
   it("persists locally, syncs the account preference, and keeps pending local fallback", () => {

@@ -18,6 +18,8 @@ const requiredKeys = [
   "tips.title",
   "tips.close",
   "tips.dontShow",
+  "tips.prev",
+  "tips.next",
   "tips.rotateTitle",
   "tips.rotateBody",
   "tips.measureTitle",
@@ -142,6 +144,16 @@ describe("startup tips helpers and copy", () => {
     }
   });
 
+  it("moves one tip at a time with counter and boundary-disabled arrows", async () => {
+    const helpers = await import("../../../packages/shared/src/tips.ts");
+    assert.equal(helpers.moveTipIndex(0, 1, 5), 1);
+    assert.equal(helpers.moveTipIndex(2, -1, 5), 1);
+    assert.equal(helpers.moveTipIndex(0, -1, 5), 0);
+    assert.equal(helpers.moveTipIndex(4, 1, 5), 4);
+    assert.equal(helpers.tipCounter(0, 5), "1/5");
+    assert.equal(helpers.tipCounter(4, 5), "5/5");
+  });
+
   it("renders the mobile startup modal with all tips and checkbox", () => {
     const modalPath = path.join(here, "../src/components/StartupTipsModal.tsx");
     assert.ok(fs.existsSync(modalPath), "missing StartupTipsModal");
@@ -150,6 +162,17 @@ describe("startup tips helpers and copy", () => {
     assert.ok(modal.includes('testID="startup-tips-dialog"'));
     assert.ok(modal.includes('testID="tips-dont-show"'));
     assert.ok(modal.includes('testID="tips-done"'));
+    assert.ok(modal.includes('testID="tips-prev"'), "missing previous tip arrow");
+    assert.ok(modal.includes('testID="tips-next"'), "missing next tip arrow");
+    assert.ok(modal.includes('testID="tips-counter"'), "missing numbered tip counter");
+    assert.ok(modal.includes("current === 0"), "previous arrow boundary missing");
+    assert.ok(modal.includes("current === TIPS.length - 1"), "next arrow boundary missing");
+    assert.ok(modal.includes("moveTipIndex"), "missing shared move helper");
+    assert.ok(modal.includes("tipCounter"), "missing shared counter helper");
+    assert.ok(modal.includes("TIPS[current]"), "modal must render one tip at a time");
+    assert.ok(!modal.includes("TIPS.map("), "modal must not render all tips at once");
+    assert.ok(modal.includes("tips.prev"), "missing previous arrow label");
+    assert.ok(modal.includes("tips.next"), "missing next arrow label");
     assert.ok(modal.includes('accessibilityRole="checkbox"'));
     assert.ok(modal.includes("onChangeShowOnStartup(!showOnStartup)"));
     assert.ok(modal.includes("saving?: boolean"));

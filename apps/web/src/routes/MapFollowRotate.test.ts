@@ -54,7 +54,8 @@ describe("web follow-location mode", () => {
 
 describe("web rotate-map mode", () => {
   it("has a rotate toggle, azimuth badge and heading hook", () => {
-    expect(mapPage).toContain("const [rotateMap, setRotateMap] = useState(false)");
+    expect(mapPage).toContain("useState<RotationLockState>");
+    expect(mapPage).toContain("rotateMap={rotation.rotateMap}");
     expect(mapPage).toContain("handleRotatePress");
     expect(mapPage).toContain('testId="rotate-map-button"');
     expect(mapPage).toContain('data-testid="azimuth-badge"');
@@ -74,7 +75,7 @@ describe("web rotate-map mode", () => {
     expect(mapView).toContain("userMarkerArrowRef");
     expect(mapView).toContain("userPointerRotation");
     expect(mapView).toContain(
-      "const rotation = userPointerRotation(heading, rotateMap) ?? 0;",
+      "const rotation = userPointerRotation(heading, rotateMap && !rotationLocked) ?? 0;",
     );
     expect(mapView).not.toContain('arrow.style.display = "none"');
     expect(mapView).toContain("user-heading-pointer");
