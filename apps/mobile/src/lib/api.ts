@@ -477,8 +477,9 @@ export function getApiBase(): string {
   if (envUrl && envUrl.length > 0) {
     return envUrl.replace(/\/$/, "");
   }
-  // Matches app.json extra.apiUrl for local dev against docker stack
-  return "http://localhost:8000/api/v1";
+  // Expo Go and release builds default to the live API. Local dev overrides
+  // this with EXPO_PUBLIC_API_URL=http://localhost:8000/api/v1.
+  return "https://su-tu.lan.plevka.cz/api/v1";
 }
 
 export async function getAccessToken(): Promise<string | null> {

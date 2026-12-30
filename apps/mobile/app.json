@@ -5,16 +5,17 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "cz.sutu.app",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Location is used to verify you're within X m of a confluence/spring to log a visit. No background tracking. (§9.3)"
+        "NSLocationWhenInUseUsageDescription": "Location is used to verify you're within X m of a confluence/spring to log a visit. No background tracking. (§9.3)",
+        "NSPhotoLibraryUsageDescription": "Allow su-tu to choose a profile photo and attach photos to visit entries."
       }
     },
     "android": {
@@ -37,14 +38,32 @@
       [
         "expo-location",
         {
+          "locationWhenInUsePermission": "Allow su-tu to use your location to log visits to soutoky and prameny.",
           "locationAlwaysAndWhenInUsePermission": "Allow su-tu to use your location to log visits to soutoky and prameny.",
+          "isIosBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
           "androidForegroundServiceIcon": "./assets/notification-icon.png"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow su-tu to choose a profile photo and attach photos to visit entries.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
         }
       ]
     ],
     "extra": {
-      "apiUrl": "http://localhost:8000/api/v1"
+      "apiUrl": "https://su-tu.lan.plevka.cz/api/v1"
     }
   }
 }
