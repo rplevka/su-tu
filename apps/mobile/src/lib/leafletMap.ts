@@ -234,6 +234,7 @@ export function leafletHtml(
     if (!slideGesture) return;
     if (!slideGesture.zooming) {
       slideGesture.zooming = true;
+      map._stop();
       slideGesture.center = map.getCenter();
       slideGesture.targetZoom = map.getZoom();
       map._moveStart(true, false);
@@ -283,6 +284,7 @@ export function leafletHtml(
       holdTimer = setTimeout(function () {
         if (!slideGesture) return;
         slideGesture.active = true;
+        map._stop();
         map.dragging.disable();
       }, 220);
     }
