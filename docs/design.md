@@ -608,7 +608,8 @@ CREATE TABLE users (
   role          TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
   is_active     BOOLEAN NOT NULL DEFAULT TRUE,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  last_login_at TIMESTAMPTZ
+  last_login_at TIMESTAMPTZ,
+  preferences   JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE UNIQUE INDEX ON users (provider, provider_sub) WHERE provider_sub IS NOT NULL;
 
@@ -899,6 +900,7 @@ Order is flexible; dependencies: Schema before APIs; Auth before Visits; POI rea
 | 2026-12-29 | Offline POI collections persist full visit payloads with original captured timestamp and client_uuid in SecureStore (Android Keystore-backed encrypted storage) on mobile and localStorage on web; replay sends `offline: true`, is accepted by the API with a 7-day configurable `offline_max_age_seconds` window instead of the 300s online stale check, and retries automatically on network restoration, app foreground, visibility change, route changes, and periodic timers while retaining 401/403/429/5xx/network failures | Makes offline collection survive app restarts and sync when connectivity returns; storing the capture timestamp as `visited_at` and keeping idempotent `client_uuid` keeps visit history and cooldowns accurate while server validation remains bounded to 7 days for offline replays (client-asserted offline flag is documented as the trust tradeoff) | Yes - tune `offline_max_age_seconds` or add stronger offline attestation later |
 | 2026-12-30 | Mobile supports iOS through Expo Go with SDK 59-aligned Expo modules, live API defaults, location and photo permission strings, Apple Maps external handoff, and foreground navigation and compass fallbacks when Android-only background or heading modules are missing | One Expo codebase keeps Android and iOS parity; Expo Go needs no paid Apple account or Mac, while full iOS background navigation still requires a native build; the fallbacks keep in-app navigation working where expo-location next or SutuHeading is unavailable | Yes - remove fallbacks and require a native build once an Apple Developer account is available |
 | 2026-12-30 | Mobile Leaflet gestures use `zoomSnap: 0` and a rAF-throttled pinch-style `_move` path for continuous fractional double-tap-hold slide zoom, retaining and fading tile levels; +/- and slider keep short animated integer steps | Pinch and slide previously snapped or restarted integer zoom animations, producing visible steps; keeping fractional zoom during gestures with Leaflet's tile retention/fade makes zooming fluid while preserving predictable integer controls | Yes - tune slide sensitivity or fall back to integer snaps if fractional zoom causes tile blur |
+| 2026-12-30 | Store user preferences in a JSONB `users.preferences` column exposed on `GET /me` and merged through authenticated `PATCH /me/preferences`; the first preference is `show_tips_on_startup` with a client default of true and device-local fallback for guests | Account persistence syncs the startup tips choice across web and mobile, while a merged JSONB column allows future validated preference keys without schema churn; the dedicated endpoint avoids accidental overwrite of other keys | Yes - add validated preference keys to `PatchPreferencesRequest` or move a preference to a dedicated column if queried heavily |
 Append new rows when future sessions change direction - do not edit history.
 
 ---
