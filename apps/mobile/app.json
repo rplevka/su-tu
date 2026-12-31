@@ -15,7 +15,8 @@
       },
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Location is used to verify you're within X m of a confluence/spring to log a visit. No background tracking. (§9.3)",
-        "NSPhotoLibraryUsageDescription": "Allow su-tu to choose a profile photo and attach photos to visit entries."
+        "NSPhotoLibraryUsageDescription": "Allow su-tu to choose a profile photo and attach photos to visit entries.",
+        "NSCameraUsageDescription": "Allow su-tu to take photos to attach to visit entries."
       }
     },
     "android": {
@@ -25,6 +26,7 @@
       },
       "permissions": [
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.POST_NOTIFICATIONS"
@@ -49,7 +51,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow su-tu to choose a profile photo and attach photos to visit entries.",
-          "cameraPermission": false,
+          "cameraPermission": "Allow su-tu to take photos to attach to visit entries.",
           "microphonePermission": false
         }
       ],

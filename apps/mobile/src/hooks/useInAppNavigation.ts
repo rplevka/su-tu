@@ -28,6 +28,7 @@ export type UseInAppNavigationOptions = {
   initialPosition?: NavigationFix | null;
   locale: Locale;
   units: Units;
+  skipNotificationPermissionRequest?: boolean;
 };
 
 export type InAppNavigationState = {
@@ -45,15 +46,18 @@ export function useInAppNavigation({
   initialPosition = null,
   locale,
   units,
+  skipNotificationPermissionRequest = false,
 }: UseInAppNavigationOptions): InAppNavigationState {
   const [position, setPosition] = useState<NavigationFix | null>(null);
   const [error, setError] = useState<string | null>(null);
   const localeRef = useRef(locale);
   const unitsRef = useRef(units);
   const initialPositionRef = useRef(initialPosition);
+  const skipNotificationPermissionRequestRef = useRef(skipNotificationPermissionRequest);
   localeRef.current = locale;
   unitsRef.current = units;
   initialPositionRef.current = initialPosition;
+  skipNotificationPermissionRequestRef.current = skipNotificationPermissionRequest;
 
   useEffect(() => {
     let cancelled = false;
@@ -270,7 +274,11 @@ export function useInAppNavigation({
       if (locationNext && Platform.OS === "android") {
         try {
           const notificationPermission = await locationNext.Location.getNotificationPermissions();
-          if (!notificationPermission.granted && notificationPermission.canAskAgain) {
+          if (
+            !notificationPermission.granted &&
+            notificationPermission.canAskAgain &&
+            !skipNotificationPermissionRequestRef.current
+          ) {
             await locationNext.Location.requestNotificationPermissions();
           }
         } catch {

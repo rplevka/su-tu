@@ -1190,9 +1190,33 @@
   background-color: #dbeafe;
 }
 
-.tips-sheet .sheet__content {
+.tips-sheet .sheet__content,
+.geo-permission-sheet .sheet__content {
   max-height: min(70dvh, 640px);
   overflow-y: auto;
+}
+
+.geo-permission-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.geo-permission-reason {
+  margin: 0;
+  color: var(--color-body);
+  font-size: var(--text-14);
+  line-height: 1.45;
+}
+
+.geo-permission-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.geo-permission-actions .btn {
+  min-height: var(--control-size);
 }
 
 .tips-dialog {
