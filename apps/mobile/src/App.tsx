@@ -1167,6 +1167,7 @@ export default function App() {
             onLocate={handleLocatePress}
             locationError={locationError}
             onCollected={handleCollected}
+            onPermissionMissing={permissions.openDialog}
             locale={locale}
             units={units}
           />
