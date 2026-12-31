@@ -69,12 +69,17 @@ describe("Expo Go iOS app config", () => {
 });
 
 describe("Expo Go API and navigation fallbacks", () => {
-  it("defaults the mobile client to the live API", () => {
+  it("defaults the mobile client to the public live API", () => {
+    const apiBasePath = path.join(mobileRoot, "src", "lib", "apiBase.ts");
+    const source = fs.readFileSync(apiBasePath, "utf8");
+    assert.ok(
+      source.includes("https://su-tu.plevka.cz/api/v1"),
+      "apiBase.ts must default to the public live API for Expo Go"
+    );
     for (const file of [apiPath, pagedPath]) {
-      const source = fs.readFileSync(file, "utf8");
       assert.ok(
-        source.includes("https://su-tu.lan.plevka.cz/api/v1"),
-        `${path.basename(file)} must default to the live API for Expo Go`
+        fs.readFileSync(file, "utf8").includes("./apiBase.ts"),
+        `${path.basename(file)} must use the shared API base resolver`
       );
     }
   });
@@ -103,7 +108,8 @@ describe("Expo Go API and navigation fallbacks", () => {
     const readme = fs.readFileSync(readmePath, "utf8");
     assert.ok(readme.includes("Expo Go"));
     assert.ok(readme.includes("QR"));
-    assert.ok(readme.includes("https://su-tu.lan.plevka.cz/api/v1"));
+    assert.ok(readme.includes("https://su-tu.plevka.cz/api/v1"));
+    assert.ok(readme.includes("EXPO_PUBLIC_USE_LAN_API=true"));
     assert.ok(readme.includes("Apple Maps"));
   });
 });

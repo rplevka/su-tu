@@ -3,20 +3,9 @@
  * shared link opens the selected POI on the web map.
  */
 
-const FALLBACK_WEB_ORIGIN = "https://su-tu.lan.plevka.cz";
+import { webOriginFromApiBase } from "./apiBase.ts";
 
-export function webOriginFromApiBase(apiBase: string): string {
-  try {
-    const parsed = new URL(apiBase);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return FALLBACK_WEB_ORIGIN;
-    }
-    const path = parsed.pathname.replace(/\/api\/v1\/?$/, "").replace(/\/$/, "");
-    return `${parsed.origin}${path}`;
-  } catch {
-    return FALLBACK_WEB_ORIGIN;
-  }
-}
+export { webOriginFromApiBase };
 
 export function buildPoiShareUrl(poiId: number, apiBase: string): string {
   return `${webOriginFromApiBase(apiBase)}/?poi=${encodeURIComponent(String(poiId))}`;
