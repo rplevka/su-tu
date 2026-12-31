@@ -47,6 +47,37 @@ describe("web geolocation permission dialog", () => {
     expect(localStorage.getItem("permissions_onboarding_seen_v1")).toBe("true");
   });
 
+  it("keeps returning-user denied flow single-dialog before opening tips", async () => {
+    const mod = await import("../lib/permissions");
+    const base = {
+      tipsReady: true,
+      handled: false,
+      geoPermissionOpen: false,
+      geoLoading: false,
+      geoStartupSettled: false,
+    };
+    expect(mod.shouldOpenStartupTips(base)).toBe(false);
+    const denied = {
+      ...base,
+      geoPermissionOpen: true,
+      geoStartupSettled: true,
+    };
+    expect(mod.shouldOpenStartupTips(denied)).toBe(false);
+    expect(
+      mod.shouldOpenStartupTips({ ...denied, geoPermissionOpen: false }),
+    ).toBe(true);
+    expect(
+      mod.shouldOpenStartupTips({
+        ...base,
+        geoStartupSettled: true,
+        geoLoading: true,
+      }),
+    ).toBe(false);
+    expect(
+      mod.shouldOpenStartupTips({ ...base, geoStartupSettled: true }),
+    ).toBe(true);
+  });
+
   it("renders the localized location reason with retry and close actions only", () => {
     expect(
       renderToStaticMarkup(
@@ -89,6 +120,8 @@ describe("web geolocation permission dialog", () => {
     expect(mapPage).toContain("loadPermissionsOnboardingSeen");
     expect(mapPage).toContain("persistPermissionsOnboardingSeen");
     expect(mapPage).toContain("geoPermissionOpen");
+    expect(mapPage).toContain("geoStartupSettled");
+    expect(mapPage).toContain("shouldOpenStartupTips({");
     expect(mapPage).toContain("geoErrorCode === 1 || geoErrorCode === 2");
     expect(mapPage).toContain("if (!loadPermissionsOnboardingSeen())");
     expect(mapPage).toContain("setGeoPermissionOpen(true)");

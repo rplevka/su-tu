@@ -21,6 +21,7 @@ import { useTipsPreference } from "../hooks/useTipsPreference";
 import {
   loadPermissionsOnboardingSeen,
   persistPermissionsOnboardingSeen,
+  shouldOpenStartupTips,
 } from "../lib/permissions";
 import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS, mapSheetsOpen } from "../components/sheetStack";
 import { userMessage } from "../lib/errors";
@@ -79,6 +80,7 @@ export function MapPage() {
   const [geoPermissionOpen, setGeoPermissionOpen] = useState(
     () => !loadPermissionsOnboardingSeen(),
   );
+  const [geoStartupSettled, setGeoStartupSettled] = useState(false);
   const [following, setFollowing] = useState(false);
   const [rotation, setRotation] = useState<RotationLockState>(INITIAL_ROTATION_STATE);
   const { rotationLocked, rotateMap } = rotation;
@@ -150,20 +152,27 @@ export function MapPage() {
   const isAdmin = meQuery.data?.role === "admin";
   const tipsPref = useTipsPreference({ authed, me: meQuery.data, meLoading: meQuery.isLoading });
   const [tipsOpen, setTipsOpen] = useState(false);
+  const startupTipsGate = shouldOpenStartupTips({
+    tipsReady: tipsPref.ready,
+    handled: startupTipsHandled,
+    geoPermissionOpen,
+    geoLoading,
+    geoStartupSettled,
+  });
   useEffect(() => {
     if (!tipsPref.ready || startupTipsHandled) return;
-    if (geoPermissionOpen) return;
+    if (!startupTipsGate) return;
     if (poiParam || selected || selectedCandidate || mapSheetsOpen(sheets)) return;
     startupTipsHandled = true;
     if (tipsPref.showTips) setTipsOpen(true);
   }, [
     tipsPref.ready,
     tipsPref.showTips,
+    startupTipsGate,
     poiParam,
     selected,
     selectedCandidate,
     sheets,
-    geoPermissionOpen,
   ]);
   const activeProvider = getActiveProvider();
   const candidatePointsQuery = useQuery({
@@ -237,6 +246,10 @@ export function MapPage() {
     }
   }, [geoErrorCode, userPos]);
 
+  useEffect(() => {
+    if (geoError || geoErrorCode !== null || userPos) setGeoStartupSettled(true);
+  }, [geoError, geoErrorCode, userPos]);
+
   const handleGeoPermissionRetry = useCallback(() => {
     persistPermissionsOnboardingSeen();
     setGeoPermissionOpen(false);
@@ -246,6 +259,7 @@ export function MapPage() {
   const handleGeoPermissionClose = useCallback(() => {
     persistPermissionsOnboardingSeen();
     setGeoPermissionOpen(false);
+    setGeoStartupSettled(true);
   }, []);
 
   const handleLocatePress = useCallback(() => {

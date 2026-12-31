@@ -89,6 +89,63 @@ export function shouldAutoOpenPermissionsDialog(input: {
   return !input.seen || missingRequiredPermissions(input.statuses).length > 0;
 }
 
+export type PermissionRequesters = {
+  [K in PermissionId]: () => Promise<PermissionResponseLike>;
+};
+
+/**
+ * Request one runtime permission unless already granted or permanently blocked.
+ * Returns null when no runtime request should be made.
+ */
+export async function requestPermissionFor(
+  id: PermissionId,
+  current: PermissionInfo,
+  requesters: PermissionRequesters,
+): Promise<PermissionInfo | null> {
+  if (current.granted) return current;
+  if (!current.canAskAgain) return null;
+  try {
+    return normalizePermissionInfo(await requesters[id]());
+  } catch {
+    return { granted: false, canAskAgain: false, status: "denied" };
+  }
+}
+
+export function shouldCloseFocusedPermissionDialog(
+  focused: PermissionId | null,
+  statuses: PermissionStatuses,
+): boolean {
+  return focused != null && statuses[focused].granted;
+}
+
+/** Decide whether startup auto-locate waits, runs, or is skipped. */
+export function startupLocationAction(input: {
+  ready: boolean;
+  dialogOpen: boolean;
+  locationGranted: boolean;
+}): "wait" | "locate" | "skip" {
+  if (!input.ready || input.dialogOpen) return "wait";
+  return input.locationGranted ? "locate" : "skip";
+}
+
+/** Run a contextual locate saved while the permission dialog was open. */
+export function shouldRunPendingLocate(input: {
+  pending: boolean;
+  locationGranted: boolean;
+  dialogOpen: boolean;
+}): boolean {
+  return input.pending && input.locationGranted && !input.dialogOpen;
+}
+
+/** First missing permission relevant to starting in-app navigation. */
+export function inAppNavigationPermissionAction(
+  statuses: PermissionStatuses,
+): PermissionId | null {
+  if (!statuses.location.granted) return "location";
+  if (!statuses.notifications.granted) return "notifications";
+  return null;
+}
+
 /** Best-effort read of the local first-launch permissions onboarding flag. */
 export async function loadPermissionsOnboardingSeen(): Promise<boolean> {
   try {

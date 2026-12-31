@@ -152,6 +152,121 @@ describe("permission model helpers", () => {
   });
 });
 
+describe("permission behavior helpers", () => {
+  it("never calls the runtime request API for a blocked permission", async () => {
+    const mod = await import("../src/lib/permissions.ts");
+    const calls = [];
+    const requesters = {
+      location: async () => {
+        calls.push("location");
+        return { granted: true, canAskAgain: true, status: "granted" };
+      },
+      notifications: async () => {
+        calls.push("notifications");
+        return { granted: true, canAskAgain: true, status: "granted" };
+      },
+      camera: async () => {
+        calls.push("camera");
+        return { granted: true, canAskAgain: true, status: "granted" };
+      },
+    };
+    const blocked = info({ granted: false, canAskAgain: false, status: "denied" });
+    assert.equal(await mod.requestPermissionFor("location", blocked, requesters), null);
+    assert.deepEqual(calls, []);
+    const asked = await mod.requestPermissionFor("location", info(), requesters);
+    assert.equal(asked.granted, true);
+    assert.equal(asked.status, "granted");
+    assert.deepEqual(calls, ["location"]);
+    const already = await mod.requestPermissionFor(
+      "camera",
+      info({ granted: true, status: "granted" }),
+      requesters,
+    );
+    assert.equal(already.granted, true);
+    assert.deepEqual(calls, ["location"]);
+  });
+
+  it("maps request failures to blocked and closes only granted focused dialogs", async () => {
+    const mod = await import("../src/lib/permissions.ts");
+    const failing = {
+      location: async () => {
+        throw new Error("boom");
+      },
+      notifications: async () => {
+        throw new Error("boom");
+      },
+      camera: async () => {
+        throw new Error("boom");
+      },
+    };
+    const failed = await mod.requestPermissionFor("camera", info(), failing);
+    assert.deepEqual(failed, {
+      granted: false,
+      canAskAgain: false,
+      status: "denied",
+    });
+    assert.equal(mod.shouldCloseFocusedPermissionDialog(null, statuses()), false);
+    assert.equal(
+      mod.shouldCloseFocusedPermissionDialog(
+        "camera",
+        statuses({ camera: info({ granted: false, canAskAgain: false, status: "denied" }) }),
+      ),
+      false,
+    );
+    assert.equal(mod.shouldCloseFocusedPermissionDialog("camera", statuses()), true);
+  });
+
+  it("skips startup locate when permission onboarding is skipped", async () => {
+    const mod = await import("../src/lib/permissions.ts");
+    const base = { ready: true, dialogOpen: false, locationGranted: true };
+    assert.equal(mod.startupLocationAction({ ...base, ready: false }), "wait");
+    assert.equal(mod.startupLocationAction({ ...base, dialogOpen: true }), "wait");
+    assert.equal(
+      mod.startupLocationAction({ ...base, locationGranted: false }),
+      "skip",
+    );
+    assert.equal(mod.startupLocationAction(base), "locate");
+  });
+
+  it("runs a pending contextual locate only after permission is granted and dialog closes", async () => {
+    const mod = await import("../src/lib/permissions.ts");
+    const base = { pending: true, locationGranted: true, dialogOpen: false };
+    assert.equal(mod.shouldRunPendingLocate({ ...base, pending: false }), false);
+    assert.equal(mod.shouldRunPendingLocate({ ...base, dialogOpen: true }), false);
+    assert.equal(
+      mod.shouldRunPendingLocate({ ...base, locationGranted: false }),
+      false,
+    );
+    assert.equal(mod.shouldRunPendingLocate(base), true);
+  });
+
+  it("routes in-app navigation through the first missing permission", async () => {
+    const mod = await import("../src/lib/permissions.ts");
+    assert.equal(mod.inAppNavigationPermissionAction(statuses()), null);
+    assert.equal(
+      mod.inAppNavigationPermissionAction(
+        statuses({ camera: info({ status: "denied" }) }),
+      ),
+      null,
+    );
+    assert.equal(
+      mod.inAppNavigationPermissionAction(
+        statuses({ notifications: info({ status: "denied" }) }),
+      ),
+      "notifications",
+    );
+    assert.equal(
+      mod.inAppNavigationPermissionAction(
+        statuses({
+          location: info({ status: "denied" }),
+          notifications: info({ status: "denied" }),
+        }),
+      ),
+      "location",
+    );
+  });
+});
+
 describe("permissions copy", () => {
   const requiredKeys = [
     "permissions.title",

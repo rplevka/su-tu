@@ -6,9 +6,12 @@ import {
   loadPermissionsOnboardingSeen,
   normalizePermissionInfo,
   persistPermissionsOnboardingSeen,
+  requestPermissionFor,
   shouldAutoOpenPermissionsDialog,
+  shouldCloseFocusedPermissionDialog,
   type PermissionId,
   type PermissionInfo,
+  type PermissionRequesters,
   type PermissionStatuses,
 } from "../lib/permissions";
 
@@ -78,6 +81,15 @@ async function readAllPermissions(): Promise<PermissionStatuses> {
   return { location, notifications, camera };
 }
 
+const PERMISSION_REQUESTERS: PermissionRequesters = {
+  location: () => Location.requestForegroundPermissionsAsync(),
+  notifications: async () => {
+    const mod = await import("expo-location/next");
+    return mod.Location.requestNotificationPermissions();
+  },
+  camera: () => ImagePicker.requestCameraPermissionsAsync(),
+};
+
 /**
  * Read and request runtime permissions for the onboarding dialog and
  * contextual permission prompts. Also refreshes after returning from
@@ -125,12 +137,10 @@ export function usePermissions(): UsePermissionsResult {
   }, [refreshPermissions]);
 
   useEffect(() => {
-    if (!dialogOpen || focused == null) return;
-    if (statuses[focused].granted) {
-      setDialogOpen(false);
-      setFocused(null);
-      void persistPermissionsOnboardingSeen();
-    }
+    if (!dialogOpen || !shouldCloseFocusedPermissionDialog(focused, statuses)) return;
+    setDialogOpen(false);
+    setFocused(null);
+    void persistPermissionsOnboardingSeen();
   }, [dialogOpen, focused, statuses]);
 
   const openDialog = useCallback((focus: PermissionId | null = null) => {
@@ -147,25 +157,8 @@ export function usePermissions(): UsePermissionsResult {
   const requestPermission = useCallback(
     async (id: PermissionId): Promise<boolean> => {
       const current = statuses[id];
-      if (current.granted) return true;
-      if (!current.canAskAgain) return false;
-      let next: PermissionInfo;
-      try {
-        if (id === "location") {
-          next = normalizePermissionInfo(await Location.requestForegroundPermissionsAsync());
-        } else if (id === "camera") {
-          next = normalizePermissionInfo(await ImagePicker.requestCameraPermissionsAsync());
-        } else {
-          try {
-            const mod = await import("expo-location/next");
-            next = normalizePermissionInfo(await mod.Location.requestNotificationPermissions());
-          } catch {
-            return false;
-          }
-        }
-      } catch {
-        next = { granted: false, canAskAgain: false, status: "denied" };
-      }
+      const next = await requestPermissionFor(id, current, PERMISSION_REQUESTERS);
+      if (next == null) return current.granted;
       setStatuses((prev) => ({ ...prev, [id]: next }));
       return next.granted;
     },

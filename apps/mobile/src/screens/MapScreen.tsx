@@ -59,7 +59,11 @@ import {
   type VisitSuccess,
 } from "../lib/api";
 import { enqueuePendingVisit, syncPendingVisits } from "../lib/pendingVisits";
-import type { PermissionId } from "../lib/permissions";
+import {
+  inAppNavigationPermissionAction,
+  type PermissionId,
+  type PermissionStatuses,
+} from "../lib/permissions";
 
 export { loadPendingVisits, removePendingVisit } from "../lib/pendingVisits";
 import {
@@ -222,6 +226,7 @@ export type MapScreenProps = {
   onLocate: () => void;
   locationError: string | null;
   onCollected?: (visit: VisitSuccess) => void;
+  permissionsStatuses?: PermissionStatuses;
   onPermissionMissing?: (id: PermissionId) => void;
   locale?: Locale;
   units: Units;
@@ -238,6 +243,7 @@ export default function MapScreen({
   onLocate,
   locationError,
   onCollected,
+  permissionsStatuses,
   onPermissionMissing,
   locale = "cs",
   units,
@@ -299,6 +305,9 @@ export default function MapScreen({
       : null,
     locale,
     units,
+    skipNotificationPermissionRequest: permissionsStatuses
+      ? !permissionsStatuses.notifications.granted
+      : false,
   });
   const navigationOrigin =
     navigation.position ??
@@ -612,6 +621,13 @@ export default function MapScreen({
   };
 
   const handleNavigateInApp = (poi: PoiFeature) => {
+    const missingPermission = permissionsStatuses
+      ? inAppNavigationPermissionAction(permissionsStatuses)
+      : null;
+    if (missingPermission) {
+      onPermissionMissing?.(missingPermission);
+      if (missingPermission === "location") return;
+    }
     const [lon, lat] = poi.geometry.coordinates;
     setExternalNavError(null);
     navFitPending.current = true;

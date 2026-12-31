@@ -96,7 +96,8 @@ describe("mobile usePermissions hook", () => {
   });
 
   it("auto-closes a focused permission prompt once that permission is granted", () => {
-    assert.ok(hook.includes("statuses[focused].granted") || hook.includes("statuses[focused]?.granted"));
+    assert.ok(hook.includes("shouldCloseFocusedPermissionDialog"));
+    assert.ok(hook.includes("requestPermissionFor"));
     assert.ok(hook.includes("setDialogOpen(false)"));
     assert.ok(hook.includes("persistPermissionsOnboardingSeen"));
   });

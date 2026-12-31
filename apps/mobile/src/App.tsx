@@ -67,6 +67,10 @@ import {
   resolveStartupTipsPreference,
 } from "./lib/tipsPreference";
 import {
+  shouldRunPendingLocate,
+  startupLocationAction,
+} from "./lib/permissions";
+import {
   bboxFromRegion,
   buildVisitHistory,
   filterPoisByCategory,
@@ -226,22 +230,49 @@ export default function App() {
   const permissions = usePermissions();
 
   const autoLocatedRef = useRef(false);
+  const pendingLocateRef = useRef(false);
   useEffect(() => {
-    if (!permissions.ready || permissions.dialogOpen) return;
     if (autoLocatedRef.current) return;
+    const action = startupLocationAction({
+      ready: permissions.ready,
+      dialogOpen: permissions.dialogOpen,
+      locationGranted: permissions.statuses.location.granted,
+    });
+    if (action === "wait") return;
     autoLocatedRef.current = true;
-    if (permissions.statuses.location.granted) {
+    if (action === "locate") {
       void locate();
     }
   }, [locate, permissions.dialogOpen, permissions.ready, permissions.statuses.location.granted]);
 
+  useEffect(() => {
+    if (
+      !shouldRunPendingLocate({
+        pending: pendingLocateRef.current,
+        locationGranted: permissions.statuses.location.granted,
+        dialogOpen: permissions.dialogOpen,
+      })
+    ) {
+      return;
+    }
+    pendingLocateRef.current = false;
+    void locate();
+  }, [locate, permissions.dialogOpen, permissions.statuses.location.granted]);
+
   const handleLocatePress = useCallback(() => {
     if (!permissions.statuses.location.granted) {
+      pendingLocateRef.current = true;
       permissions.openDialog("location");
       return;
     }
+    pendingLocateRef.current = false;
     locate();
   }, [locate, permissions.openDialog, permissions.statuses.location.granted]);
+
+  const handlePermissionsClose = useCallback(() => {
+    pendingLocateRef.current = false;
+    void permissions.closeDialog();
+  }, [permissions.closeDialog]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1167,6 +1198,7 @@ export default function App() {
             onLocate={handleLocatePress}
             locationError={locationError}
             onCollected={handleCollected}
+            permissionsStatuses={permissions.statuses}
             onPermissionMissing={permissions.openDialog}
             locale={locale}
             units={units}
@@ -2328,7 +2360,7 @@ export default function App() {
         locale={locale}
         onRequest={(id) => void permissions.requestPermission(id)}
         onOpenSettings={() => void permissions.openSettings()}
-        onClose={() => void permissions.closeDialog()}
+        onClose={() => void handlePermissionsClose()}
       />
       <StartupTipsModal
         visible={tipsOpen}

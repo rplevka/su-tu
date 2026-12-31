@@ -19,3 +19,22 @@ export function persistPermissionsOnboardingSeen(): void {
     // best effort only
   }
 }
+
+export type StartupTipsGate = {
+  tipsReady: boolean;
+  handled: boolean;
+  geoPermissionOpen: boolean;
+  geoLoading: boolean;
+  geoStartupSettled: boolean;
+};
+
+/** Keep startup tips from stacking with geolocation guidance or racing its request. */
+export function shouldOpenStartupTips(input: StartupTipsGate): boolean {
+  return (
+    input.tipsReady &&
+    !input.handled &&
+    !input.geoPermissionOpen &&
+    !input.geoLoading &&
+    input.geoStartupSettled
+  );
+}
