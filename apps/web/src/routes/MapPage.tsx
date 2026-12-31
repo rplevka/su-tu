@@ -16,7 +16,12 @@ import { SettingsSheet } from "../components/SettingsSheet";
 import { ListPanel } from "../components/ListPanel";
 import { FloatingControl } from "../components/FloatingControl";
 import { StartupTipsDialog } from "../components/StartupTipsDialog";
+import { GeoPermissionDialog } from "../components/GeoPermissionDialog";
 import { useTipsPreference } from "../hooks/useTipsPreference";
+import {
+  loadPermissionsOnboardingSeen,
+  persistPermissionsOnboardingSeen,
+} from "../lib/permissions";
 import { closeMapSheets, onlyMapSheet, CLOSED_MAP_SHEETS, mapSheetsOpen } from "../components/sheetStack";
 import { userMessage } from "../lib/errors";
 import { useI18n } from "../i18n/LanguageContext";
@@ -71,6 +76,9 @@ export function MapPage() {
   const [fixError, setFixError] = useState<string | null>(null);
   const [fixSuccess, setFixSuccess] = useState<string | null>(null);
   const [stickyPoiError, setStickyPoiError] = useState<Error | null>(null);
+  const [geoPermissionOpen, setGeoPermissionOpen] = useState(
+    () => !loadPermissionsOnboardingSeen(),
+  );
   const [following, setFollowing] = useState(false);
   const [rotation, setRotation] = useState<RotationLockState>(INITIAL_ROTATION_STATE);
   const { rotationLocked, rotateMap } = rotation;
@@ -122,7 +130,13 @@ export function MapPage() {
 
   const visitsQuery = useVisits();
   const invalidateVisits = useInvalidateVisits();
-  const { position: userPos, error: geoError, loading: geoLoading, locate } = useGeolocation();
+  const {
+    position: userPos,
+    error: geoError,
+    errorCode: geoErrorCode,
+    loading: geoLoading,
+    locate,
+  } = useGeolocation();
   const { heading, requestPermission } = useDeviceHeading();
   const azimuth =
     heading == null ? null : ((Math.round(heading) % 360) + 360) % 360;
@@ -138,10 +152,19 @@ export function MapPage() {
   const [tipsOpen, setTipsOpen] = useState(false);
   useEffect(() => {
     if (!tipsPref.ready || startupTipsHandled) return;
+    if (geoPermissionOpen) return;
     if (poiParam || selected || selectedCandidate || mapSheetsOpen(sheets)) return;
     startupTipsHandled = true;
     if (tipsPref.showTips) setTipsOpen(true);
-  }, [tipsPref.ready, tipsPref.showTips, poiParam, selected, selectedCandidate, sheets]);
+  }, [
+    tipsPref.ready,
+    tipsPref.showTips,
+    poiParam,
+    selected,
+    selectedCandidate,
+    sheets,
+    geoPermissionOpen,
+  ]);
   const activeProvider = getActiveProvider();
   const candidatePointsQuery = useQuery({
     queryKey: ["admin", "staging", "candidates"],
@@ -206,6 +229,25 @@ export function MapPage() {
     if (geoError) setFollowing(false);
   }, [geoError]);
 
+  useEffect(() => {
+    if (geoErrorCode === 1 || geoErrorCode === 2) {
+      setGeoPermissionOpen(true);
+    } else if (geoErrorCode === null && userPos) {
+      setGeoPermissionOpen(false);
+    }
+  }, [geoErrorCode, userPos]);
+
+  const handleGeoPermissionRetry = useCallback(() => {
+    persistPermissionsOnboardingSeen();
+    setGeoPermissionOpen(false);
+    locate();
+  }, [locate]);
+
+  const handleGeoPermissionClose = useCallback(() => {
+    persistPermissionsOnboardingSeen();
+    setGeoPermissionOpen(false);
+  }, []);
+
   const handleLocatePress = useCallback(() => {
     if (following) {
       setFollowing(false);
@@ -219,6 +261,10 @@ export function MapPage() {
   useEffect(() => {
     if (autoLocateRanRef.current) return;
     autoLocateRanRef.current = true;
+    if (!loadPermissionsOnboardingSeen()) {
+      setGeoPermissionOpen(true);
+      return;
+    }
     locate();
   }, [locate]);
 
@@ -732,6 +778,11 @@ export function MapPage() {
         error={candidateError}
       />
 
+      <GeoPermissionDialog
+        open={geoPermissionOpen}
+        onRetry={handleGeoPermissionRetry}
+        onClose={handleGeoPermissionClose}
+      />
       <StartupTipsDialog
         open={tipsOpen}
         onClose={() => setTipsOpen(false)}
