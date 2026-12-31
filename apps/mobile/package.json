@@ -30,10 +30,10 @@
     "expo-network": "~59.0.0",
     "expo-secure-store": "~59.0.1",
     "expo-splash-screen": "~59.0.5",
-    "react": "19.3.0",
+    "react": "19.3.1",
     "react-native": "0.89.1",
     "react-native-svg": "15.16.2",
-    "react-native-webview": "17.1.0"
+    "react-native-webview": "17.2.0"
   },
   "devDependencies": {
     "@su-tu/eslint-config": "workspace:*",
