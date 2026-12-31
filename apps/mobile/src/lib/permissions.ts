@@ -13,6 +13,26 @@ export type PermissionInfo = {
 
 export type PermissionStatuses = Record<PermissionId, PermissionInfo>;
 
+export type PermissionResponseLike = {
+  granted?: boolean;
+  canAskAgain?: boolean;
+  status?: string;
+} | null | undefined;
+
+/** Normalize an Expo permission response into the app's compact shape. */
+export function normalizePermissionInfo(response: PermissionResponseLike): PermissionInfo {
+  const granted = response?.granted === true;
+  const canAskAgain = response?.canAskAgain !== false;
+  const rawStatus = response?.status;
+  const status: PermissionStatus =
+    rawStatus === "granted" || rawStatus === "denied" || rawStatus === "undetermined"
+      ? rawStatus
+      : granted
+        ? "granted"
+        : "undetermined";
+  return { granted, canAskAgain, status };
+}
+
 type StoreLike = {
   getItemAsync?: (key: string) => Promise<string | null>;
   setItemAsync?: (key: string, value: string) => Promise<void>;
