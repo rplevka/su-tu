@@ -5,6 +5,8 @@
  * by following limit/offset/total until all POIs are in memory.
  */
 
+import { getApiBase } from "./apiBase.ts";
+
 export type PagedPoiProperties = {
   id: number;
   slug?: string | null;
@@ -141,12 +143,7 @@ export function isDetailedViewport(bbox: string | null | undefined): boolean {
 }
 
 export function getPagedApiBase(): string {
-  const envUrl =
-    typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_URL : undefined;
-  if (envUrl && envUrl.length > 0) {
-    return envUrl.replace(/\/$/, "");
-  }
-  return "https://su-tu.lan.plevka.cz/api/v1";
+  return getApiBase();
 }
 
 /**

@@ -28,12 +28,12 @@ const en = fs.readFileSync(
 describe("POI share URL helpers", () => {
   it("strips the API suffix and keeps the web origin", () => {
     assert.equal(
-      webOriginFromApiBase("https://su-tu.lan.plevka.cz/api/v1"),
-      "https://su-tu.lan.plevka.cz",
+      webOriginFromApiBase("https://su-tu.plevka.cz/api/v1"),
+      "https://su-tu.plevka.cz",
     );
     assert.equal(
-      webOriginFromApiBase("https://su-tu.lan.plevka.cz/api/v1/"),
-      "https://su-tu.lan.plevka.cz",
+      webOriginFromApiBase("https://su-tu.plevka.cz/api/v1/"),
+      "https://su-tu.plevka.cz",
     );
     assert.equal(
       webOriginFromApiBase("http://localhost:8000/api/v1"),
@@ -48,18 +48,18 @@ describe("POI share URL helpers", () => {
   it("falls back to the production web origin for invalid API bases", () => {
     assert.equal(
       webOriginFromApiBase("not a url"),
-      "https://su-tu.lan.plevka.cz",
+      "https://su-tu.plevka.cz",
     );
     assert.equal(
       webOriginFromApiBase("ftp://example.test"),
-      "https://su-tu.lan.plevka.cz",
+      "https://su-tu.plevka.cz",
     );
   });
 
   it("builds the same ?poi=<id> link the web map handles", () => {
     assert.equal(
-      buildPoiShareUrl(42, "https://su-tu.lan.plevka.cz/api/v1"),
-      "https://su-tu.lan.plevka.cz/?poi=42",
+      buildPoiShareUrl(42, "https://su-tu.plevka.cz/api/v1"),
+      "https://su-tu.plevka.cz/?poi=42",
     );
     assert.equal(
       buildPoiShareUrl(7, "http://localhost:8000/api/v1/"),

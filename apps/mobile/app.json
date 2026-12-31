@@ -65,7 +65,7 @@
       ]
     ],
     "extra": {
-      "apiUrl": "https://su-tu.lan.plevka.cz/api/v1"
+      "apiUrl": "https://su-tu.plevka.cz/api/v1"
     }
   }
 }

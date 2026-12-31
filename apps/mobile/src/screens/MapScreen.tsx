@@ -97,6 +97,7 @@ import {
   type NavigationTarget,
 } from "../lib/navigation";
 import { buildPoiShareUrl } from "../lib/share";
+import { getWebBase } from "../lib/apiBase";
 import { formatDistance, type Units } from "../lib/units";
 
 export type Region = ClusterRegion;
@@ -290,7 +291,7 @@ export default function MapScreen({
   const mapSource = useMemo(
     () => ({
       html: leafletHtml(CZ_INITIAL_REGION),
-      baseUrl: "https://su-tu.lan.plevka.cz/",
+      baseUrl: `${getWebBase()}/`,
     }),
     [],
   );

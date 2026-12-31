@@ -20,6 +20,9 @@
 
 import * as SecureStore from "expo-secure-store";
 import { isValidBbox, type TransportMode } from "@su-tu/shared";
+import { getApiBase } from "./apiBase.ts";
+
+export { getApiBase } from "./apiBase.ts";
 
 export type Category = {
   id: number;
@@ -496,17 +499,6 @@ export async function deleteProfile(): Promise<{ detail: string; user_id: number
     throw new Error(`DELETE /me failed ${res.status} ${t.slice(0, 300)}`);
   }
   return (await res.json()) as { detail: string; user_id: number };
-}
-
-export function getApiBase(): string {
-  const envUrl =
-    typeof process !== "undefined" ? process.env.EXPO_PUBLIC_API_URL : undefined;
-  if (envUrl && envUrl.length > 0) {
-    return envUrl.replace(/\/$/, "");
-  }
-  // Expo Go and release builds default to the live API. Local dev overrides
-  // this with EXPO_PUBLIC_API_URL=http://localhost:8000/api/v1.
-  return "https://su-tu.lan.plevka.cz/api/v1";
 }
 
 export async function getAccessToken(): Promise<string | null> {
