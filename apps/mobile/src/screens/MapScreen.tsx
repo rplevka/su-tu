@@ -59,6 +59,11 @@ import {
   type VisitSuccess,
 } from "../lib/api";
 import { enqueuePendingVisit, syncPendingVisits } from "../lib/pendingVisits";
+import {
+  inAppNavigationPermissionAction,
+  type PermissionId,
+  type PermissionStatuses,
+} from "../lib/permissions";
 
 export { loadPendingVisits, removePendingVisit } from "../lib/pendingVisits";
 import {
@@ -166,6 +171,40 @@ export function markerColorFor(categorySlug: string, fallback?: string): string 
   return "#1e40af";
 }
 
+export type VisitPhotoDraft = {
+  image_base64: string;
+  preview_uri: string;
+};
+
+export async function prepareVisitPhotoDraft(
+  asset: ImagePicker.ImagePickerAsset,
+): Promise<VisitPhotoDraft | null> {
+  if (!asset.uri) return null;
+  const width = asset.width ?? 0;
+  const height = asset.height ?? 0;
+  const longest = Math.max(width, height);
+  const resized = await ImageManipulator.manipulateAsync(
+    asset.uri,
+    longest > 1024
+      ? [
+          width >= height
+            ? { resize: { width: 1024 } }
+            : { resize: { height: 1024 } },
+        ]
+      : [],
+    {
+      compress: 0.82,
+      format: ImageManipulator.SaveFormat.JPEG,
+      base64: true,
+    },
+  );
+  if (!resized.base64) return null;
+  return {
+    image_base64: resized.base64,
+    preview_uri: resized.uri ?? asset.uri,
+  };
+}
+
 /**
  * Replay queued offline collects with their original client_uuid.
  * Removes entries on success or on non-retryable 4xx, keeps entries on
@@ -187,6 +226,8 @@ export type MapScreenProps = {
   onLocate: () => void;
   locationError: string | null;
   onCollected?: (visit: VisitSuccess) => void;
+  permissionsStatuses?: PermissionStatuses;
+  onPermissionMissing?: (id: PermissionId) => void;
   locale?: Locale;
   units: Units;
 };
@@ -202,6 +243,8 @@ export default function MapScreen({
   onLocate,
   locationError,
   onCollected,
+  permissionsStatuses,
+  onPermissionMissing,
   locale = "cs",
   units,
 }: MapScreenProps) {
@@ -262,6 +305,9 @@ export default function MapScreen({
       : null,
     locale,
     units,
+    skipNotificationPermissionRequest: permissionsStatuses
+      ? !permissionsStatuses.notifications.granted
+      : false,
   });
   const navigationOrigin =
     navigation.position ??
@@ -575,6 +621,13 @@ export default function MapScreen({
   };
 
   const handleNavigateInApp = (poi: PoiFeature) => {
+    const missingPermission = permissionsStatuses
+      ? inAppNavigationPermissionAction(permissionsStatuses)
+      : null;
+    if (missingPermission) {
+      onPermissionMissing?.(missingPermission);
+      if (missingPermission === "location") return;
+    }
     const [lon, lat] = poi.geometry.coordinates;
     setExternalNavError(null);
     navFitPending.current = true;
@@ -803,34 +856,41 @@ export default function MapScreen({
       const assets = picked.canceled ? [] : picked.assets ?? [];
       if (assets.length === 0) return;
       if (assets.length > remaining) setPhotoError(t("detail.photoLimit"));
-      const drafts: { image_base64: string; preview_uri: string }[] = [];
+      const drafts: VisitPhotoDraft[] = [];
       for (const asset of assets.slice(0, remaining)) {
-        if (!asset.uri) continue;
-        const width = asset.width ?? 0;
-        const height = asset.height ?? 0;
-        const longest = Math.max(width, height);
-        const resized = await ImageManipulator.manipulateAsync(
-          asset.uri,
-          longest > 1024
-            ? [
-                width >= height
-                  ? { resize: { width: 1024 } }
-                  : { resize: { height: 1024 } },
-              ]
-            : [],
-          {
-            compress: 0.82,
-            format: ImageManipulator.SaveFormat.JPEG,
-            base64: true,
-          },
-        );
-        if (!resized.base64) continue;
-        drafts.push({
-          image_base64: resized.base64,
-          preview_uri: resized.uri ?? asset.uri,
-        });
+        const draft = await prepareVisitPhotoDraft(asset);
+        if (draft) drafts.push(draft);
       }
       setReviewPhotos((current) => [...current, ...drafts].slice(0, MAX_VISIT_PHOTOS));
+    } catch {
+      setPhotoError(t("detail.photoInvalid"));
+    }
+  };
+
+  const handleTakeVisitPhoto = async () => {
+    if (reviewSaving) return;
+    const remaining = MAX_VISIT_PHOTOS - reviewPhotos.length;
+    if (remaining <= 0) {
+      setPhotoError(t("detail.photoLimit"));
+      return;
+    }
+    setPhotoError(null);
+    try {
+      const permission = await ImagePicker.getCameraPermissionsAsync();
+      if (!permission.granted) {
+        onPermissionMissing?.("camera");
+        return;
+      }
+      const picked = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: false,
+        quality: 0.9,
+      });
+      const asset = picked.canceled ? null : picked.assets?.[0];
+      if (!asset) return;
+      const draft = await prepareVisitPhotoDraft(asset);
+      if (!draft) return;
+      setReviewPhotos((current) => [...current, draft].slice(0, MAX_VISIT_PHOTOS));
     } catch {
       setPhotoError(t("detail.photoInvalid"));
     }
@@ -1347,19 +1407,34 @@ export default function MapScreen({
                 <Text style={styles.reviewTransportLabel}>
                   {t("detail.reviewPhotos")} ({reviewPhotos.length}/{MAX_VISIT_PHOTOS})
                 </Text>
-                <TouchableOpacity
-                  style={[
-                    styles.addPhotosButton,
-                    (reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS) &&
-                      styles.collectButtonDisabled,
-                  ]}
-                  disabled={reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS}
-                  onPress={() => void handlePickVisitPhotos()}
-                  accessibilityRole="button"
-                  testID="review-photos-input"
-                >
-                  <Text style={styles.addPhotosText}>{t("detail.addPhotos")}</Text>
-                </TouchableOpacity>
+                <View style={styles.reviewPhotoButtons}>
+                  <TouchableOpacity
+                    style={[
+                      styles.addPhotosButton,
+                      (reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS) &&
+                        styles.collectButtonDisabled,
+                    ]}
+                    disabled={reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS}
+                    onPress={() => void handlePickVisitPhotos()}
+                    accessibilityRole="button"
+                    testID="review-photos-input"
+                  >
+                    <Text style={styles.addPhotosText}>{t("detail.addPhotos")}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.addPhotosButton,
+                      (reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS) &&
+                        styles.collectButtonDisabled,
+                    ]}
+                    disabled={reviewSaving || reviewPhotos.length >= MAX_VISIT_PHOTOS}
+                    onPress={() => void handleTakeVisitPhoto()}
+                    accessibilityRole="button"
+                    testID="take-visit-photo-button"
+                  >
+                    <Text style={styles.addPhotosText}>{t("detail.useCamera")}</Text>
+                  </TouchableOpacity>
+                </View>
                 {photoError && (
                   <Text style={styles.collectError} testID="review-photo-error">
                     {photoError}
@@ -1856,6 +1931,7 @@ const styles = StyleSheet.create({
   transportButtonActive: { borderColor: "#1e40af", backgroundColor: "#dbeafe" },
   transportText: { fontSize: 12, color: "#334155", fontWeight: "600" },
   reviewPhotos: { marginTop: 4 },
+  reviewPhotoButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   addPhotosButton: {
     alignSelf: "flex-start",
     marginTop: 4,

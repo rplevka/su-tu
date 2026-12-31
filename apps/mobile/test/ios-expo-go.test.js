@@ -20,16 +20,17 @@ describe("Expo Go iOS app config", () => {
     assert.equal(ios.config?.usesNonExemptEncryption, false);
   });
 
-  it("declares location and photo library usage strings", () => {
+  it("declares location, photo library, and camera usage strings", () => {
     const info = appJson.expo.ios.infoPlist;
     assert.ok(info.NSLocationWhenInUseUsageDescription);
     assert.ok(info.NSPhotoLibraryUsageDescription);
+    assert.ok(info.NSCameraUsageDescription);
     const pickerPlugin = appJson.expo.plugins.find(
       (entry) => Array.isArray(entry) && entry[0] === "expo-image-picker"
     );
     assert.ok(pickerPlugin, "missing expo-image-picker plugin");
     assert.ok(pickerPlugin[1].photosPermission);
-    assert.equal(pickerPlugin[1].cameraPermission, false);
+    assert.ok(typeof pickerPlugin[1].cameraPermission === "string");
     assert.equal(pickerPlugin[1].microphonePermission, false);
   });
 

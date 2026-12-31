@@ -26,6 +26,7 @@ function positionFromGeolocation(pos: GeolocationPosition): GeoPosition {
 export function useGeolocation() {
   const [position, setPosition] = useState<GeoPosition | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const watchIdRef = useRef<number | null>(null);
   const requestIdRef = useRef(0);
@@ -69,9 +70,11 @@ export function useGeolocation() {
     stopWatch();
     setLoading(true);
     setError(null);
+    setErrorCode(null);
     const onError = (err: GeolocationPositionError) => {
       if (seq !== requestIdRef.current) return;
       setError(translate(locale, geoErrorKey(err.code)));
+      setErrorCode(err.code);
       setLoading(false);
     };
     const options: PositionOptions = {
@@ -90,10 +93,12 @@ export function useGeolocation() {
             if (seq !== requestIdRef.current) return;
             setPosition(positionFromGeolocation(next));
             setError(null);
+            setErrorCode(null);
           },
           (err) => {
             if (seq !== requestIdRef.current) return;
             setError(translate(locale, geoErrorKey(err.code)));
+            setErrorCode(err.code);
           },
           options,
         );
@@ -113,7 +118,8 @@ export function useGeolocation() {
     stopWatch();
     setPosition(null);
     setError(null);
+    setErrorCode(null);
   }, [stopWatch]);
 
-  return { position, error, loading, locate, clear };
+  return { position, error, errorCode, loading, locate, clear };
 }
