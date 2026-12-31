@@ -46,8 +46,10 @@ import { SvgUri } from "react-native-svg";
 import MapScreen, { CZ_INITIAL_REGION } from "./screens/MapScreen";
 import { StartupTipsModal } from "./components/StartupTipsModal";
 import { ChangelogModal } from "./components/ChangelogModal";
+import { PermissionsDialog } from "./components/PermissionsDialog";
 import { FunnelIcon, GearIcon } from "./components/MapIcons";
 import { useLocation } from "./hooks/useLocation";
+import { usePermissions } from "./hooks/usePermissions";
 import { usePendingVisitSync } from "./hooks/usePendingVisitSync";
 import { getInitialLocale, loadStoredLocale, persistLocale } from "./lib/locale";
 import {
@@ -151,6 +153,7 @@ export default function App() {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [showTipsOnStartup, setShowTipsOnStartupState] = useState(true);
   const [tipsOpen, setTipsOpen] = useState(false);
+  const [startupTipsWanted, setStartupTipsWanted] = useState(false);
   const [tipsPrefSaving, setTipsPrefSaving] = useState(false);
   const [tipsPrefError, setTipsPrefError] = useState<string | null>(null);
   const tipsStartupHandledRef = useRef(false);
@@ -220,13 +223,25 @@ export default function App() {
   const [undoErrors, setUndoErrors] = useState<Record<number, string>>({});
 
   const { position, error: locationError, loading: locating, locate } = useLocation();
+  const permissions = usePermissions();
 
   const autoLocatedRef = useRef(false);
   useEffect(() => {
+    if (!permissions.ready || permissions.dialogOpen) return;
     if (autoLocatedRef.current) return;
     autoLocatedRef.current = true;
-    void locate();
-  }, [locate]);
+    if (permissions.statuses.location.granted) {
+      void locate();
+    }
+  }, [locate, permissions.dialogOpen, permissions.ready, permissions.statuses.location.granted]);
+
+  const handleLocatePress = useCallback(() => {
+    if (!permissions.statuses.location.granted) {
+      permissions.openDialog("location");
+      return;
+    }
+    locate();
+  }, [locate, permissions.openDialog, permissions.statuses.location.granted]);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,7 +284,7 @@ export default function App() {
       setShowTipsOnStartupState(next);
       if (!tipsStartupHandledRef.current) {
         tipsStartupHandledRef.current = true;
-        if (next) setTipsOpen(true);
+        setStartupTipsWanted(next);
       }
     }
     void loadStartupTips();
@@ -277,6 +292,13 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!startupTipsWanted || !permissions.ready || permissions.dialogOpen) return;
+    const next = startupTipsWanted;
+    setStartupTipsWanted(false);
+    if (next) setTipsOpen(true);
+  }, [permissions.dialogOpen, permissions.ready, startupTipsWanted]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1142,7 +1164,7 @@ export default function App() {
             onSelect={setSelected}
             onRegionChange={handleRegionChange}
             locating={locating}
-            onLocate={locate}
+            onLocate={handleLocatePress}
             locationError={locationError}
             onCollected={handleCollected}
             locale={locale}
@@ -2297,6 +2319,15 @@ export default function App() {
           setSettingsOpen(true);
         }}
         locale={locale}
+      />
+      <PermissionsDialog
+        visible={permissions.dialogOpen}
+        statuses={permissions.statuses}
+        focused={permissions.focused}
+        locale={locale}
+        onRequest={(id) => void permissions.requestPermission(id)}
+        onOpenSettings={() => void permissions.openSettings()}
+        onClose={() => void permissions.closeDialog()}
       />
       <StartupTipsModal
         visible={tipsOpen}
