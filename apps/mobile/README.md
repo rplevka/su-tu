@@ -22,4 +22,12 @@ Mock location detection is on by default. Set
 `EXPO_PUBLIC_DETECT_MOCK_LOCATION=false` for dev builds where GPS mocking
 is used during testing.
 
+## Android dev variant
+
+`./plugins/withDevVariant` adds a `dev` Gradle build type via prebuild:
+`assembleDev` produces package `cz.sutu.app.dev` with label `su-tu dev`,
+a separate signing key (`plugins/dev.keystore`), and version suffix `-dev`.
+It can be installed alongside the release `cz.sutu.app` build, which uses
+`assembleRelease` and the default debug signing config.
+
 Share `packages/shared` for Zod schemas + `haversine` optimistic UI before server check (§9.3).

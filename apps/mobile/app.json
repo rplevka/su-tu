@@ -62,7 +62,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      "./plugins/withDevVariant"
     ],
     "extra": {
       "apiUrl": "https://su-tu.plevka.cz/api/v1"
