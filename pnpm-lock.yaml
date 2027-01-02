@@ -88,6 +88,9 @@ importers:
         specifier: 17.2.0
         version: 17.2.0(react-native@0.89.1(@babel/core@7.29.20(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
     devDependencies:
+      '@expo/config-plugins':
+        specifier: 59.0.4
+        version: 59.0.4(supports-color@8.1.1)(typescript@7.1.2)
       '@su-tu/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
