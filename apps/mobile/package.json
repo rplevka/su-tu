@@ -36,6 +36,7 @@
     "react-native-webview": "17.2.0"
   },
   "devDependencies": {
+    "@expo/config-plugins": "59.0.4",
     "@su-tu/eslint-config": "workspace:*",
     "@su-tu/tsconfig": "workspace:*",
     "@types/react": "~19.3.4",
