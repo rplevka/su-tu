@@ -30,6 +30,7 @@ describe("dev build variant", () => {
     assert.ok(source.includes('resValue "string", "app_name", "su-tu dev"'));
     assert.ok(source.includes("signingConfigs.dev"));
     assert.ok(source.includes("rootProject.file('../plugins/dev.keystore')"));
+    assert.ok(source.includes("matchingFallbacks = ['debug']"));
     assert.ok(source.includes("withAppBuildGradle"));
     assert.ok(fs.existsSync(keystorePath), "missing tracked dev keystore");
     assert.ok(fs.statSync(keystorePath).size > 0);

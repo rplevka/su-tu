@@ -13,6 +13,7 @@ const DEV_BUILD_TYPE_BLOCK = `        dev {
             applicationIdSuffix ".dev"
             versionNameSuffix "-dev"
             signingConfig signingConfigs.dev
+            matchingFallbacks = ['debug']
             resValue "string", "app_name", "su-tu dev"
         }
 `;

@@ -92,14 +92,29 @@ describe("permission model helpers", () => {
 
   it("auto-opens on first launch or when a required permission is missing", async () => {
     const mod = await import("../src/lib/permissions.ts");
+    assert.equal(mod.allPermissionsGranted(statuses()), true);
+    assert.equal(
+      mod.allPermissionsGranted(
+        statuses({ camera: info({ granted: false, status: "denied" }) }),
+      ),
+      false,
+    );
     assert.equal(
       mod.shouldAutoOpenPermissionsDialog({ seen: false, statuses: statuses() }),
-      true,
-      "first launch must always explain permissions",
+      false,
+      "all permissions granted needs no dialog even on first launch",
     );
     assert.equal(
       mod.shouldAutoOpenPermissionsDialog({ seen: true, statuses: statuses() }),
       false,
+    );
+    assert.equal(
+      mod.shouldAutoOpenPermissionsDialog({
+        seen: false,
+        statuses: statuses({ camera: info({ status: "denied" }) }),
+      }),
+      true,
+      "first launch still explains optional permissions when something is missing",
     );
     assert.equal(
       mod.shouldAutoOpenPermissionsDialog({

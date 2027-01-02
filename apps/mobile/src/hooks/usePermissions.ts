@@ -3,6 +3,7 @@ import { AppState, Linking } from "react-native";
 import * as Location from "expo-location";
 import * as ImagePicker from "expo-image-picker";
 import {
+  allPermissionsGranted,
   loadPermissionsOnboardingSeen,
   normalizePermissionInfo,
   persistPermissionsOnboardingSeen,
@@ -120,6 +121,8 @@ export function usePermissions(): UsePermissionsResult {
       if (shouldAutoOpenPermissionsDialog({ seen, statuses: next })) {
         setFocused(null);
         setDialogOpen(true);
+      } else if (!seen && allPermissionsGranted(next)) {
+        void persistPermissionsOnboardingSeen();
       }
     })();
     return () => {
@@ -137,7 +140,13 @@ export function usePermissions(): UsePermissionsResult {
   }, [refreshPermissions]);
 
   useEffect(() => {
-    if (!dialogOpen || !shouldCloseFocusedPermissionDialog(focused, statuses)) return;
+    if (!dialogOpen) return;
+    if (
+      !shouldCloseFocusedPermissionDialog(focused, statuses) &&
+      !allPermissionsGranted(statuses)
+    ) {
+      return;
+    }
     setDialogOpen(false);
     setFocused(null);
     void persistPermissionsOnboardingSeen();

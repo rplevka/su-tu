@@ -81,11 +81,21 @@ export function missingRequiredPermissions(
   return missing;
 }
 
+/** True when every permission row shown in onboarding is already granted. */
+export function allPermissionsGranted(statuses: PermissionStatuses): boolean {
+  return (
+    statuses.location.granted &&
+    statuses.notifications.granted &&
+    statuses.camera.granted
+  );
+}
+
 /** Show onboarding on first launch or whenever a required permission is missing. */
 export function shouldAutoOpenPermissionsDialog(input: {
   seen: boolean;
   statuses: PermissionStatuses;
 }): boolean {
+  if (allPermissionsGranted(input.statuses)) return false;
   return !input.seen || missingRequiredPermissions(input.statuses).length > 0;
 }
 
